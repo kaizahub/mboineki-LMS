@@ -281,7 +281,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $$
 DECLARE
   action_name text;
   school uuid;
@@ -315,7 +315,7 @@ BEGIN
     RETURN OLD;
   END IF;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS content_resources_audit_trigger ON public.content_resources;
 CREATE TRIGGER content_resources_audit_trigger
