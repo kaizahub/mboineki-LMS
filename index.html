@@ -9304,6 +9304,8 @@ function openLiveStudio(){
     hasPermission("whiteboard");
 
   const whiteboardVisible = true;
+  const requestedRoom = new URLSearchParams(window.location.search).get("classroom");
+  state.liveRoomId = /^[a-z0-9-]{3,48}$/i.test(requestedRoom || "") ? requestedRoom.toLowerCase() : (state.liveRoomId || "global-classroom");
 
 
   const chatAllowed =
@@ -9321,6 +9323,13 @@ function openLiveStudio(){
       Live video, screen sharing, realtime classroom chat
       and interactive whiteboard.
     </p>
+
+    <div class="classroom-room-control row wrap">
+      <label>Classroom room code<input id="classroomRoomCode" maxlength="48" value="${state.liveRoomId}" placeholder="Enter the code shared by your tutor"></label>
+      <button type="button" class="btn primary" onclick="joinClassroomRoom()">Join room</button>
+      <button type="button" class="btn" onclick="createClassroomRoom()">Create new room</button>
+      <button type="button" class="btn" onclick="copyClassroomInvite()">Copy invite link</button>
+    </div>
 
 
     <div
@@ -9540,8 +9549,6 @@ function openLiveStudio(){
   }
 
 
-  state.liveRoomId =
-    state.liveRoomId || "global-classroom";
   state.classroomLocation = null;
 
   initRealtimeMedia();
@@ -9560,6 +9567,33 @@ function openLiveStudio(){
 
 }
 
+
+async function joinClassroomRoom(){
+  const input=$("classroomRoomCode");
+  const room=String(input?.value||"").trim().toLowerCase();
+  if(!/^[a-z0-9-]{3,48}$/.test(room)){toast("Use a room code containing 3–48 letters, numbers or hyphens.","err");return;}
+  if(room===state.liveRoomId){toast("You are already in this classroom room.");return;}
+  await stopLiveStudioResources();
+  state.liveRoomId=room;
+  state.classroomLocation=null;
+  initRealtimeMedia();
+  if(isAdmin()||hasPermission("chat"))initRealtimeChat();
+  window.reconnectMboinekiClassroomBoard?.();
+  toast("Connected to classroom room: "+room);
+}
+async function createClassroomRoom(){
+  const code="room-"+(crypto.randomUUID?crypto.randomUUID().replace(/-/g,""):Math.random().toString(36).slice(2)+Date.now().toString(36));
+  const input=$("classroomRoomCode");if(input)input.value=code;
+  await joinClassroomRoom();
+  await copyClassroomInvite();
+}
+async function copyClassroomInvite(){
+  const room=String($("classroomRoomCode")?.value||state.liveRoomId||"").trim().toLowerCase();
+  if(!/^[a-z0-9-]{3,48}$/.test(room)){toast("Enter a valid classroom room code first.","err");return;}
+  const invite=new URL(window.location.href);invite.searchParams.set("classroom",room);
+  try{await navigator.clipboard.writeText(invite.toString());toast("Classroom invite link copied. Share it with your learners.");}
+  catch(error){window.prompt("Copy this classroom invite link:",invite.toString());}
+}
 
 async function startCameraStream(){
 
