@@ -147,6 +147,10 @@ Deno.serve(async (req) => {
       if (targetError || !target || target.role !== "ADMIN" || !target.school_id) return json({ error: "The selected account is not a school administrator." }, 404);
       const { error } = await adminClient.from("profiles").update({ status }).eq("id", targetId);
       if (error) return json({ error: error.message }, 400);
+      const { error: authStatusError } = await adminClient.auth.admin.updateUserById(targetId, {
+        ban_duration: status === "DISABLED" ? "876000h" : "none",
+      });
+      if (authStatusError) return json({ error: "Profile status changed, but Supabase could not revoke or restore the sign-in session: " + authStatusError.message }, 500);
       await audit(target.school_id, "school_admin.status_changed", targetId, { status });
       return json({ user_id: targetId, status });
     }
@@ -166,6 +170,10 @@ Deno.serve(async (req) => {
         if (!["ACTIVE", "DISABLED"].includes(status)) return json({ error: "Invalid account status." }, 400);
         const { error } = await adminClient.from("profiles").update({ status }).eq("id", targetId);
         if (error) return json({ error: error.message }, 400);
+        const { error: authStatusError } = await adminClient.auth.admin.updateUserById(targetId, {
+          ban_duration: status === "DISABLED" ? "876000h" : "none",
+        });
+        if (authStatusError) return json({ error: "Profile status changed, but Supabase could not revoke or restore the sign-in session: " + authStatusError.message }, 500);
         await audit(school.id, "user.status_changed", targetId, { status });
         return json({ user_id: targetId, status });
       }
