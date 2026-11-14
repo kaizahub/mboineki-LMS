@@ -5336,11 +5336,11 @@ async function saveLesson(
 
   if(
     editId &&
-    !canEditLessons()
+    (!canEditLessons() || !canManageLessonRecord(state.lessons.find(l=>l.id===editId)))
   ){
 
     toast(
-      "You do not have permission to edit lessons.",
+      "You can only edit lessons owned by your school.",
       "err"
     );
 
@@ -5590,10 +5590,10 @@ function editLesson(
   id
 ){
 
-  if(!canEditLessons()){
+  if(!canManageLessonRecord(state.lessons.find(l=>l.id===id))){
 
     toast(
-      "Lesson editing has been disabled for your account.",
+      "You can only edit lessons owned by your school.",
       "err"
     );
 
