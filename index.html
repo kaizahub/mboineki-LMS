@@ -947,27 +947,17 @@ Select a curriculum item from the left.
 ========================================================= */
 
 const CONFIG = {
+  SUPABASE_URL: window.APP_CONFIG?.SUPABASE_URL || "",
+  SUPABASE_ANON_KEY: window.APP_CONFIG?.SUPABASE_ANON_KEY || "",
 
-  SUPABASE_URL:
-    " ",
+  DEFAULT_TITLE: "Mboineki LMS",
 
-  SUPABASE_ANON_KEY:
-    " ",
+  MASTER_ADMIN_EMAIL: "julius.kaiza@gmail.com",
 
-  DEFAULT_TITLE:
-    "Mboineki LMS",
+  GOOGLE_PAY_ENVIRONMENT: "PRODUCTION",
 
-  MASTER_ADMIN_EMAIL:
-    "julius.kaiza@gmail.com",
-
-  GOOGLE_PAY_ENVIRONMENT:
-    "PRODUCTION",
-
-  GOOGLE_PAY_MERCHANT_ID:
-    " "
-
+  GOOGLE_PAY_MERCHANT_ID: ""
 };
-
 
 /* =========================================================
    SUPABASE
