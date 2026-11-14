@@ -208,6 +208,25 @@ Deno.serve(async (req: Request) => {
     return json({ success: true, permissions: next });
   }
 
+  if (action === "update_school_details") {
+    const schoolId = isMaster ? String(body.school_id || "") : String(actor.school_id || "");
+    if (!isMaster && !has("manage_school_settings")) {
+      return json({ error: "Your Master Super Admin has not granted school-settings permission." }, 403);
+    }
+    if (!schoolId || (!isMaster && schoolId !== actor.school_id)) {
+      return json({ error: "You cannot edit another school's details." }, 403);
+    }
+    const name = String(body.name || "").trim();
+    const contactEmail = String(body.contact_email || "").trim().toLowerCase() || null;
+    if (name.length < 2) return json({ error: "School name must contain at least two characters." }, 400);
+    const { error } = await admin.from("schools")
+      .update({ name, contact_email: contactEmail, updated_at: new Date().toISOString() })
+      .eq("id", schoolId);
+    if (error) return json({ error: error.message }, 400);
+    await audit(schoolId, "school.details_updated", schoolId, { name, contact_email: contactEmail });
+    return json({ success: true });
+  }
+
   if (action === "set_school_status") {
     if (!isMaster) return json({ error: "Only the Master Super Admin can change a school's status." }, 403);
     const schoolId = String(body.school_id || "");
