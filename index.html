@@ -5514,6 +5514,53 @@ function openLessonModal(
 }
 
 
+async function resolveManualLessonPlacement(subjectName, className, topicName, subtopicName) {
+  const cleanTopic = String(topicName || "").trim();
+  const cleanSubtopic = String(subtopicName || "").trim();
+  if (!cleanTopic) return { topic_id: null, subtopic_id: null };
+
+  const subjectRow = (state.subjectRows || []).find(row =>
+    String(row.name || "").trim().toLowerCase() === String(subjectName || "").trim().toLowerCase() &&
+    (state.classRows || []).some(cls => cls.id === row.class_id &&
+      String(cls.name || "").trim().toLowerCase() === String(className || "").trim().toLowerCase())
+  );
+  if (!subjectRow) throw new Error("Could not identify the selected subject. Please select Level, Class and Subject again.");
+
+  const { data: topics, error: topicError } = await sb.from("subject_topics")
+    .select("id,title").eq("subject_id", subjectRow.id).limit(500);
+  if (topicError) throw topicError;
+  let topic = (topics || []).find(row => String(row.title || "").trim().toLowerCase() === cleanTopic.toLowerCase());
+  if (!topic) {
+    const inserted = await sb.from("subject_topics")
+      .insert({ subject_id: subjectRow.id, title: cleanTopic }).select("id,title").single();
+    if (!inserted.error) topic = inserted.data;
+    else if (inserted.error.code === "23505") {
+      const retry = await sb.from("subject_topics").select("id,title").eq("subject_id", subjectRow.id).limit(500);
+      if (retry.error) throw retry.error;
+      topic = (retry.data || []).find(row => String(row.title || "").trim().toLowerCase() === cleanTopic.toLowerCase());
+    } else throw inserted.error;
+  }
+  if (!topic) throw new Error("Could not create or find the topic.");
+
+  if (!cleanSubtopic) return { topic_id: topic.id, subtopic_id: null };
+  const { data: subtopics, error: subtopicError } = await sb.from("subject_subtopics")
+    .select("id,title").eq("topic_id", topic.id).limit(500);
+  if (subtopicError) throw subtopicError;
+  let subtopic = (subtopics || []).find(row => String(row.title || "").trim().toLowerCase() === cleanSubtopic.toLowerCase());
+  if (!subtopic) {
+    const inserted = await sb.from("subject_subtopics")
+      .insert({ topic_id: topic.id, title: cleanSubtopic }).select("id,title").single();
+    if (!inserted.error) subtopic = inserted.data;
+    else if (inserted.error.code === "23505") {
+      const retry = await sb.from("subject_subtopics").select("id,title").eq("topic_id", topic.id).limit(500);
+      if (retry.error) throw retry.error;
+      subtopic = (retry.data || []).find(row => String(row.title || "").trim().toLowerCase() === cleanSubtopic.toLowerCase());
+    } else throw inserted.error;
+  }
+  if (!subtopic) throw new Error("Could not create or find the subtopic.");
+  return { topic_id: topic.id, subtopic_id: subtopic.id };
+}
+
 async function saveLesson(
   event,
   editId
@@ -5698,13 +5745,26 @@ async function saveLesson(
   }
 
 
+  let lessonPlacement = { topic_id: null, subtopic_id: null };
+  try {
+    lessonPlacement = await resolveManualLessonPlacement(
+      subject,
+      className,
+      $("LESSON_TOPIC")?.value || "",
+      $("LESSON_SUBTOPIC")?.value || ""
+    );
+  } catch (error) {
+    toast("Could not save topic/subtopic: " + (error.message || "Database error"), "err");
+    return;
+  }
+
   const payload = {
     id:editId || crypto.randomUUID(),
     level,
     class:className,
     subject,
-    topic_id:$("LESSON_TOPIC")?.value || null,
-    subtopic_id:$("LESSON_SUBTOPIC")?.value || null,
+    topic_id:lessonPlacement.topic_id,
+    subtopic_id:lessonPlacement.subtopic_id,
     title,
     video_url:videoUrl,
     access:accessType,
