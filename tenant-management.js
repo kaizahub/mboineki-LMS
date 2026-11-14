@@ -168,7 +168,7 @@
       const selectedSchool = schoolMap.get(selectedSchoolId);
       const counts = profiles.reduce((out, p) => {
         out[p.school_id] = out[p.school_id] || { learners: 0, teachers: 0, admins: 0 };
-        if (p.role === "STUDENT") out[p.school_id].learners++;
+        if (["STUDENT", "STUDENT_FREE"].includes(String(p.role || "").toUpperCase())) out[p.school_id].learners++;
         else if (p.role === "TUTOR") out[p.school_id].teachers++;
         else if (p.platform_role === "SCHOOL_ADMIN") out[p.school_id].admins++;
         return out;
@@ -251,7 +251,7 @@
         const isMasterAccount = p.platform_role === "MASTER_SUPER_ADMIN";
         const canToggle = master() ? !isMasterAccount : p.platform_role !== "SCHOOL_ADMIN" &&
           (p.role === "TUTOR" ? can("manage_teachers") : can("manage_learners"));
-        const canGrant = (master() || can("grant_content_access")) && p.role === "STUDENT";
+        const canGrant = (master() || can("grant_content_access")) && ["STUDENT", "STUDENT_FREE"].includes(String(p.role || "").toUpperCase());
         return `<div class="item" style="align-items:flex-start">
           <div style="min-width:0;flex:1">
             <strong>${escHtml(p.name || "User")}</strong><br>
