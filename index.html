@@ -419,8 +419,19 @@ main{overflow:auto}
   width:100%;
   height:100%;
   min-height:160px;
-  object-fit:cover;
+  object-fit:contain;
+  background:#000;
 }
+
+.remote-screen-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
+  gap:10px;
+  margin:12px 0;
+}
+.remote-screen-grid:empty{display:none}
+.remote-screen-tile{min-width:0}
+.remote-screen-tile video{aspect-ratio:16/9}
 
 .peer-label{
   position:absolute;
@@ -1010,6 +1021,7 @@ const DEFAULT_PERMISSIONS = {
     liveStudio: true,
     camera: true,
     microphone: true,
+    screen: true,
     chat: true,
     whiteboard: true,
 
@@ -1039,6 +1051,7 @@ const DEFAULT_PERMISSIONS = {
     liveStudio: true,
     camera: false,
     microphone: false,
+    screen: false,
     chat: true,
     whiteboard: false,
 
@@ -1112,7 +1125,14 @@ const state = {
 
   peerConnections:new Map(),
 
-  liveSubscriptionRoom:null
+  liveSubscriptionRoom:null,
+
+  mediaChannel:null,
+  mediaSessionId:null,
+  mediaReady:false,
+  mediaPeers:new Map(),
+  mediaPresence:new Map(),
+  mediaIceQueue:new Map()
 
 };
 
@@ -9388,6 +9408,8 @@ function openLiveStudio(){
 
     </div>
 
+    <h3 id="remoteScreenHeading" class="hidden">Tutor's shared screen</h3>
+    <div id="remoteVideoGrid" class="remote-screen-grid"></div>
 
     <div
       class="class-grid"
@@ -9530,6 +9552,8 @@ function openLiveStudio(){
 
   state.liveRoomId =
     "global-classroom";
+
+  initRealtimeMedia();
 
 
   if(whiteboardAllowed){
@@ -9780,6 +9804,9 @@ async function startScreenShare(){
     state.screenStream =
       screenStream;
 
+    await updateMediaPresence(true);
+    await connectScreenToPresentParticipants();
+
 
     /*
       Do not render the captured screen inside the page being captured.
@@ -9861,6 +9888,8 @@ async function startScreenShare(){
 
 
 function stopScreenShare(){
+
+  stopPublishingScreen();
 
   if(state.screenStream){
 
@@ -9986,7 +10015,21 @@ async function stopLiveStudioResources(){
 
 
   /*
-    Disconnect realtime channel.
+    Close remote screen-share peers and media signaling.
+  */
+  for(const sessionId of Array.from(state.mediaPeers.keys())){
+    closeMediaPeer(sessionId);
+  }
+  if(state.mediaChannel){
+    const mediaChannel = state.mediaChannel;
+    state.mediaChannel = null;
+    state.mediaReady = false;
+    try{ await sb.removeChannel(mediaChannel); }
+    catch(error){ console.warn("Media channel cleanup:",error); }
+  }
+
+  /*
+    Disconnect realtime chat channel.
   */
 
   if(state.liveChannel){
@@ -10042,6 +10085,259 @@ async function stopLiveStudioResources(){
   const shareStatus = $("localShareStatus");
   if(shareStatus) shareStatus.classList.add("hidden");
 
+}
+
+
+/* =========================================================
+   REALTIME SCREEN-SHARE DELIVERY (WebRTC + Supabase Realtime)
+   Supabase carries signaling; screen media travels peer-to-peer.
+========================================================= */
+
+function mediaDisplayName(){
+  return state.profile?.name || state.authUser?.email || "Tutor";
+}
+
+async function sendMediaSignal(to, type, extra = {}){
+  if(!state.mediaChannel || !state.mediaReady) return;
+  try{
+    await state.mediaChannel.send({
+      type:"broadcast",
+      event:"rtc-signal",
+      payload:{from:state.mediaSessionId,to,type,...extra}
+    });
+  }catch(error){
+    console.error("Screen-share signaling failed:", error);
+  }
+}
+
+function renderRemoteScreen(sessionId, stream, meta = {}){
+  const grid = $("remoteVideoGrid");
+  if(!grid) return;
+  let tile = $("remote-screen-" + sessionId);
+  if(!tile){
+    tile = document.createElement("div");
+    tile.id = "remote-screen-" + sessionId;
+    tile.className = "peer-video remote-screen-tile";
+    const video = document.createElement("video");
+    video.autoplay = true;
+    video.playsInline = true;
+    video.controls = true;
+    tile.appendChild(video);
+    const label = document.createElement("div");
+    label.className = "peer-label";
+    label.textContent = (meta.name || "Tutor") + " — shared screen";
+    tile.appendChild(label);
+    grid.appendChild(tile);
+  }
+  const video = tile.querySelector("video");
+  if(video && video.srcObject !== stream){
+    video.srcObject = stream;
+    video.play().catch(error => console.warn("Remote screen autoplay:", error));
+  }
+  const heading = $("remoteScreenHeading");
+  if(heading) heading.classList.remove("hidden");
+}
+
+function removeRemoteScreen(sessionId){
+  const tile = $("remote-screen-" + sessionId);
+  if(tile) tile.remove();
+  const grid = $("remoteVideoGrid");
+  const heading = $("remoteScreenHeading");
+  if(grid && !grid.children.length && heading) heading.classList.add("hidden");
+}
+
+function closeMediaPeer(sessionId){
+  const pc = state.mediaPeers.get(sessionId);
+  if(pc){
+    pc.ontrack = null;
+    pc.onicecandidate = null;
+    try{ pc.close(); }catch(error){}
+  }
+  state.mediaPeers.delete(sessionId);
+  state.mediaIceQueue.delete(sessionId);
+  removeRemoteScreen(sessionId);
+}
+
+function createScreenPeer(sessionId, meta = {}){
+  let pc = state.mediaPeers.get(sessionId);
+  if(pc && pc.connectionState !== "closed") return pc;
+
+  pc = new RTCPeerConnection({
+    iceServers:[
+      {urls:"stun:stun.l.google.com:19302"},
+      {urls:"stun:stun1.l.google.com:19302"}
+    ]
+  });
+  state.mediaPeers.set(sessionId, pc);
+
+  if(state.screenStream){
+    state.screenStream.getTracks().forEach(track=>{
+      pc.addTrack(track, state.screenStream);
+    });
+  }
+
+  pc.onicecandidate = event=>{
+    if(event.candidate) sendMediaSignal(sessionId,"ice",{candidate:event.candidate});
+  };
+  pc.ontrack = event=>{
+    const stream = event.streams?.[0] || new MediaStream([event.track]);
+    renderRemoteScreen(sessionId,stream,meta);
+  };
+  pc.onconnectionstatechange = ()=>{
+    if(["failed","closed"].includes(pc.connectionState)) closeMediaPeer(sessionId);
+  };
+  return pc;
+}
+
+async function flushMediaIce(sessionId,pc){
+  const pending = state.mediaIceQueue.get(sessionId) || [];
+  state.mediaIceQueue.delete(sessionId);
+  for(const candidate of pending){
+    try{ await pc.addIceCandidate(candidate); }
+    catch(error){ console.warn("Queued ICE candidate rejected:",error); }
+  }
+}
+
+async function offerScreenToParticipant(meta){
+  if(!state.screenStream || !meta?.sessionId ||
+     meta.sessionId === state.mediaSessionId || !state.mediaReady) return;
+  try{
+    const pc = createScreenPeer(meta.sessionId,meta);
+    if(pc.signalingState !== "stable") return;
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await sendMediaSignal(meta.sessionId,"offer",{description:pc.localDescription});
+  }catch(error){
+    console.error("Could not offer screen to participant:",error);
+    toast("A participant could not be connected to the shared screen.","err");
+  }
+}
+
+async function updateMediaPresence(sharing){
+  if(!state.mediaChannel || !state.mediaReady) return;
+  try{
+    await state.mediaChannel.track({
+      sessionId:state.mediaSessionId,
+      userId:currentUserId(),
+      name:mediaDisplayName(),
+      role:currentRole(),
+      sharing:!!sharing
+    });
+  }catch(error){
+    console.warn("Could not update classroom media presence:",error);
+  }
+}
+
+async function connectScreenToPresentParticipants(){
+  for(const participant of Array.from(state.mediaPresence.values())){
+    await offerScreenToParticipant(participant);
+  }
+}
+
+function initRealtimeMedia(){
+  if(!window.RTCPeerConnection){
+    toast("This browser does not support live screen delivery.","err");
+    return;
+  }
+  if(state.mediaChannel){
+    sb.removeChannel(state.mediaChannel);
+    state.mediaChannel = null;
+  }
+
+  state.mediaSessionId = crypto.randomUUID();
+  state.mediaReady = false;
+  state.mediaPresence = new Map();
+
+  const channel = sb.channel("lms-media-" + (state.liveRoomId || "global-classroom"),{
+    config:{
+      broadcast:{self:false,ack:true},
+      presence:{key:state.mediaSessionId}
+    }
+  });
+  state.mediaChannel = channel;
+
+  channel
+    .on("broadcast",{event:"rtc-signal"},async message=>{
+      const signal = message?.payload;
+      if(!signal || signal.to !== state.mediaSessionId || !signal.from) return;
+      if(signal.type === "stop"){
+        closeMediaPeer(signal.from);
+        return;
+      }
+      const meta = state.mediaPresence.get(signal.from) || {name:"Tutor"};
+      const pc = createScreenPeer(signal.from,meta);
+      try{
+        if(signal.type === "offer"){
+          await pc.setRemoteDescription(signal.description);
+          await flushMediaIce(signal.from,pc);
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          await sendMediaSignal(signal.from,"answer",{description:pc.localDescription});
+        }else if(signal.type === "answer"){
+          if(pc.signalingState === "have-local-offer"){
+            await pc.setRemoteDescription(signal.description);
+            await flushMediaIce(signal.from,pc);
+          }
+        }else if(signal.type === "ice" && signal.candidate){
+          if(pc.remoteDescription) await pc.addIceCandidate(signal.candidate);
+          else{
+            const queue = state.mediaIceQueue.get(signal.from) || [];
+            queue.push(signal.candidate);
+            state.mediaIceQueue.set(signal.from,queue);
+          }
+        }
+      }catch(error){
+        console.error("Screen-share negotiation failed:",error);
+        closeMediaPeer(signal.from);
+      }
+    })
+    .on("presence",{event:"sync"},()=>{
+      const snapshot = channel.presenceState();
+      const next = new Map();
+      Object.values(snapshot).flat().forEach(meta=>{
+        if(meta?.sessionId && meta.sessionId !== state.mediaSessionId) next.set(meta.sessionId,meta);
+      });
+      for(const oldId of state.mediaPresence.keys()){
+        if(!next.has(oldId)) closeMediaPeer(oldId);
+      }
+      state.mediaPresence = next;
+      if(state.screenStream) connectScreenToPresentParticipants();
+    })
+    .on("presence",{event:"join"},payload=>{
+      (payload?.newPresences || []).forEach(meta=>{
+        if(meta?.sessionId && meta.sessionId !== state.mediaSessionId){
+          state.mediaPresence.set(meta.sessionId,meta);
+          if(state.screenStream) offerScreenToParticipant(meta);
+        }
+      });
+    })
+    .on("presence",{event:"leave"},payload=>{
+      (payload?.leftPresences || []).forEach(meta=>{
+        if(meta?.sessionId){
+          state.mediaPresence.delete(meta.sessionId);
+          closeMediaPeer(meta.sessionId);
+        }
+      });
+    })
+    .subscribe(async status=>{
+      if(status === "SUBSCRIBED"){
+        state.mediaReady = true;
+        await updateMediaPresence(!!state.screenStream);
+        if(state.screenStream) connectScreenToPresentParticipants();
+      }else if(status === "CHANNEL_ERROR" || status === "TIMED_OUT"){
+        state.mediaReady = false;
+        toast("Live screen connection could not connect to the classroom. Check the network and try again.","err");
+      }
+    });
+}
+
+async function stopPublishingScreen(){
+  const ids = Array.from(state.mediaPeers.keys());
+  for(const sessionId of ids){
+    await sendMediaSignal(sessionId,"stop");
+    closeMediaPeer(sessionId);
+  }
+  await updateMediaPresence(false);
 }
 
 /* =========================================================
