@@ -37,7 +37,7 @@ VALUES ('00000000-0000-4000-8000-000000000001','Mboineki LMS - Existing Accounts
 ON CONFLICT (id) DO NOTHING;
 
 ALTER TABLE public.profiles
-  ADD COLUMN IF NOT EXISTS school_id uuid REFERENCES public.schools(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS school_id uuid REFERENCES public.schools(id),
   ADD COLUMN IF NOT EXISTS content_access_enabled boolean NOT NULL DEFAULT true;
 
 UPDATE public.profiles p
@@ -45,8 +45,10 @@ SET school_id = '00000000-0000-4000-8000-000000000001'
 WHERE p.school_id IS NULL
   AND lower(coalesce(p.email,'')) <> 'julius.kaiza@gmail.com';
 
+UPDATE public.profiles SET school_id = NULL WHERE lower(coalesce(email,'')) = 'julius.kaiza@gmail.com';
+
 ALTER TABLE public.lessons
-  ADD COLUMN IF NOT EXISTS school_id uuid REFERENCES public.schools(id) ON DELETE CASCADE;
+  ADD COLUMN IF NOT EXISTS school_id uuid REFERENCES public.schools(id);
 CREATE INDEX IF NOT EXISTS profiles_school_id_idx ON public.profiles(school_id);
 CREATE INDEX IF NOT EXISTS lessons_school_id_idx ON public.lessons(school_id);
 -- Existing lessons remain global/shared learning resources. New lessons can be school-owned.
