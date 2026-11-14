@@ -568,6 +568,8 @@ AS $$
     );
 $$;
 
+ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
+
 DROP POLICY IF EXISTS mboineki_realtime_tenant_allow ON realtime.messages;
 DROP POLICY IF EXISTS mboineki_realtime_tenant_guard ON realtime.messages;
 DROP POLICY IF EXISTS mboineki_realtime_deny_anon ON realtime.messages;
