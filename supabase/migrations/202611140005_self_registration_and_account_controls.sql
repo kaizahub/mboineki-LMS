@@ -5,7 +5,7 @@
 -- Column privileges intentionally prevent public access to contact details or other school fields.
 DROP POLICY IF EXISTS schools_public_active_registration_read ON public.schools;
 CREATE POLICY schools_public_active_registration_read
-ON public.schools FOR SELECT TO anon, authenticated
+ON public.schools FOR SELECT TO anon
 USING (status = 'ACTIVE');
 
 GRANT SELECT (id, name, status) ON public.schools TO anon;
