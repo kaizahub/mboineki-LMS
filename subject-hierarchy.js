@@ -188,95 +188,235 @@
   }
 
 
-  // Add subject-level placement controls to the existing lesson form.
-  // Existing lesson editing remains compatible; new lessons must be filed under a subtopic.
+  // Fast cascading curriculum selectors. Levels, classes and subjects are
+  // already loaded into state by the main LMS; only fetch the selected
+  // subject's topics and selected topic's subtopics, once per session.
+  const topicCache = new Map();
+  const subtopicCache = new Map();
+  const topicRequests = new Map();
+  const subtopicRequests = new Map();
+  let lessonFormSequence = 0;
+
+  function replaceInputWithSelect(id, placeholder) {
+    const old = $(id);
+    if (!old || old.tagName === "SELECT") return old;
+    const select = document.createElement("select");
+    select.id = id;
+    select.required = old.required;
+    select.className = old.className || "";
+    select.style.cssText = old.style.cssText || "";
+    select.setAttribute("aria-label", placeholder);
+    old.replaceWith(select);
+    return select;
+  }
+
+  function fillSelect(select, placeholder, rows, valueOf, labelOf, selected = "") {
+    if (!select) return;
+    const fragment = document.createDocumentFragment();
+    const first = document.createElement("option");
+    first.value = "";
+    first.textContent = placeholder;
+    fragment.appendChild(first);
+    (rows || []).forEach(row => {
+      const option = document.createElement("option");
+      option.value = String(valueOf(row) ?? "");
+      option.textContent = String(labelOf(row) ?? "");
+      fragment.appendChild(option);
+    });
+    select.replaceChildren(fragment);
+    select.value = selected && Array.from(select.options).some(o => o.value === String(selected))
+      ? String(selected) : "";
+    select.disabled = !(rows || []).length;
+  }
+
+  function findByName(rows, name) {
+    const target = String(name || "").trim().toLocaleLowerCase();
+    return (rows || []).find(row =>
+      String(row.name || "").trim().toLocaleLowerCase() === target
+    );
+  }
+
+  async function cachedRows(cache, inflight, key, table, foreignKey) {
+    if (cache.has(key)) return cache.get(key);
+    if (inflight.has(key)) return inflight.get(key);
+    const request = sb.from(table)
+      .select("id,title")
+      .eq(foreignKey, key)
+      .order("sort_order", { ascending: true })
+      .order("title", { ascending: true })
+      .limit(500)
+      .then(result => {
+        if (result.error) throw result.error;
+        const rows = result.data || [];
+        cache.set(key, rows);
+        return rows;
+      })
+      .finally(() => inflight.delete(key));
+    inflight.set(key, request);
+    return request;
+  }
+
   async function populateLessonTopicOptions(selectedTopicId = "", selectedSubtopicId = "") {
     const topicSelect = $("LESSON_TOPIC");
     const subtopicSelect = $("LESSON_SUBTOPIC");
-    if (!topicSelect || !subtopicSelect) return;
+    const subjectSelect = $("LESSON_SUBJECT");
+    if (!topicSelect || !subtopicSelect || !subjectSelect) return;
 
-    const levelName = $("LESSON_LEVEL")?.value?.trim();
-    const className = $("LESSON_CLASS")?.value?.trim();
-    const subjectName = $("LESSON_SUBJECT")?.value?.trim();
-    const cls = (state.classRows || []).find(row =>
-      row.name?.toLowerCase() === className?.toLowerCase() &&
-      (state.levelRows || []).some(level => level.id === row.level_id && level.name === levelName)
-    );
-    const subject = (state.subjectRows || []).find(row =>
-      row.class_id === cls?.id && row.name?.toLowerCase() === subjectName?.toLowerCase()
-    );
-
-    topicSelect.innerHTML = '<option value="">Select a topic</option>';
-    subtopicSelect.innerHTML = '<option value="">Select a subtopic</option>';
+    const sequence = lessonFormSequence;
+    const subject = (state.subjectRows || []).find(row => row.id === subjectSelect.dataset.subjectId);
+    const subjectId = subject?.id || "";
+    fillSelect(topicSelect, "Select a topic", [], row => row.id, row => row.title);
+    fillSelect(subtopicSelect, "Select a subtopic", [], row => row.id, row => row.title);
     subtopicSelect.disabled = true;
-    if (!subject) {
-      topicSelect.disabled = true;
-      topicSelect.innerHTML = '<option value="">Select a valid level, class and subject first</option>';
-      return;
-    }
 
-    const { data, error } = await sb.from("subject_topics")
-      .select("id,title").eq("subject_id", subject.id).order("sort_order").order("title");
-    if (error) {
-      console.error("Load subject topics:", error);
-      topicSelect.innerHTML = '<option value="">Unable to load topics — apply the subject hierarchy migration</option>';
+    if (!subjectId) {
+      fillSelect(topicSelect, "Select a subject first", [], row => row.id, row => row.title);
       topicSelect.disabled = true;
       return;
     }
-    topicSelect.disabled = false;
-    topicSelect.innerHTML += (data || []).map(row =>
-      '<option value="' + esc(row.id) + '">' + esc(row.title) + '</option>'
-    ).join("");
-    if (selectedTopicId) topicSelect.value = selectedTopicId;
 
-    const loadSubtopics = async () => {
-      const topicId = topicSelect.value;
-      subtopicSelect.innerHTML = '<option value="">Select a subtopic</option>';
-      subtopicSelect.disabled = !topicId;
-      if (!topicId) return;
-      const result = await sb.from("subject_subtopics")
-        .select("id,title").eq("topic_id", topicId).order("sort_order").order("title");
-      if (result.error) {
-        console.error("Load subject subtopics:", result.error);
-        toast("Could not load subtopics: " + result.error.message, "err");
-        return;
+    topicSelect.disabled = true;
+    topicSelect.options[0].textContent = "Loading topics…";
+    try {
+      const topics = await cachedRows(topicCache, topicRequests, subjectId,
+        "subject_topics", "subject_id");
+      if (sequence !== lessonFormSequence || subjectSelect.dataset.subjectId !== subjectId) return;
+      fillSelect(topicSelect, topics.length ? "Choose a topic" : "No topics added for this subject",
+        topics, row => row.id, row => row.title, selectedTopicId);
+      await loadLessonSubtopics(selectedSubtopicId);
+    } catch (error) {
+      console.error("Load lesson topics:", error);
+      if (sequence === lessonFormSequence) {
+        fillSelect(topicSelect, "Topics could not be loaded", [], row => row.id, row => row.title);
+        toast("Could not load topics: " + (error.message || "Database error"), "err");
       }
-      subtopicSelect.innerHTML += (result.data || []).map(row =>
-        '<option value="' + esc(row.id) + '">' + esc(row.title) + '</option>'
-      ).join("");
-      if (selectedSubtopicId) subtopicSelect.value = selectedSubtopicId;
+    }
+  }
+
+  async function loadLessonSubtopics(selectedSubtopicId = "") {
+    const topicSelect = $("LESSON_TOPIC");
+    const subtopicSelect = $("LESSON_SUBTOPIC");
+    if (!topicSelect || !subtopicSelect) return;
+    const topicId = topicSelect.value;
+    const sequence = lessonFormSequence;
+    fillSelect(subtopicSelect, topicId ? "Loading subtopics…" : "Choose a topic first",
+      [], row => row.id, row => row.title);
+    if (!topicId) {
+      subtopicSelect.disabled = true;
+      return;
+    }
+    try {
+      const rows = await cachedRows(subtopicCache, subtopicRequests, topicId,
+        "subject_subtopics", "topic_id");
+      if (sequence !== lessonFormSequence || topicSelect.value !== topicId) return;
+      fillSelect(subtopicSelect, rows.length ? "Choose a subtopic" : "No subtopics added for this topic",
+        rows, row => row.id, row => row.title, selectedSubtopicId);
+    } catch (error) {
+      console.error("Load lesson subtopics:", error);
+      if (sequence === lessonFormSequence) {
+        fillSelect(subtopicSelect, "Subtopics could not be loaded", [], row => row.id, row => row.title);
+        toast("Could not load subtopics: " + (error.message || "Database error"), "err");
+      }
+    }
+  }
+
+  function setupLessonCurriculumForm(lesson) {
+    const form = $("lessonForm");
+    const titleInput = $("LESSON_TITLE");
+    if (!form || !titleInput) return;
+
+    const levelSelect = replaceInputWithSelect("LESSON_LEVEL", "Education level");
+    const classSelect = replaceInputWithSelect("LESSON_CLASS", "Class");
+    const subjectSelect = replaceInputWithSelect("LESSON_SUBJECT", "Subject");
+    if (!levelSelect || !classSelect || !subjectSelect) return;
+
+    lessonFormSequence += 1;
+    const sequence = lessonFormSequence;
+    const levels = state.levelRows || [];
+    const classes = state.classRows || [];
+    const subjects = state.subjectRows || [];
+    const oldLevel = lesson?.level || "";
+    const oldClass = lesson?.class || "";
+    const oldSubject = lesson?.subject || "";
+
+    fillSelect(levelSelect, "Choose education level", levels,
+      row => row.name, row => row.name, oldLevel);
+
+    const populateClasses = (selectedClass = "") => {
+      const level = levels.find(row => row.name === levelSelect.value);
+      const rows = level ? classes.filter(row => row.level_id === level.id) : [];
+      fillSelect(classSelect, level ? "Choose class" : "Choose a level first",
+        rows, row => row.name, row => row.name, selectedClass);
+      populateSubjects(oldSubject);
     };
-    topicSelect.onchange = () => { selectedSubtopicId = ""; loadSubtopics(); };
-    await loadSubtopics();
+
+    const populateSubjects = (selectedSubject = "") => {
+      const cls = classes.find(row => row.name === classSelect.value &&
+        row.level_id === levels.find(level => level.name === levelSelect.value)?.id);
+      const rows = cls ? subjects.filter(row => row.class_id === cls.id) : [];
+      fillSelect(subjectSelect, cls ? "Choose subject" : "Choose a class first",
+        rows, row => row.id, row => row.name,
+        rows.find(row => row.name === selectedSubject)?.id || "");
+      subjectSelect.dataset.subjectId = subjectSelect.value || "";
+      lessonFormSequence += 1;
+      populateLessonTopicOptions(lesson?.topic_id || "", lesson?.subtopic_id || "");
+    };
+
+    levelSelect.onchange = () => {
+      classSelect.value = "";
+      subjectSelect.value = "";
+      subjectSelect.dataset.subjectId = "";
+      lessonFormSequence += 1;
+      populateClasses("");
+    };
+    classSelect.onchange = () => {
+      subjectSelect.value = "";
+      subjectSelect.dataset.subjectId = "";
+      lessonFormSequence += 1;
+      populateSubjects("");
+    };
+    subjectSelect.onchange = () => {
+      subjectSelect.dataset.subjectId = subjectSelect.value || "";
+      lessonFormSequence += 1;
+      populateLessonTopicOptions();
+    };
+
+    populateClasses(oldClass);
+    const hierarchy = document.createElement("div");
+    hierarchy.id = "lessonHierarchyFields";
+    hierarchy.className = "notice";
+    hierarchy.style.margin = "12px 0";
+    hierarchy.innerHTML = `
+      <strong>📚 Topic and subtopic</strong>
+      <p class="small" style="margin:5px 0 8px">Choose from the selected subject's curriculum. Topics and subtopics are managed in Subject Topics & Subtopics.</p>
+      <label for="LESSON_TOPIC">Topic</label>
+      <select id="LESSON_TOPIC" disabled><option value="">Choose a subject first</option></select>
+      <label for="LESSON_SUBTOPIC">Subtopic</label>
+      <select id="LESSON_SUBTOPIC" disabled><option value="">Choose a topic first</option></select>
+    `;
+    form.insertBefore(hierarchy, titleInput.previousElementSibling || titleInput);
+
+    const topicSelect = $("LESSON_TOPIC");
+    const subtopicSelect = $("LESSON_SUBTOPIC");
+    topicSelect.onchange = () => {
+      lessonFormSequence += 1;
+      loadLessonSubtopics();
+    };
+    // The first population can run only after the dependent controls exist.
+    if (sequence === lessonFormSequence) {
+      subjectSelect.dataset.subjectId = subjectSelect.value || "";
+      populateLessonTopicOptions(lesson?.topic_id || "", lesson?.subtopic_id || "");
+    }
   }
 
   const originalOpenLessonModal = window.openLessonModal;
   if (typeof originalOpenLessonModal === "function") {
     window.openLessonModal = function (editId = null) {
       originalOpenLessonModal(editId);
-      const form = $("lessonForm");
-      const titleInput = $("LESSON_TITLE");
-      if (!form || !titleInput || $("lessonHierarchyFields")) return;
-      const lesson = editId ? (state.lessons || []).find(row => String(row.id) === String(editId)) : null;
-      const wrapper = document.createElement("div");
-      wrapper.id = "lessonHierarchyFields";
-      wrapper.className = "notice";
-      wrapper.style.margin = "12px 0";
-      wrapper.innerHTML = `
-        <strong>📚 Subject content placement</strong>
-        <p class="small" style="margin:5px 0 8px">Choose the topic and subtopic where this lesson belongs. Create these first in Subject Topics & Subtopics.</p>
-        <label for="LESSON_TOPIC">Topic</label>
-        <select id="LESSON_TOPIC"><option value="">Loading topics…</option></select>
-        <label for="LESSON_SUBTOPIC">Subtopic</label>
-        <select id="LESSON_SUBTOPIC"><option value="">Select a subtopic</option></select>
-      `;
-      form.insertBefore(wrapper, titleInput.previousElementSibling || titleInput);
-      const refresh = () => populateLessonTopicOptions(lesson?.topic_id || "", lesson?.subtopic_id || "");
-      ["LESSON_LEVEL", "LESSON_CLASS", "LESSON_SUBJECT"].forEach(id => {
-        const input = $(id);
-        if (input) input.addEventListener("change", () => populateLessonTopicOptions());
-      });
-      refresh();
+      const lesson = editId
+        ? (state.lessons || []).find(row => String(row.id) === String(editId))
+        : null;
+      setupLessonCurriculumForm(lesson);
     };
   }
 
