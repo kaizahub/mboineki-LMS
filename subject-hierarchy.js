@@ -421,21 +421,32 @@
       hierarchy.className = "notice";
       hierarchy.style.margin = "12px 0";
       hierarchy.innerHTML = `
-        <strong>📚 Topic and subtopic</strong>
-        <p class="small" style="margin:5px 0 8px">Choose from the selected subject's curriculum. Topics and subtopics are managed in Subject Topics & Subtopics.</p>
+        <strong>📚 Subject content placement</strong>
+        <p class="small" style="margin:5px 0 8px">Enter the topic and subtopic manually. They will be saved under the selected subject; no topic or subtopic dropdown is required.</p>
         <label for="LESSON_TOPIC">Topic</label>
-        <select id="LESSON_TOPIC" disabled><option value="">Choose a subject first</option></select>
+        <input id="LESSON_TOPIC" type="text" maxlength="200" placeholder="Enter topic name">
         <label for="LESSON_SUBTOPIC">Subtopic</label>
-        <select id="LESSON_SUBTOPIC" disabled><option value="">Choose a topic first</option></select>
+        <input id="LESSON_SUBTOPIC" type="text" maxlength="200" placeholder="Enter subtopic name (optional)">
       `;
       form.insertBefore(hierarchy, titleInput.previousElementSibling || titleInput);
 
-      const topicSelect = $("LESSON_TOPIC");
-      const subtopicSelect = $("LESSON_SUBTOPIC");
-      topicSelect.onchange = () => {
-        lessonFormSequence += 1;
-        loadLessonSubtopics();
-      };
+      // Restore the names when editing a lesson that already has curriculum IDs.
+      if (lesson?.topic_id) {
+        try {
+          const { data: topicRow, error: topicError } = await sb.from("subject_topics")
+            .select("title").eq("id", lesson.topic_id).maybeSingle();
+          if (topicError) throw topicError;
+          if (topicRow && $("LESSON_TOPIC")) $("LESSON_TOPIC").value = topicRow.title || "";
+          if (lesson?.subtopic_id) {
+            const { data: subtopicRow, error: subtopicError } = await sb.from("subject_subtopics")
+              .select("title").eq("id", lesson.subtopic_id).maybeSingle();
+            if (subtopicError) throw subtopicError;
+            if (subtopicRow && $("LESSON_SUBTOPIC")) $("LESSON_SUBTOPIC").value = subtopicRow.title || "";
+          }
+        } catch (error) {
+          console.warn("Could not restore lesson topic names:", error);
+        }
+      }
 
       if (levels.length) {
         populateClasses(oldClass, oldSubject);
