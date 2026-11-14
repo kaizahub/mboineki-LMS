@@ -99,7 +99,7 @@ function operationBounds(op){if(!op)return null;let pts=[];if(op.points)pts=op.p
 function findOperationAt(point){for(let i=operations.length-1;i>=0;i--){const b=operationBounds(operations[i]);if(b&&point.x>=b.x-18&&point.x<=b.x+b.w+18&&point.y>=b.y-18&&point.y<=b.y+b.h+18)return i;}return -1;}
 function cloneOperation(op){const copy=JSON.parse(JSON.stringify(op));if(copy.points)copy.points=copy.points.map(p=>({x:p.x+40,y:p.y+40}));if(copy.start)copy.start={x:copy.start.x+40,y:copy.start.y+40};if(copy.end)copy.end={x:copy.end.x+40,y:copy.end.y+40};return copy;}
 function uniqueOperation(op){if(!op.id)op.id=(crypto.randomUUID?.()||('op-'+Date.now()+'-'+Math.random().toString(36).slice(2)));op.userId=op.userId||currentUserId();op.createdAt=op.createdAt||new Date().toISOString();return op;}
-function sendSnapshot(){broadcast('classroom-board',{type:'snapshot',operations:operations,boardWidth:BW});}
+function sendSnapshot(){broadcast('classroom-board',{type:'snapshot',operations:operations,boardWidth:BW,background:bg});}
 function syncCanvasDisplaySize(){
  if(!canvas)return;const wrap=canvas.parentElement;if(!wrap)return;
  let baseWidth=wrap.clientWidth||1600;const card=canvas.closest('.classroom-board-card');
@@ -178,12 +178,12 @@ function receiveBoard(message){
  if(p.type==='draft'&&p.draftId&&p.operation){remoteDrafts.set(p.draftId,p.operation);render();}
  if(p.type==='draft-end'&&p.draftId){remoteDrafts.delete(p.draftId);render();}
  if(p.type==='operation'&&p.operation){if(!operations.some(op=>op.id&&op.id===p.operation.id))operations.push(p.operation);if(p.operation.draftId)remoteDrafts.delete(p.operation.draftId);redo=[];render();}
- if(p.type==='snapshot'&&Array.isArray(p.operations)){if(p.boardWidth)setBoardWidth(p.boardWidth,false,false);operations=p.operations;remoteDrafts.clear();redo=[];render();}
+ if(p.type==='snapshot'&&Array.isArray(p.operations)){if(p.boardWidth)setBoardWidth(p.boardWidth,false,false);if(p.background){bg=p.background;const select=el('classroomBackground');if(select)select.value=bg;}operations=p.operations;remoteDrafts.clear();redo=[];render();}
 }
 function initRealtime(){
  channel=state.mediaChannel;if(!channel)return;
  channel.on('broadcast',{event:'classroom-board'},receiveBoard);
- channel.on('presence',{event:'sync'},renderParticipants);
+ channel.on('presence',{event:'sync'},()=>{renderParticipants();if(canTeach())setTimeout(sendSnapshot,350);});
  channel.on('presence',{event:'join'},renderParticipants);
  channel.on('presence',{event:'leave'},renderParticipants);
  channel.on('presence',{event:'join'},payload=>{
