@@ -75,3 +75,6 @@
 
 /* Collaborative classroom controls, participant presence and accessible keyboard focus. */
 .classroom-participants{display:flex;flex-direction:column;gap:8px;padding:10px 12px;margin:10px 0;background:#09111e;border:1px solid var(--line);border-radius:10px}.classroom-participants-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.classroom-participant-list{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.classroom-participant-count,.classroom-participant{display:inline-flex;align-items:center;gap:3px;padding:5px 9px;border-radius:20px;background:#17243a;color:#dbeafe;font-size:12px}.classroom-participant small{color:#a5b4fc}.classroom-canvas-wrap canvas:focus{outline:3px solid #60a5fa;outline-offset:-3px}.classroom-toolbar [data-action=tool-select]{border:1px solid #60a5fa}
+
+/* Separate live classroom rooms with shareable invite codes. */
+.classroom-room-control{padding:10px;margin:12px 0;background:#09111e;border:1px solid var(--line);border-radius:10px}.classroom-room-control label{margin:0;min-width:min(260px,100%);flex:1}.classroom-room-control input{margin-top:5px}
