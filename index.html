@@ -1385,12 +1385,7 @@ function canManageSettings(){
 
 
 function canManageCurriculum(){
-
-  return (
-    isAdmin() ||
-    hasPermission("manageCurriculum")
-  );
-
+  return isAdmin();
 }
 
 
@@ -3154,56 +3149,14 @@ function structureDisplayNodes(nodes){
     .join("");
 }
 
-async function saveLessonStructure(
-  lessonId,
-  structure
-){
-  if(
-    !lessonId ||
-    !structure
-  ){
-    return false;
-  }
-
-  if(!canEditLessons()){
-    toast(
-      "You do not have permission to edit lesson content.",
-      "err"
-    );
-    return false;
-  }
-
-  const serialised =
-    serializeLessonStructure(
-      structure
-    );
-
-  const res =
-    await upsert(
-      "app_lessons",
-      {
-        id:lessonId,
-        content:serialised
-      },
-      "Saving lesson content structure"
-    );
-
-  if(!res){
-    return false;
-  }
-
-  const index =
-    state.lessons.findIndex(
-      lesson => lesson.id === lessonId
-    );
-
-  if(index >= 0){
-    state.lessons[index] = {
-      ...state.lessons[index],
-      content:serialised
-    };
-  }
-
+async function saveLessonStructure(lessonId,structure){
+  if(!lessonId||!structure)return false;
+  if(!canEditLessons()){toast("You do not have permission to edit lesson content.","err");return false;}
+  const content=serializeLessonStructure(structure);
+  const result=await sb.from("lessons").update({content}).eq("id",lessonId);
+  if(result.error){toast(result.error.message,"err");return false;}
+  const index=state.lessons.findIndex(x=>x.id===lessonId);
+  if(index>=0)state.lessons[index]={...state.lessons[index],content};
   return true;
 }
 
@@ -5669,53 +5622,18 @@ function editLesson(
 }
 
 
-async function deleteLessonPrompt(
-  id
-){
-
-  if(!canDeleteLessons()){
-
-    toast(
-      "Lesson deletion has been disabled for your account.",
-      "err"
-    );
-
-    return;
-
-  }
-
-
-  if(
-    !confirm(
-      "Are you sure you want to delete this lesson?"
-    )
-  ){
-    return;
-  }
-
-
-  const success =
-    await deleteRow(
-      "app_lessons",
-      "id",
-      id,
-      "Deleting lesson"
-    );
-
-
-  if(success){
-
-    toast(
-      "Lesson deleted."
-    );
-
-    await refreshData();
-
-  }
-
+async function deleteLessonPrompt(id){
+  if(!canDeleteLessons()){toast("Lesson deletion has been disabled for your account.","err");return;}
+  const lesson=state.lessons.find(x=>x.id===id);if(!lesson)return;
+  if(!confirm("Delete lesson: "+lesson.title+"?"))return;
+  const result=await sb.from("lessons").delete().eq("id",id);
+  if(result.error){toast(result.error.message,"err");return;}
+  toast("Lesson deleted.");state.active=null;await refreshData();
 }
 
 
+/* =========================================================
+   USER MANAGEMENT
 /* =========================================================
    USER MANAGEMENT
 ========================================================= */
