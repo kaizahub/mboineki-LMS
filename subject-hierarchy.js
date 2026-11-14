@@ -331,7 +331,6 @@
     if (!levelSelect || !classSelect || !subjectSelect) return;
 
     lessonFormSequence += 1;
-    const sequence = lessonFormSequence;
     const levels = state.levelRows || [];
     const classes = state.classRows || [];
     const subjects = state.subjectRows || [];
@@ -381,7 +380,6 @@
       populateLessonTopicOptions();
     };
 
-    populateClasses(oldClass);
     const hierarchy = document.createElement("div");
     hierarchy.id = "lessonHierarchyFields";
     hierarchy.className = "notice";
@@ -402,11 +400,9 @@
       lessonFormSequence += 1;
       loadLessonSubtopics();
     };
-    // The first population can run only after the dependent controls exist.
-    if (sequence === lessonFormSequence) {
-      subjectSelect.dataset.subjectId = subjectSelect.value || "";
-      populateLessonTopicOptions(lesson?.topic_id || "", lesson?.subtopic_id || "");
-    }
+    // Populate the cached level/class/subject data only after all dependent
+    // dropdowns exist, then fetch topics/subtopics for the selected path.
+    populateClasses(oldClass);
   }
 
   const originalOpenLessonModal = window.openLessonModal;
