@@ -74,7 +74,7 @@ async function load(){
  const {data:{session:s}}=await sb.auth.getSession();session=s;if(!s){$("auth").classList.remove("hidden");$("app").classList.add("hidden");return}
  const [{data:p,error:pe},{data:root}]=await Promise.all([sb.from("profiles").select("*").eq("id",s.user.id).maybeSingle(),sb.from("platform_super_admins").select("user_id").eq("user_id",s.user.id).maybeSingle()]);
  if(pe||!p){notify(pe?.message||"No LMS profile was found.",true);await sb.auth.signOut();return}
- profile=p;isRoot=!!root||s.user.email?.toLowerCase()===CONFIG.rootEmail;
+ profile=p;isRoot=!!root;
  if(!isRoot&&(p.role!=="ADMIN"||!p.school_id)){notify("This account does not have management access.",true);await sb.auth.signOut();return}
  $("identity").textContent=(p.name||s.user.email)+" · "+(isRoot?"PLATFORM SUPER ADMIN":"SCHOOL ADMIN");
  $("auth").classList.add("hidden");$("app").classList.remove("hidden");
