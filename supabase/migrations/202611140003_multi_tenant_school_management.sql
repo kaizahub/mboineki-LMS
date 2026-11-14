@@ -552,20 +552,28 @@ STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-  SELECT public.is_master_super_admin()
-    OR EXISTS (
-      SELECT 1
-      FROM public.profiles p
-      JOIN public.schools s ON s.id = p.school_id
-      WHERE p.id = auth.uid()
-        AND p.school_id IS NOT NULL
-        AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'
-        AND upper(coalesce(s.status,'SUSPENDED')) = 'ACTIVE'
-        AND (
-          realtime.topic() LIKE ('lms-chat-' || p.school_id::text || '-%')
-          OR realtime.topic() LIKE ('lms-media-' || p.school_id::text || '-%')
-        )
-    );
+  SELECT (
+    (
+      realtime.topic() LIKE 'lms-chat-%'
+      OR realtime.topic() LIKE 'lms-media-%'
+    )
+    AND (
+      public.is_master_super_admin()
+      OR EXISTS (
+        SELECT 1
+        FROM public.profiles p
+        JOIN public.schools s ON s.id = p.school_id
+        WHERE p.id = auth.uid()
+          AND p.school_id IS NOT NULL
+          AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'
+          AND upper(coalesce(s.status,'SUSPENDED')) = 'ACTIVE'
+          AND (
+            realtime.topic() LIKE ('lms-chat-' || p.school_id::text || '-%')
+            OR realtime.topic() LIKE ('lms-media-' || p.school_id::text || '-%')
+          )
+      )
+    )
+  );
 $$;
 
 ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
@@ -583,14 +591,30 @@ WITH CHECK (public.can_access_mboineki_realtime_topic());
 CREATE POLICY mboineki_realtime_tenant_guard
 ON realtime.messages AS RESTRICTIVE
 FOR ALL TO authenticated
-USING (public.can_access_mboineki_realtime_topic())
-WITH CHECK (public.can_access_mboineki_realtime_topic());
+USING (
+  CASE
+    WHEN realtime.topic() LIKE 'lms-chat-%' OR realtime.topic() LIKE 'lms-media-%'
+      THEN public.can_access_mboineki_realtime_topic()
+    ELSE true
+  END
+)
+WITH CHECK (
+  CASE
+    WHEN realtime.topic() LIKE 'lms-chat-%' OR realtime.topic() LIKE 'lms-media-%'
+      THEN public.can_access_mboineki_realtime_topic()
+    ELSE true
+  END
+);
 
 CREATE POLICY mboineki_realtime_deny_anon
 ON realtime.messages AS RESTRICTIVE
 FOR ALL TO anon
-USING (false)
-WITH CHECK (false);
+USING (
+  NOT (realtime.topic() LIKE 'lms-chat-%' OR realtime.topic() LIKE 'lms-media-%')
+)
+WITH CHECK (
+  NOT (realtime.topic() LIKE 'lms-chat-%' OR realtime.topic() LIKE 'lms-media-%')
+);
 
 GRANT SELECT, INSERT ON realtime.messages TO authenticated;
 GRANT EXECUTE ON FUNCTION public.can_access_mboineki_realtime_topic() TO authenticated;
