@@ -66,8 +66,8 @@ function drawGraph(op){
 function drawOperation(op){
  if(!op)return;
  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=op.colour||'#172033';ctx.fillStyle=op.colour||'#172033';ctx.lineWidth=op.width||4;
- if(op.type==='eraser')ctx.globalCompositeOperation='destination-out';
- if(op.type==='highlighter')ctx.globalAlpha=.28;
+ if(op.mode==='eraser')ctx.globalCompositeOperation='destination-out';
+ if(op.mode==='highlighter')ctx.globalAlpha=.28;
  if(op.type==='path'){
   if(!op.points||!op.points.length){ctx.restore();return;}
   ctx.beginPath();ctx.moveTo(op.points[0].x,op.points[0].y);
@@ -126,7 +126,7 @@ async function addGraph(){
 function pointerDown(e){
  if(!canTeach())return;e.preventDefault();canvas.setPointerCapture?.(e.pointerId);drawing=true;const p=position(e);
  if(activeTool==='text'){const text=prompt('Enter text for the board:');if(text)commit({type:'text',start:p,text:text,colour:colour,width:width,fontSize:Math.max(24,width*8)});drawing=false;return;}
- if(activeTool==='pen'||activeTool==='highlighter'||activeTool==='eraser')draft={type:activeTool==='eraser'?'eraser':activeTool,points:[p],colour:colour,width:activeTool==='eraser'?width*3:width};
+ if(activeTool==='pen'||activeTool==='highlighter'||activeTool==='eraser')draft={type:'path',mode:activeTool==='pen'?'pen':activeTool,points:[p],colour:colour,width:activeTool==='eraser'?width*3:width};
  else draft={type:activeTool,start:p,end:p,colour:colour,width:width};
  render();
 }
@@ -145,6 +145,7 @@ function initRealtime(){
   if((payload?.newPresences||[]).length)setTimeout(()=>{sendSnapshot();sendResourceSnapshot();},350);
  });
  channel.on('broadcast',{event:'classroom-resource'},message=>receiveResource(message?.payload));
+ channel.on('broadcast',{event:'classroom-map-view'},message=>receiveMapView(message?.payload));
  channel.on('broadcast',{event:'classroom-resource-snapshot'},message=>{
   const list=message?.payload?.resources;if(Array.isArray(list))list.forEach(receiveResource);
  });
@@ -177,6 +178,7 @@ async function searchMap(){
   if(!response.ok)throw Error('Map search failed');const result=await response.json();
   if(!result.length){tell('No matching place was found.','err');return;}
   const p=result[0],lat=Number(p.lat),lon=Number(p.lon);mapInstance.setView([lat,lon],13);mapMarker.setLatLng([lat,lon]).bindPopup(escapeName(p.display_name)).openPopup();
+  broadcast('classroom-map-view',{lat:lat,lon:lon,label:escapeName(p.display_name)});
  }catch(error){console.error(error);tell('Could not search the map. Please try again.','err');}
 }
 function makeResourceView(payload){
@@ -241,7 +243,16 @@ async function handleFiles(fileList){
 function receiveResource(payload){
  if(!payload?.url||!payload?.name)return;
  if(!resources.some(r=>r.path===payload.path))resources.push(payload);
- if(!activeResource)presentResource(payload);else addResourceChip(payload);
+ presentResource(payload);
+}
+async function receiveMapView(payload){
+ if(!payload||!Number.isFinite(Number(payload.lat))||!Number.isFinite(Number(payload.lon)))return;
+ try{
+  const panel=el('classroomMapPanel');if(panel)panel.classList.remove('hidden');
+  if(!window.L)await loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js');
+  if(!mapInstance){mapInstance=L.map('classroomMap').setView([0.3476,32.5825],7);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(mapInstance);mapMarker=L.marker([0.3476,32.5825]).addTo(mapInstance);}
+  mapInstance.setView([Number(payload.lat),Number(payload.lon)],13);mapMarker.setLatLng([Number(payload.lat),Number(payload.lon)]).bindPopup(escapeName(payload.label||'Shared map location')).openPopup();setTimeout(()=>mapInstance.invalidateSize(),100);
+ }catch(error){console.warn('Shared map view could not be displayed:',error);}
 }
 function sendResourceSnapshot(){if(resources.length)broadcast('classroom-resource-snapshot',{resources:resources.slice(-30)});}
 window.initMboinekiClassroomBoard=initMboinekiClassroomBoard;
