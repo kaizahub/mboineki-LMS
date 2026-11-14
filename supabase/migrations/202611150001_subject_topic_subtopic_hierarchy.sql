@@ -30,9 +30,9 @@ CREATE INDEX IF NOT EXISTS subject_subtopics_topic_order_idx
   ON public.subject_subtopics(topic_id, sort_order, title);
 
 CREATE UNIQUE INDEX IF NOT EXISTS subject_topics_unique_title
-  ON public.subject_topics(subject_id, lower(regexp_replace(btrim(title), '\\s+', ' ', 'g')));
+  ON public.subject_topics(subject_id, lower(regexp_replace(btrim(title), '\s+', ' ', 'g')));
 CREATE UNIQUE INDEX IF NOT EXISTS subject_subtopics_unique_title
-  ON public.subject_subtopics(topic_id, lower(regexp_replace(btrim(title), '\\s+', ' ', 'g')));
+  ON public.subject_subtopics(topic_id, lower(regexp_replace(btrim(title), '\s+', ' ', 'g')));
 
 ALTER TABLE public.subject_topics ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.subject_subtopics ENABLE ROW LEVEL SECURITY;
