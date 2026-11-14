@@ -52,6 +52,14 @@ BEGIN
       status = 'ACTIVE'
   WHERE lower(coalesce(email,'')) = 'julius.kaiza@gmail.com';
 
+  IF NOT EXISTS (
+    SELECT 1 FROM public.profiles
+    WHERE lower(coalesce(email,'')) = 'julius.kaiza@gmail.com'
+      AND platform_role = 'MASTER_SUPER_ADMIN'
+  ) THEN
+    RAISE EXCEPTION 'The configured Master Super Admin profile julius.kaiza@gmail.com was not found. Check the existing profiles.email value before applying this migration.';
+  END IF;
+
   -- Existing non-master accounts are retained in the initial tenant.
   UPDATE public.profiles
   SET school_id = legacy_school,
