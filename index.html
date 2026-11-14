@@ -5649,6 +5649,15 @@ function editLesson(
 async function deleteLessonPrompt(id){
   if(!canDeleteLessons()){toast("Lesson deletion has been disabled for your account.","err");return;}
   const lesson=state.lessons.find(x=>x.id===id);if(!lesson)return;
+  const [messages,hands]=await Promise.all([
+    sb.from("messages").select("id",{count:"exact",head:true}).eq("lesson_id",id),
+    sb.from("lesson_hands").select("lesson_id",{count:"exact",head:true}).eq("lesson_id",id)
+  ]);
+  if(messages.error||hands.error){toast(messages.error?.message||hands.error?.message,"err");return;}
+  if((messages.count||0)>0||(hands.count||0)>0){
+    toast("This lesson has classroom messages or attendance records. They must be retained; deletion is blocked to protect that history.","err");
+    return;
+  }
   if(!confirm("Delete lesson: "+lesson.title+"?"))return;
   const result=await sb.from("lessons").delete().eq("id",id);
   if(result.error){toast(result.error.message,"err");return;}
