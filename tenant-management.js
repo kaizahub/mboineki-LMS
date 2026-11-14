@@ -117,7 +117,7 @@
     visible("schoolContentButton", master() || !!state.profile?.school_id);
     ensureContentLibraryButton();
     const tools = document.getElementById("adminTools");
-    if (tools) tools.classList.toggle("hidden", !(master() || schoolAdmin() || can("manage_content") || can("createLessons")));
+    if (tools) tools.classList.toggle("hidden", !(master() || schoolAdmin() || !!state.profile?.school_id || can("manage_content") || can("createLessons")));
     const badge = document.getElementById("roleBadge");
     if (badge) badge.textContent = master() ? "MASTER SUPER ADMIN" : schoolAdmin() ? "SCHOOL ADMIN" :
       String(state.profile?.role || "LEARNER").toUpperCase();
