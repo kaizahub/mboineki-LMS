@@ -5703,6 +5703,8 @@ async function saveLesson(
     level,
     class:className,
     subject,
+    topic_id:$("LESSON_TOPIC")?.value || null,
+    subtopic_id:$("LESSON_SUBTOPIC")?.value || null,
     title,
     video_url:videoUrl,
     access:accessType,
