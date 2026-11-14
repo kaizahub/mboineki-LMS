@@ -42,6 +42,7 @@ USING (
     AND public.is_active_school_member()
     AND (
       uploaded_by = auth.uid()
+      OR status = 'APPROVED'
       OR public.has_school_permission('viewLessons')
       OR public.has_school_permission('manage_school_content')
       OR public.has_school_permission('approve_content')
