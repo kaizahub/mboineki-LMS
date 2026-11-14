@@ -208,9 +208,9 @@ BEGIN
     CREATE POLICY messages_read_tenant ON public.messages FOR SELECT TO authenticated
       USING (public.is_platform_super_admin() OR public.can_access_lesson(lesson_id));
     CREATE POLICY messages_insert_tenant ON public.messages FOR INSERT TO authenticated
-      WITH CHECK (user_id = auth.uid() AND public.can_access_lesson(lesson_id));
-    CREATE POLICY messages_delete_own_or_root ON public.messages FOR DELETE TO authenticated
-      USING (public.is_platform_super_admin() OR user_id = auth.uid());
+      WITH CHECK (public.can_access_lesson(lesson_id));
+    CREATE POLICY messages_delete_root ON public.messages FOR DELETE TO authenticated
+      USING (public.is_platform_super_admin());
   END IF;
   IF to_regclass('public.lesson_hands') IS NOT NULL THEN
     ALTER TABLE public.lesson_hands ENABLE ROW LEVEL SECURITY;
@@ -219,10 +219,26 @@ BEGIN
     CREATE POLICY lesson_hands_read_tenant ON public.lesson_hands FOR SELECT TO authenticated
       USING (public.is_platform_super_admin() OR public.can_access_lesson(lesson_id));
     CREATE POLICY lesson_hands_insert_tenant ON public.lesson_hands FOR INSERT TO authenticated
-      WITH CHECK (user_id = auth.uid() AND public.can_access_lesson(lesson_id));
-    CREATE POLICY lesson_hands_delete_own_or_root ON public.lesson_hands FOR DELETE TO authenticated
-      USING (public.is_platform_super_admin() OR user_id = auth.uid());
+      WITH CHECK (public.can_access_lesson(lesson_id));
+    CREATE POLICY lesson_hands_delete_root ON public.lesson_hands FOR DELETE TO authenticated
+      USING (public.is_platform_super_admin());
   END IF;
+END $$;
+
+-- Curriculum remains shared across tenants. School administrators can modify it
+-- only when the platform super administrator explicitly grants that permission.
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['education_levels','classes','subjects'] LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
+    FOR pol IN SELECT policyname FROM pg_policies WHERE schemaname='public' AND tablename=t
+    LOOP EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', pol.policyname, t); END LOOP;
+    EXECUTE format('CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (true)', t || '_read_authenticated', t);
+    EXECUTE format('CREATE POLICY %I ON public.%I FOR INSERT TO authenticated WITH CHECK (public.is_platform_super_admin() OR public.has_school_permission(''can_manage_curriculum''))', t || '_insert_managers', t);
+    EXECUTE format('CREATE POLICY %I ON public.%I FOR UPDATE TO authenticated USING (public.is_platform_super_admin() OR public.has_school_permission(''can_manage_curriculum'')) WITH CHECK (public.is_platform_super_admin() OR public.has_school_permission(''can_manage_curriculum''))', t || '_update_managers', t);
+    EXECUTE format('CREATE POLICY %I ON public.%I FOR DELETE TO authenticated USING (public.is_platform_super_admin() OR public.has_school_permission(''can_manage_curriculum''))', t || '_delete_managers', t);
+  END LOOP;
 END $$;
 
 CREATE POLICY school_audit_read_scoped ON public.school_audit_logs FOR SELECT TO authenticated
