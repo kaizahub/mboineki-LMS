@@ -1352,7 +1352,11 @@ function hasPermission(permission){
       deleteLessons:"can_manage_lessons",manageCurriculum:"can_manage_curriculum",
       manageLearners:"can_manage_learners",manageContentAccess:"can_manage_content_access",
       inviteLearners:"can_invite_learners",inviteTeachers:"can_invite_teachers",
-      viewReports:"can_view_reports"
+      viewReports:"can_view_reports",
+      viewCurriculum:"can_view_curriculum",viewLessons:"can_view_lessons",viewPaidLessons:"can_view_paid_lessons",
+      changePassword:"can_change_password",liveStudio:"can_use_live_studio",camera:"can_use_camera",
+      microphone:"can_use_microphone",screen:"can_share_screen",whiteboard:"can_use_whiteboard",
+      chat:"can_use_chat",sharePlatform:"can_share_platform"
     };
     const key=map[permission]||permission;
     return state.school?.status==="ACTIVE" && state.school?.admin_permissions?.[key]===true;
@@ -4508,8 +4512,8 @@ async function openLesson(id){
     );
 
 
-  const canViewPaid = !isPaid || hasPurchased || isAdmin() || isTutor();
-  const canAccess = !isPaid || hasPurchased || isAdmin() || isTutor();
+  const canViewPaid = !isPaid || hasPurchased || isAdmin() || isTutor() || (isSchoolAdmin() && hasPermission("viewPaidLessons"));
+  const canAccess = !isPaid || hasPurchased || isAdmin() || isTutor() || (isSchoolAdmin() && hasPermission("viewPaidLessons"));
 
 
   if($("lessonArea")){
