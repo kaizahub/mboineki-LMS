@@ -6979,6 +6979,14 @@ async function savePlatformSettings(
    LIVE STUDIO
 ========================================================= */
 
+function tenantRoomCode(value){
+  const raw=String(value||"main").trim().toLowerCase().replace(/[^a-z0-9-]/g,"").replace(/-+/g,"-").replace(/^-|-$/g,"").slice(0,48);
+  if(!state.profile?.school_id) return raw || "platform-main";
+  const prefix="s"+String(state.profile.school_id).replace(/-/g,"").slice(0,8)+"-";
+  return raw.startsWith(prefix) ? raw : prefix+(raw||"main").slice(0,38);
+}
+
+
 function openLiveStudio(){
 
   if(!canOpenLiveStudio()){
@@ -7014,7 +7022,7 @@ function openLiveStudio(){
 
   const whiteboardVisible = true;
   const requestedRoom = new URLSearchParams(window.location.search).get("classroom");
-  state.liveRoomId = /^[a-z0-9-]{3,48}$/i.test(requestedRoom || "") ? requestedRoom.toLowerCase() : (/^[a-z0-9-]{3,48}$/i.test(String(state.liveRoomId || "")) ? String(state.liveRoomId).toLowerCase() : "global-classroom");
+  state.liveRoomId = tenantRoomCode(requestedRoom || state.liveRoomId || "main");
 
 
   const chatAllowed =
@@ -7279,11 +7287,13 @@ function openLiveStudio(){
 
 async function joinClassroomRoom(){
   const input=$("classroomRoomCode");
-  const room=String(input?.value||"").trim().toLowerCase();
-  if(!/^[a-z0-9-]{3,48}$/.test(room)){toast("Use a room code containing 3–48 letters, numbers or hyphens.","err");return;}
+  const rawRoom=String(input?.value||"").trim().toLowerCase();
+  if(!/^[a-z0-9-]{3,48}$/.test(rawRoom)){toast("Use a room code containing 3–48 letters, numbers or hyphens.","err");return;}
+  const room=tenantRoomCode(rawRoom);
   if(room===state.liveRoomId){toast("You are already in this classroom room.");return;}
   await stopLiveStudioResources();
   state.liveRoomId=room;
+  if(input)input.value=room;
   const roomUrl=new URL(window.location.href);roomUrl.searchParams.set("classroom",room);window.history.replaceState({},"",roomUrl.toString());
   state.classroomLocation=null;
   initRealtimeMedia();
