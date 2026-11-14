@@ -9541,7 +9541,8 @@ function openLiveStudio(){
 
 
   state.liveRoomId =
-    "global-classroom";
+    state.liveRoomId || "global-classroom";
+  state.classroomLocation = null;
 
   initRealtimeMedia();
 
@@ -10206,7 +10207,8 @@ async function updateMediaPresence(sharing){
       userId:currentUserId(),
       name:mediaDisplayName(),
       role:currentRole(),
-      sharing:!!sharing
+      sharing:!!sharing,
+      location:state.classroomLocation||null
     });
   }catch(error){
     console.warn("Could not update classroom media presence:",error);
