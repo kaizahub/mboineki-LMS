@@ -632,7 +632,7 @@
         <div class="row wrap" style="justify-content:space-between"><h2>📚 School Learning Resources</h2><button class="btn" onclick="closeModal()">Close</button></div>
         ${canUpload ? `<section class="panel">
           <h3>Upload learning material</h3>
-          <form onsubmit="tenantUploadLearningResource(event,'${escHtml(schoolId)}')">`
+          <form onsubmit="tenantUploadLearningResource(event,'${escHtml(schoolId)}')">
             <label>Title</label><input id="resourceTitle" required maxlength="180" placeholder="e.g. Senior Four Chemistry — Acids">
             <label>Description (optional)</label><textarea id="resourceDescription" rows="2" maxlength="2000"></textarea>
             <label>Category</label><select id="resourceCategory"><option>GENERAL</option><option>NOTES</option><option>WORKSHEET</option><option>ASSIGNMENT</option><option>VIDEO</option><option>AUDIO</option><option>PODCAST</option><option>EXAM</option><option>PRESENTATION</option></select>
