@@ -5514,15 +5514,13 @@ function openLessonModal(
 }
 
 
-async function resolveManualLessonPlacement(subjectName, className, topicName, subtopicName) {
+async function resolveManualLessonPlacement(subjectId, topicName, subtopicName) {
   const cleanTopic = String(topicName || "").trim();
   const cleanSubtopic = String(subtopicName || "").trim();
   if (!cleanTopic) return { topic_id: null, subtopic_id: null };
 
   const subjectRow = (state.subjectRows || []).find(row =>
-    String(row.name || "").trim().toLowerCase() === String(subjectName || "").trim().toLowerCase() &&
-    (state.classRows || []).some(cls => cls.id === row.class_id &&
-      String(cls.name || "").trim().toLowerCase() === String(className || "").trim().toLowerCase())
+    String(row.id) === String(subjectId || "")
   );
   if (!subjectRow) throw new Error("Could not identify the selected subject. Please select Level, Class and Subject again.");
 
@@ -5636,10 +5634,10 @@ async function saveLesson(
     "";
 
 
+  const subjectSelect = $("LESSON_SUBJECT");
+  const subjectId = subjectSelect?.value?.trim() || "";
   const subject =
-    $("LESSON_SUBJECT")
-      ?.value
-      ?.trim() ||
+    subjectSelect?.selectedOptions?.[0]?.textContent?.trim() ||
     "";
 
 
@@ -5748,8 +5746,7 @@ async function saveLesson(
   let lessonPlacement = { topic_id: null, subtopic_id: null };
   try {
     lessonPlacement = await resolveManualLessonPlacement(
-      subject,
-      className,
+      subjectId,
       $("LESSON_TOPIC")?.value || "",
       $("LESSON_SUBTOPIC")?.value || ""
     );
