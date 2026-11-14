@@ -453,7 +453,8 @@ USING (
   )
 );
 
-DO $$DECLARE
+DO $
+DECLARE
   table_name text;
 BEGIN
   FOREACH table_name IN ARRAY ARRAY['messages','lesson_hands'] LOOP
