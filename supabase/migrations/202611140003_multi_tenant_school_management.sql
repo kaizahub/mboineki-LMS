@@ -545,10 +545,14 @@ WITH CHECK (
   bucket_id = 'classroom-assets'
   AND (
     public.is_master_super_admin()
-    OR (storage.foldername(name))[1] = public.current_user_school_id()::text
+    OR (
+      (storage.foldername(name))[1] = public.current_user_school_id()::text
+      AND public.is_active_school_member()
+    )
     OR (
       (storage.foldername(name))[1] = 'global-classroom'
       AND public.current_user_school_id() = (SELECT id FROM public.schools WHERE slug='mboineki-lms-existing')
+      AND public.is_active_school_member()
     )
   )
 );
