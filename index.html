@@ -4847,16 +4847,12 @@ async function openLesson(id){
 
                     ? `
                       <button
-                        class="btn success"
+                        class="btn"
                         style="margin-top:15px"
-                        onclick="initiatePurchase(
-                          ${JSON.stringify(lesson.id)}
-                        )"
+                        disabled
+                        title="Secure online payment is not configured"
                       >
-                        Unlock Lesson for
-                        $${esc(
-                          lesson.price || "0"
-                        )}
+                        Online payment not available yet
                       </button>
                     `
 
@@ -4977,6 +4973,7 @@ async function openManager(){
     ]);
     if(lr.error)throw lr.error;if(cr.error)throw cr.error;if(sr.error)throw sr.error;
     const levels=lr.data||[],classes=cr.data||[],subjects=sr.data||[];
+    state.levelRows=levels;state.classRows=classes;state.subjectRows=subjects;
     const lm=new Map(levels.map(x=>[x.id,x.name])),cm=new Map(classes.map(x=>[x.id,x]));
     const classRows=classes.map(x=>({...x,level:lm.get(x.level_id)||"Unknown level"}));
     const subjectRows=subjects.map(x=>{const c=cm.get(x.class_id);return {...x,level:c?(lm.get(c.level_id)||"Unknown level"):"Unknown level",class_name:c?.name||"Unknown class"};});
