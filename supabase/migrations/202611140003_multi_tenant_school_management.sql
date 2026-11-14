@@ -505,7 +505,7 @@ WITH CHECK (
   OR (
     school_id = public.current_user_school_id()
     AND public.has_school_permission('grant_content_access')
-    AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = learner_lesson_access.learner_id AND p.school_id = learner_lesson_access.school_id AND upper(coalesce(p.role,'')) = 'STUDENT')
+    AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = learner_lesson_access.learner_id AND p.school_id = learner_lesson_access.school_id AND upper(coalesce(p.role,'')) IN ('STUDENT','STUDENT_FREE'))
     AND EXISTS (SELECT 1 FROM public.lessons l WHERE l.id = learner_lesson_access.lesson_id AND l.school_id = learner_lesson_access.school_id)
   )
 );
