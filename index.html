@@ -8224,7 +8224,7 @@ function initRealtimeMedia(){
   state.mediaReady = false;
   state.mediaPresence = new Map();
 
-  const channel = sb.channel("lms-media-" + (state.profile?.school_id || "platform") + "-" + (state.liveRoomId || "global-classroom"),{
+  const channel = sb.channel("lms-media-" + (state.profile?.school_id || state.activeSchoolId || "platform") + "-" + (state.liveRoomId || "global-classroom"),{
     config:{
       broadcast:{self:false,ack:true},
       presence:{key:state.mediaSessionId}
