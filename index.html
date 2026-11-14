@@ -1896,11 +1896,28 @@ async function completeSignIn(
   state.profile =
     profile;
 
+  if (authUser.user_metadata?.must_change_password === true) {
+    openRequiredPasswordChangeModal();
+    return;
+  }
 
   await loadDataFromCloud();
-
   bootUI();
 
+}
+
+function openRequiredPasswordChangeModal() {
+  openModalContent(`
+    <h2>🔐 Change your temporary password</h2>
+    <p>Your administrator created or reset your password. Choose a new personal password before continuing.</p>
+    <form onsubmit="updatePassword(event)">
+      <label>New password</label>
+      <input id="newPass" type="password" minlength="8" required autocomplete="new-password">
+      <label>Confirm new password</label>
+      <input id="confirmNewPass" type="password" minlength="8" required autocomplete="new-password">
+      <button class="btn primary" style="margin-top:16px;width:100%">Save password and continue</button>
+    </form>
+  `);
 }
 
 
@@ -2185,34 +2202,28 @@ async function updatePassword(event){
 
   event.preventDefault();
 
-  const password =
-    $("newPass").value;
+  const password = $("newPass")?.value || "";
+  const confirmation = $("confirmNewPass")?.value;
+  if (password.length < 8) return toast("Your password must contain at least 8 characters.", "err");
+  if (confirmation !== undefined && password !== confirmation) return toast("The two passwords do not match.", "err");
 
+  const mustChangePassword = state.authUser?.user_metadata?.must_change_password === true;
+  const { data, error } = await sb.auth.updateUser({
+    password,
+    ...(mustChangePassword ? { data: { ...(state.authUser?.user_metadata || {}), must_change_password: false } } : {})
+  });
+  if (error) return toast(error.message, "err");
 
-  const {
-    error
-  } =
-    await sb.auth.updateUser({
-      password
-    });
-
-
-  if(error){
-
-    toast(
-      error.message,
-      "err"
-    );
-
+  if (mustChangePassword) {
+    if (data?.user) state.authUser = data.user;
+    closeModal();
+    toast("Password changed. Welcome to Mboineki LMS.");
+    await loadDataFromCloud();
+    bootUI();
     return;
-
   }
 
-
-  toast(
-    "Password updated successfully."
-  );
-
+  toast("Password updated successfully.");
   closeModal();
 
 }
@@ -9007,7 +9018,7 @@ window.updateManagerClassesDropdown =
 
   
 </script>
-<script src="tenant-management.js" defer></script>
+<script src="tenant-management.js?v=20261115-temporary-passwords" defer></script>
 <script src="classroom-suite.js" defer></script>
 <script src="subject-hierarchy.js?v=20261115-manual-topic-inputs" defer></script>
 </body>
