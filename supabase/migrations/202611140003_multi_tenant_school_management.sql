@@ -313,6 +313,47 @@ DROP POLICY IF EXISTS school_audit_read_scoped ON public.school_audit_logs;
 CREATE POLICY school_audit_read_scoped ON public.school_audit_logs FOR SELECT TO authenticated
 USING (public.is_platform_super_admin() OR school_id = public.current_school_id());
 
+-- Realtime broadcasts and presence are private and scoped to a single school.
+ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
+DO $
+DECLARE pol record;
+BEGIN
+  FOR pol IN SELECT policyname FROM pg_policies WHERE schemaname='realtime' AND tablename='messages'
+  LOOP EXECUTE format('DROP POLICY IF EXISTS %I ON realtime.messages', pol.policyname); END LOOP;
+END $;
+CREATE POLICY lms_realtime_school_read ON realtime.messages
+FOR SELECT TO authenticated
+USING (
+  public.is_platform_super_admin()
+  OR EXISTS (
+    SELECT 1 FROM public.profiles p
+    JOIN public.schools s ON s.id = p.school_id
+    WHERE p.id = auth.uid()
+      AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'
+      AND s.status = 'ACTIVE'
+      AND (
+        topic LIKE 'lms-chat-s' || replace(p.school_id::text,'-','') || '-%'
+        OR topic LIKE 'lms-media-s' || replace(p.school_id::text,'-','') || '-%'
+      )
+  )
+);
+CREATE POLICY lms_realtime_school_write ON realtime.messages
+FOR INSERT TO authenticated
+WITH CHECK (
+  public.is_platform_super_admin()
+  OR EXISTS (
+    SELECT 1 FROM public.profiles p
+    JOIN public.schools s ON s.id = p.school_id
+    WHERE p.id = auth.uid()
+      AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'
+      AND s.status = 'ACTIVE'
+      AND (
+        topic LIKE 'lms-chat-s' || replace(p.school_id::text,'-','') || '-%'
+        OR topic LIKE 'lms-media-s' || replace(p.school_id::text,'-','') || '-%'
+      )
+  )
+);
+
 GRANT SELECT ON public.schools, public.profiles, public.platform_super_admins, public.school_audit_logs TO authenticated;
 
 COMMENT ON TABLE public.schools IS 'Tenant organizations managed by the Mboineki LMS platform super administrator.';
