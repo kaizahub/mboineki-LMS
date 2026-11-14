@@ -1,12 +1,20 @@
 
 FROM nginx:alpine
 
-# Copy the existing LMS files into the web server directory
+# Copy LMS files
 COPY . /usr/share/nginx/html/
 
-# Use the custom Nginx configuration
+# Copy Nginx configuration
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+# Install the custom startup script
+COPY docker-entrypoint.sh /usr/local/bin/start-nginx.sh
+
+# Make the script executable
+RUN chmod +x /usr/local/bin/start-nginx.sh
 
 EXPOSE 80
 
-CMD ["nginx", "-g", "daemon off;"]
+# Generate runtime configuration before starting Nginx
+CMD ["/usr/local/bin/start-nginx.sh"]
+
