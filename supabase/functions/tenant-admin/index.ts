@@ -232,7 +232,7 @@ Deno.serve(async (req: Request) => {
   if (action === "set_teacher_permissions") {
     const targetId = String(body.user_id || "");
     const requested = (body.permissions && typeof body.permissions === "object") ? body.permissions as Record<string, unknown> : {};
-    const teacherKeys = new Set(["viewCurriculum","viewLessons","viewPaidLessons","upload_content","edit_own_content","delete_own_content","publish_content","liveStudio","camera","microphone","screen","chat","whiteboard","sharePlatform","changePassword","viewNotifications"]);
+    const teacherKeys = new Set(["viewCurriculum","viewLessons","viewPaidLessons","createLessons","editLessons","deleteLessons","upload_content","edit_own_content","delete_own_content","publish_content","liveStudio","camera","microphone","screen","chat","whiteboard","sharePlatform","changePassword","viewNotifications"]);
     const { data: target, error: lookupError } = await admin.from("profiles")
       .select("id,school_id,role,platform_role").eq("id", targetId).maybeSingle();
     if (lookupError || !target || target.platform_role === "SCHOOL_ADMIN" || String(target.role).toUpperCase() !== "TUTOR") {
