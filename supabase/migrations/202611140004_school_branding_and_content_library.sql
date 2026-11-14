@@ -42,7 +42,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $$
   SELECT EXISTS (
     SELECT 1
     FROM public.profiles p
@@ -71,7 +71,7 @@ AS $
         )
       )
   );
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.effective_school_permissions()
 RETURNS jsonb
@@ -79,7 +79,7 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $$
   SELECT CASE
     WHEN p.platform_role = 'MASTER_SUPER_ADMIN' THEN coalesce(p.permissions, '{}'::jsonb)
     WHEN upper(coalesce(p.role,'')) = 'TUTOR' THEN coalesce((
@@ -101,7 +101,7 @@ AS $
   WHERE p.id = auth.uid()
     AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'
   LIMIT 1;
-$;
+$$;
 
 GRANT EXECUTE ON FUNCTION public.has_school_permission(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.effective_school_permissions() TO authenticated;
@@ -120,11 +120,7 @@ USING (
       OR public.has_school_permission('viewLessons')
       OR public.has_school_permission('manage_school_content')
       OR public.has_school_permission('approve_content')
-      OR EXISTS (
-        SELECT 1 FROM public.profiles p
-        WHERE p.id = auth.uid()
-          AND coalesce((p.permissions ->> 'upload_content')::boolean,false)
-      )
+      OR public.has_school_permission('upload_content')
     )
   )
 );
