@@ -736,6 +736,12 @@
         if (legacySchool?.id) state.activeSchoolId = legacySchool.id;
       }
     } else {
+      if (String(profile.role || "").toUpperCase() === "TUTOR") {
+        const { data: effectivePermissions, error: permissionError } = await sb.rpc("effective_school_permissions");
+        if (!permissionError && effectivePermissions && typeof effectivePermissions === "object") {
+          profile.permissions = effectivePermissions;
+        }
+      }
       if (!profile.school_id) {
         toast("Your account is not assigned to a school. Contact the Master Super Admin.", "err");
         return null;
