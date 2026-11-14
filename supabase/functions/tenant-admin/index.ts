@@ -133,13 +133,9 @@ Deno.serve(async (req: Request) => {
     } else if (requestedRole === "TUTOR") {
       if (!isMaster && !has("manage_teachers")) return json({ error: "Your administrator account is not permitted to admit teachers." }, 403);
       role = "TUTOR";
-      grantedPermissions = {
-        viewCurriculum: true, viewLessons: true, viewPaidLessons: true,
-        createLessons: true, editLessons: true, deleteLessons: true,
-        liveStudio: true, camera: true, microphone: true, screen: true,
-        chat: true, whiteboard: true, sharePlatform: true,
-        changePassword: true, viewNotifications: true
-      };
+      // Teachers start with no delegated content powers. Their school administrator
+      // may grant only the subset that the Master Super Admin delegated to that admin.
+      grantedPermissions = {};
     } else if (requestedRole === "STUDENT") {
       if (!isMaster && !has("admit_learners")) return json({ error: "Your administrator account is not permitted to admit learners." }, 403);
       role = "STUDENT";
@@ -228,6 +224,47 @@ Deno.serve(async (req: Request) => {
     if (!updatedSchool) return json({ error: "The selected school was not found." }, 404);
     await audit(schoolId, "school.details_updated", schoolId, { name, contact_email: contactEmail });
     return json({ success: true });
+  }
+
+
+  if (action === "set_teacher_permissions") {
+    const targetId = String(body.user_id || "");
+    const requested = (body.permissions && typeof body.permissions === "object") ? body.permissions as Record<string, unknown> : {};
+    const teacherKeys = new Set(["viewCurriculum","viewLessons","viewPaidLessons","upload_content","edit_own_content","delete_own_content","publish_content","liveStudio","camera","microphone","screen","chat","whiteboard","sharePlatform","changePassword","viewNotifications"]);
+    const { data: target, error: lookupError } = await admin.from("profiles")
+      .select("id,school_id,role,platform_role").eq("id", targetId).maybeSingle();
+    if (lookupError || !target || target.platform_role === "SCHOOL_ADMIN" || String(target.role).toUpperCase() !== "TUTOR") {
+      return json({ error: "The selected teacher account was not found." }, 404);
+    }
+    if (!isMaster && target.school_id !== actor.school_id) return json({ error: "You cannot manage a teacher from another school." }, 403);
+    const next: Record<string, boolean> = {};
+    for (const [key, value] of Object.entries(requested)) {
+      if (!teacherKeys.has(key) || typeof value !== "boolean") continue;
+      if (!isMaster && value === true && !has(key)) {
+        return json({ error: "Your Master Super Admin has not delegated permission: " + key }, 403);
+      }
+      next[key] = value;
+    }
+    const { error } = await admin.from("profiles").update({ permissions: next }).eq("id", targetId);
+    if (error) return json({ error: error.message }, 400);
+    await audit(target.school_id, "teacher.permissions_changed", targetId, { permissions: next });
+    return json({ success: true, permissions: next });
+  }
+
+  if (action === "set_school_logo") {
+    if (!isMaster) return json({ error: "Only the Master Super Admin can change school logos." }, 403);
+    const schoolId = String(body.school_id || "");
+    const logoPath = String(body.logo_path || "");
+    if (!schoolId || !logoPath || !logoPath.startsWith(schoolId + "/") || logoPath.includes("..")) {
+      return json({ error: "Invalid school logo path." }, 400);
+    }
+    const { data: updated, error } = await admin.from("schools")
+      .update({ logo_path: logoPath, updated_at: new Date().toISOString() })
+      .eq("id", schoolId).select("id").maybeSingle();
+    if (error) return json({ error: error.message }, 400);
+    if (!updated) return json({ error: "School not found." }, 404);
+    await audit(schoolId, "school.logo_updated", schoolId, { logo_path: logoPath });
+    return json({ success: true, logo_path: logoPath });
   }
 
   if (action === "set_school_status") {
