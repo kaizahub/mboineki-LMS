@@ -30,6 +30,10 @@ using (
   and (
     public.is_platform_super_admin()
     or (storage.foldername(name))[1] = public.current_school_id()::text
+    or (
+      (storage.foldername(name))[1] = 'global-classroom'
+      and public.current_school_id() = '00000000-0000-4000-8000-000000000001'::uuid
+    )
   )
 );
 
