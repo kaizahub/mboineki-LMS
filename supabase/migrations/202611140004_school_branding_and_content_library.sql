@@ -167,9 +167,12 @@ CREATE POLICY school_content_read
 ON storage.objects FOR SELECT TO authenticated
 USING (
   bucket_id = 'school-content'
-  AND (storage.foldername(name))[1] = public.current_user_school_id()::text
-  AND public.is_active_school_member()
   AND (
+    public.is_master_super_admin()
+    OR (
+      (storage.foldername(name))[1] = public.current_user_school_id()::text
+      AND public.is_active_school_member()
+      AND (
     public.is_master_super_admin()
     OR public.has_school_permission('viewLessons')
     OR public.has_school_permission('manage_school_content')
@@ -179,6 +182,7 @@ USING (
       SELECT 1 FROM public.content_resources r
       WHERE r.storage_path = name AND r.school_id = public.current_user_school_id()
         AND r.status = 'APPROVED'
+    )
     )
   )
 );
