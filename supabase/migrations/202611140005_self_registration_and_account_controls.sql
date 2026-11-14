@@ -10,6 +10,15 @@ USING (status = 'ACTIVE');
 
 GRANT SELECT (id, name, status) ON public.schools TO anon;
 
+-- Ensure the central platform settings record can persist the Master Super Admin's
+-- registration switch. Existing settings are preserved.
+ALTER TABLE public.platform_config
+  ADD COLUMN IF NOT EXISTS settings jsonb;
+UPDATE public.platform_config SET settings = '{}'::jsonb WHERE settings IS NULL;
+ALTER TABLE public.platform_config
+  ALTER COLUMN settings SET DEFAULT '{}'::jsonb,
+  ALTER COLUMN settings SET NOT NULL;
+
 -- Self-registration always creates a learner in PENDING state.
 -- The existing auth.users profile trigger may create the first profile row;
 -- this later-named trigger safely upserts the strict learner-only tenant values.
