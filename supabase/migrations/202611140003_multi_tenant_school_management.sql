@@ -60,7 +60,7 @@ BEGIN
         ELSE 'MEMBER'
       END,
       permissions = CASE
-        WHEN upper(coalesce(role,'')) = 'ADMIN' AND permissions = '{}'::jsonb THEN
+        WHEN upper(coalesce(role,'')) = 'ADMIN' AND coalesce(permissions,'{}'::jsonb) = '{}'::jsonb THEN
           '{
             "manage_learners": true,
             "admit_learners": true,
@@ -83,7 +83,7 @@ BEGIN
             "viewNotifications": true,
             "manage_school_settings": false
           }'::jsonb
-        WHEN upper(coalesce(role,'')) = 'TUTOR' AND permissions = '{}'::jsonb THEN
+        WHEN upper(coalesce(role,'')) = 'TUTOR' AND coalesce(permissions,'{}'::jsonb) = '{}'::jsonb THEN
           '{
             "viewCurriculum": true, "viewLessons": true, "viewPaidLessons": true,
             "createLessons": true, "editLessons": true, "deleteLessons": true,
@@ -91,10 +91,14 @@ BEGIN
             "screen": true, "chat": true, "whiteboard": true,
             "sharePlatform": true, "changePassword": true, "viewNotifications": true
           }'::jsonb
-        ELSE permissions
+        ELSE coalesce(permissions,'{}'::jsonb)
       END
   WHERE lower(coalesce(email,'')) <> 'julius.kaiza@gmail.com'
      OR email IS NULL;
+
+  UPDATE public.profiles SET permissions = '{}'::jsonb WHERE permissions IS NULL;
+  ALTER TABLE public.profiles ALTER COLUMN permissions SET DEFAULT '{}'::jsonb;
+  ALTER TABLE public.profiles ALTER COLUMN permissions SET NOT NULL;
 
   -- Tenant ownership for all existing lesson records.
   ALTER TABLE public.lessons
@@ -482,7 +486,7 @@ WITH CHECK (
       SELECT 1 FROM public.profiles p
       WHERE p.id = learner_lesson_access.learner_id
         AND p.school_id = learner_lesson_access.school_id
-        AND upper(coalesce(p.role,'')) = 'STUDENT'
+        AND upper(coalesce(p.role,'')) IN ('STUDENT','STUDENT_FREE')
     )
     AND EXISTS (
       SELECT 1 FROM public.lessons l
