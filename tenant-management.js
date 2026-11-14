@@ -306,7 +306,7 @@
               ${master() ? '<option value="SCHOOL_ADMIN">School Administrator</option>' : ""}
             </select>
             <label>Temporary password (minimum 8 characters)</label>
-            <input id="tenantUserTemporaryPassword" type="password" minlength="8" autocomplete="new-password">
+            <input id="tenantUserTemporaryPassword" type="password" minlength="8" ${(master() || can("manage_account_passwords")) ? "required" : ""} autocomplete="new-password">
             <button class="btn success" type="submit">Create account / send invitation</button>
             <p class="small muted">The user receives an invitation email to set their password. School administrators can admit only the account types allowed by their permissions.</p>
           </form>
