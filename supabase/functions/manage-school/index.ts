@@ -121,17 +121,18 @@ Deno.serve(async (req) => {
       const school = await getSchool(schoolId);
       if (role === "STUDENT") await requirePermission("can_invite_learners", school.id);
       if (role === "TUTOR") await requirePermission("can_invite_teachers", school.id);
+      const profileRole = role === "SCHOOL_ADMIN" ? "ADMIN" : role;
       const { data: inviteData, error: inviteError } = await adminClient.auth.admin.inviteUserByEmail(email, {
-        data: { name, role, school_id: school.id },
+        data: { name, role: profileRole, school_id: school.id },
       });
       if (inviteError || !inviteData.user) return json({ error: inviteError?.message || "Invitation could not be created." }, 400);
       const { error: upsertError } = await adminClient.from("profiles").upsert({
-        id: inviteData.user.id, email, name, role, school_id: school.id,
+        id: inviteData.user.id, email, name, role: profileRole, school_id: school.id,
         status: "ACTIVE", content_access_enabled: role !== "STUDENT",
       }, { onConflict: "id" });
       if (upsertError) return json({ error: "Invitation was created, but the LMS profile could not be completed: " + upsertError.message }, 500);
       await audit(school.id, "user.invited", inviteData.user.id, { email, role });
-      return json({ user_id: inviteData.user.id, email, role, message: "Invitation sent. The user must open the email and set a password." });
+      return json({ user_id: inviteData.user.id, email, role: profileRole, message: "Invitation sent. The user must open the email and set a password." });
     }
 
     if (action === "set_user_status" || action === "set_content_access") {
