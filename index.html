@@ -5123,10 +5123,10 @@ async function addClass(){
   if(!isAdmin())return;
   const level_id=$("targetLevelSelect")?.value,name=$("newClassName")?.value.trim();
   if(!level_id||!name){toast("Select a level and enter a class name.","err");return;}
-  const duplicate=(state.classRows||[]).find(x=>x.level_id===level_id&&normalizeClassName(x.name)===normalizeClassName(name));
+  const duplicate=(state.classRows||[]).find(x=>normalizeClassName(x.name)===normalizeClassName(name));
   if(duplicate){
     const levelName=state.levelRows.find(x=>x.id===level_id)?.name||"this level";
-    toast("A class named "+duplicate.name+" already exists in "+levelName+". Duplicate classes are not allowed. Use the existing class or delete it first.","err");
+    toast("A class named "+duplicate.name+" already exists in the LMS (possibly under another education level). Class names must be unique across all levels. Use the existing class or delete the duplicate first.","err");
     return;
   }
   try{
@@ -5144,8 +5144,8 @@ async function editClassPrompt(id,oldName,oldLevel){
   const value=prompt("Edit class name:",oldName);if(value===null)return;
   const name=value.trim();if(!name){toast("Class name cannot be empty.","err");return;}
   if(name===oldName)return;
-  const duplicate=(state.classRows||[]).find(x=>x.id!==id&&x.level_id===cls.level_id&&normalizeClassName(x.name)===normalizeClassName(name));
-  if(duplicate){toast("Another class named "+duplicate.name+" already exists in this education level. Duplicate classes are not allowed.","err");return;}
+  const duplicate=(state.classRows||[]).find(x=>x.id!==id&&normalizeClassName(x.name)===normalizeClassName(name));
+  if(duplicate){toast("Another class named "+duplicate.name+" already exists in the LMS, possibly under a different education level. Class names must be unique across all levels.","err");return;}
   try{
     const result=await sb.from("classes").update({name}).eq("id",id).select("id").maybeSingle();
     if(result.error)throw result.error;
