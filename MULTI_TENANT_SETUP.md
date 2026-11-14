@@ -1,0 +1,91 @@
+# Mboineki LMS multi-tenant setup
+
+This change introduces school tenants while retaining the existing LMS curriculum, lessons, live classroom, whiteboard and account data.
+
+## Important deployment order
+
+**Do not merge/deploy the frontend before applying the database migration and deploying the Edge Function.** The updated sign-in flow expects the tenant columns and school records to exist.
+
+### 1. Back up Supabase
+
+Take a database backup before changing production data. The migration is additive and preserves existing rows, but a backup is still required.
+
+### 2. Apply the database migration
+
+Open Supabase Dashboard → SQL Editor. Open and run:
+
+`supabase/migrations/202611140003_multi_tenant_school_management.sql`
+
+The migration:
+- Creates the `schools` tenant table.
+- Creates the initial tenant, **Mboineki LMS — Existing School**.
+- Assigns existing profiles and lessons to that initial school.
+- Marks `julius.kaiza@gmail.com` as the Master Super Admin.
+- Adds school ownership to lessons, messages and lesson-hand records.
+- Adds learner-specific lesson access and audit-log tables.
+- Replaces tenant-sensitive RLS policies so school accounts cannot access another school's records.
+- Keeps education levels, classes and subjects as shared central curriculum controlled by the Master Super Admin.
+
+Verify the master account and school assignment:
+
+```sql
+SELECT p.email, p.role, p.platform_role, p.school_id, s.name AS school_name
+FROM public.profiles p
+LEFT JOIN public.schools s ON s.id = p.school_id
+WHERE lower(p.email) = lower('julius.kaiza@gmail.com');
+
+SELECT id, name, slug, status
+FROM public.schools
+ORDER BY created_at;
+```
+
+The first query must show `MASTER_SUPER_ADMIN` and a NULL school_id for the configured master email.
+
+### 3. Deploy the secure Edge Function
+
+The function creates school invitations and privileged accounts. It uses the Supabase service-role key only on the server; never place that key in the website or Render environment variables exposed to the browser.
+
+From the repository folder, run:
+
+```bash
+supabase login
+supabase link --project-ref YOUR_SUPABASE_PROJECT_REF
+supabase functions deploy tenant-admin
+```
+
+Supabase supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` to hosted Edge Functions. If your project requires a custom invitation redirect, set:
+
+```bash
+supabase secrets set APP_SITE_URL=https://YOUR-LMS-DOMAIN
+```
+
+Make sure the LMS domain is listed in Supabase Authentication → URL Configuration → Redirect URLs. The function sends invitations using Supabase Auth email delivery, so configure SMTP/email delivery in Supabase if invitations are not arriving.
+
+### 4. Merge and deploy the frontend
+
+After the migration and Edge Function are ready:
+1. Review and merge this pull request into `main`.
+2. Allow Render to deploy the new commit.
+3. Sign in using the Master Super Admin account.
+4. Open **Master Management Portal**.
+5. Create a school and invite its first school administrator.
+6. Open **Permissions** beside that administrator and grant only the powers required.
+7. Sign in using the school administrator invitation and admit learners/teachers.
+8. Use **Content access** on a learner account to grant or revoke access to individual lessons.
+
+## Role hierarchy
+
+- **Master Super Admin:** all schools, all administrators, platform settings, shared curriculum, tenant status and administrator permissions.
+- **School Administrator:** only their own school; powers are limited to the permissions granted by the Master Super Admin.
+- **Teacher/Tutor:** school-scoped teaching and classroom capabilities.
+- **Learner:** own school curriculum and lessons; paid/restricted lessons require a school-authorised lesson-access grant.
+
+## Operational safeguards
+
+- School administrators cannot appoint other school administrators.
+- School administrators cannot grant themselves permissions.
+- Profile role, school assignment and account-status changes go through the authenticated Edge Function.
+- Disabling an account also bans its Supabase Auth account; enabling it removes that ban.
+- Schools are paused rather than deleted, preserving their records.
+- Existing records are retained in the initial legacy school; no curriculum or lesson rows are deleted.
+- Global curriculum is shared across tenants and remains under central Master Super Admin control.
