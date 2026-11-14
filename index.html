@@ -1397,6 +1397,22 @@ function canDeleteLessons(){
   return isAdmin() || (isSchoolAdmin() && hasPermission("deleteLessons")) || (isTutor() && hasPermission("deleteLessons"));
 }
 
+function canManageLessonRecord(lesson){
+  if(!lesson) return false;
+  if(isAdmin()) return true;
+  return !!state.profile?.school_id &&
+    String(lesson.school_id||"") === String(state.profile.school_id) &&
+    canEditLessons();
+}
+
+function canDeleteLessonRecord(lesson){
+  if(!lesson) return false;
+  if(isAdmin()) return true;
+  return !!state.profile?.school_id &&
+    String(lesson.school_id||"") === String(state.profile.school_id) &&
+    canDeleteLessons();
+}
+
 
 function canOpenLiveStudio(){
 
@@ -2095,7 +2111,7 @@ async function loadDataFromCloud(){
     // First try the expanded lesson schema. If the additive migration has not
     // been applied, retry against the original columns already in production.
     let les=await sb.from("lessons")
-      .select("id,level,class,subject,title,access,price,video_url,meet_url,zoom_url,notes,paste_content,content,created_at,updated_at")
+      .select("id,school_id,level,class,subject,title,access,price,video_url,meet_url,zoom_url,notes,paste_content,content,created_at,updated_at")
       .order("created_at",{ascending:true});
     if(les.error && (les.error.code==="42703" || /column .* does not exist/i.test(les.error.message||""))){
       console.warn("Optional lesson columns are not installed yet; loading the existing lesson schema.");
@@ -2981,7 +2997,7 @@ function structureDisplayNodes(nodes){
 
 async function saveLessonStructure(lessonId,structure){
   if(!lessonId||!structure)return false;
-  if(!canEditLessons()){toast("You do not have permission to edit lesson content.","err");return false;}
+  if(!canManageLessonRecord(state.lessons.find(l=>l.id===lessonId))){toast("You can only edit lessons owned by your school.","err");return false;}
   const content=serializeLessonStructure(structure);
   let result=await sb.from("lessons").update({content}).eq("id",lessonId);
   if(result.error && (result.error.code==="42703" || /column .*content.* does not exist/i.test(result.error.message||""))){
@@ -3036,7 +3052,7 @@ function promptContentNodeDetails(
 }
 
 async function addTopic(lessonId){
-  if(!canEditLessons()){
+  if(!canManageLessonRecord(state.lessons.find(l=>l.id===lessonId))){
     toast(
       "You do not have permission to add topics.",
       "err"
@@ -3097,7 +3113,7 @@ async function addSubtopic(
   lessonId,
   topicId
 ){
-  if(!canEditLessons()){
+  if(!canManageLessonRecord(state.lessons.find(l=>l.id===lessonId))){
     toast(
       "You do not have permission to add subtopics.",
       "err"
@@ -3177,7 +3193,7 @@ async function addContentNode(
   lessonId,
   parentId=null
 ){
-  if(!canEditLessons()){
+  if(!canManageLessonRecord(state.lessons.find(l=>l.id===lessonId))){
     toast(
       "You do not have permission to add content.",
       "err"
@@ -3263,7 +3279,7 @@ async function editContentNode(
   lessonId,
   nodeId
 ){
-  if(!canEditLessons()){
+  if(!canManageLessonRecord(state.lessons.find(l=>l.id===lessonId))){
     return;
   }
 
@@ -3327,7 +3343,7 @@ async function deleteContentNodePrompt(
   lessonId,
   nodeId
 ){
-  if(!canDeleteLessons()){
+  if(!canDeleteLessonRecord(state.lessons.find(l=>l.id===lessonId))){
     toast(
       "You do not have permission to delete content items.",
       "err"
@@ -3392,7 +3408,7 @@ async function deleteContentNodePrompt(
 async function openLessonStructureManager(
   lessonId
 ){
-  if(!canEditLessons()){
+  if(!canManageLessonRecord(state.lessons.find(l=>l.id===lessonId))){
     toast(
       "Lesson content management is disabled for your account.",
       "err"
@@ -4517,6 +4533,8 @@ async function openLesson(id){
 
   const canViewPaid = !isPaid || hasPurchased || isAdmin() || isTutor() || (isSchoolAdmin() && hasPermission("viewPaidLessons"));
   const canAccess = !isPaid || hasPurchased || isAdmin() || isTutor() || (isSchoolAdmin() && hasPermission("viewPaidLessons"));
+  const canEditThisLesson = canManageLessonRecord(lesson);
+  const canDeleteThisLesson = canDeleteLessonRecord(lesson);
 
 
   if($("lessonArea")){
@@ -4706,8 +4724,8 @@ async function openLesson(id){
 
 
         ${
-          canEditLessons() ||
-          canDeleteLessons()
+          canEditThisLesson ||
+          canDeleteThisLesson
 
             ? `
 
@@ -4720,7 +4738,7 @@ async function openLesson(id){
               >
 
                 ${
-                  canEditLessons()
+                  canEditThisLesson
 
                     ? `
                       <button
@@ -4747,7 +4765,7 @@ async function openLesson(id){
 
 
                 ${
-                  canDeleteLessons()
+                  canDeleteThisLesson
 
                     ? `
                       <button
@@ -4983,7 +5001,7 @@ function openLessonModal(
 
   if(
     editId &&
-    !canEditLessons()
+    (!canEditLessons() || !canManageLessonRecord(state.lessons.find(l=>l.id===editId)))
   ){
 
     toast(
@@ -5592,8 +5610,7 @@ function editLesson(
 
 
 async function deleteLessonPrompt(id){
-  if(!canDeleteLessons()){toast("Lesson deletion has been disabled for your account.","err");return;}
-  const lesson=state.lessons.find(x=>x.id===id);if(!lesson)return;
+  const lesson=state.lessons.find(x=>x.id===id);if(!canDeleteLessonRecord(lesson)){toast("You can only delete lessons owned by your school.","err");return;}
   const [messages,hands]=await Promise.all([
     sb.from("messages").select("id",{count:"exact",head:true}).eq("lesson_id",id),
     sb.from("lesson_hands").select("lesson_id",{count:"exact",head:true}).eq("lesson_id",id)
