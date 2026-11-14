@@ -166,6 +166,15 @@
       const selectedSchoolId = master() ? (state.activeSchoolId || schools[0]?.id || "") : state.profile.school_id;
       if (master() && !state.activeSchoolId && selectedSchoolId) state.activeSchoolId = selectedSchoolId;
       const selectedSchool = schoolMap.get(selectedSchoolId);
+      let auditRows = [];
+      if (master() || can("view_reports")) {
+        let auditQuery = sb.from("tenant_audit_logs")
+          .select("id,school_id,action,details,created_at")
+          .order("created_at", { ascending: false }).limit(20);
+        if (!master()) auditQuery = auditQuery.eq("school_id", state.profile.school_id);
+        const auditResult = await auditQuery;
+        if (!auditResult.error) auditRows = auditResult.data || [];
+      }
       const counts = profiles.reduce((out, p) => {
         out[p.school_id] = out[p.school_id] || { learners: 0, teachers: 0, admins: 0 };
         if (["STUDENT", "STUDENT_FREE"].includes(String(p.role || "").toUpperCase())) out[p.school_id].learners++;
@@ -207,6 +216,28 @@
           <p class="muted">School status: ${escHtml(selectedSchool?.status || "ACTIVE")}</p>
           <p class="muted">Your permissions are assigned and regulated by the Master Super Admin.</p>
         </section>`;
+
+      const schoolDetails = selectedSchool && (master() || can("manage_school_settings")) ? `
+        <section class="panel">
+          <h3>🏫 School profile</h3>
+          <form onsubmit="tenantUpdateSchoolDetails(event,'${escHtml(selectedSchool.id)}')">
+            <label>School name</label><input id="tenantEditSchoolName" required minlength="2" value="${escHtml(selectedSchool.name)}">
+            <label>School contact email</label><input id="tenantEditSchoolEmail" type="email" value="${escHtml(selectedSchool.contact_email || "")}">
+            <button class="btn primary" type="submit">Save school details</button>
+          </form>
+        </section>` : "";
+
+      const auditSection = (master() || can("view_reports")) ? `
+        <section class="panel">
+          <h3>🧾 Recent management activity</h3>
+          <div class="list" style="max-height:260px;overflow:auto">
+            ${auditRows.map(row => `<div class="item">
+              <div><strong>${escHtml(row.action)}</strong><br>
+              <small class="muted">${escHtml(schoolMap.get(row.school_id)?.name || "Platform")} · ${escHtml(new Date(row.created_at).toLocaleString())}</small><br>
+              <small class="muted">${escHtml(JSON.stringify(row.details || {}))}</small></div>
+            </div>`).join("") || '<p class="muted">No management activity has been recorded yet.</p>'}
+          </div>
+        </section>` : "";
 
       const createSchool = master() ? `
         <section class="panel">
@@ -286,6 +317,7 @@
           <p class="small muted">Changing this selection sets the destination for new lessons created by the Master Super Admin. It does not move existing lessons.</p>
         </section>` : ""}
         ${schoolCards}
+        ${schoolDetails}
         ${createSchool}
         ${createUser}
         <section class="panel">
@@ -297,6 +329,7 @@
             ${accountRows || '<p class="muted">No accounts are visible to this administrator yet.</p>'}
           </div>
         </section>
+        ${auditSection}
         ${master() ? `<section class="panel"><h3>Platform oversight</h3>
           <p class="muted">The platform master controls school creation, school status, administrator appointments and each administrator's permission set. School administrators cannot grant themselves privileges or view another tenant.</p>
           <p class="small muted">Existing users and lessons remain assigned to the initial “Mboineki LMS — Existing School” tenant until you reorganise them.</p>
@@ -385,6 +418,19 @@
       toast("Invitation sent. The new user must accept the email invitation to activate their account.");
       await openTenantManagementPortal("users");
     } catch (error) { toast(error.message || "Could not create the account.", "err"); }
+  };
+
+  window.tenantUpdateSchoolDetails = async (event, schoolId) => {
+    event.preventDefault();
+    const name = document.getElementById("tenantEditSchoolName").value.trim();
+    const contactEmail = document.getElementById("tenantEditSchoolEmail").value.trim();
+    try {
+      await invokeTenant("update_school_details", {
+        school_id: schoolId, name, contact_email: contactEmail
+      });
+      toast("School profile updated.");
+      await openTenantManagementPortal("overview");
+    } catch (error) { toast(error.message || "Could not update school details.", "err"); }
   };
 
   window.tenantSetUserStatus = async (userId, status) => {
