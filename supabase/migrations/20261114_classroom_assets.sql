@@ -12,7 +12,10 @@ create policy "Authenticated users can upload classroom assets"
 on storage.objects for insert to authenticated
 with check (
   bucket_id = 'classroom-assets'
-  and (storage.foldername(name))[1] = 'global-classroom'
+  and (
+    public.is_platform_super_admin()
+    or (storage.foldername(name))[1] = public.current_school_id()::text
+  )
 );
 
 drop policy if exists "Authenticated users can read classroom assets" on storage.objects;
