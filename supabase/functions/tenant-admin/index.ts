@@ -13,7 +13,9 @@ const permissionKeys = new Set([
   "sharePlatform", "view_reports", "manage_school_settings",
   "viewDashboard", "viewCurriculum", "viewLessons",
   "viewPaidLessons", "createLessons", "editLessons",
-  "deleteLessons", "changePassword", "viewNotifications"
+  "deleteLessons", "changePassword", "viewNotifications",
+  "upload_content", "edit_own_content", "delete_own_content",
+  "publish_content", "approve_content", "manage_school_content"
 ]);
 
 const json = (body: unknown, status = 200) =>
