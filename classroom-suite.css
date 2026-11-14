@@ -31,3 +31,38 @@
 .classroom-resource-chip{border:1px solid var(--line);background:#17243a;color:#dbeafe;border-radius:18px;padding:5px 9px;font-size:11px;cursor:pointer}
 .classroom-resource-chip:hover{border-color:#60a5fa}
 @media(max-width:700px){.classroom-toolbar{gap:5px}.classroom-toolbar .btn{padding:7px;font-size:11px}.classroom-toolbar input[type=range]{width:72px}.classroom-map{height:320px}.classroom-resource-view iframe{height:55vh}}
+
+/* Full-screen classroom board: preserve every tool while giving the canvas the remaining viewport. */
+.classroom-board-card:fullscreen,
+.classroom-board-card.classroom-expanded{
+ position:fixed!important;inset:0!important;z-index:2147483000!important;
+ width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;
+ margin:0!important;border:0!important;border-radius:0!important;
+ padding:clamp(8px,1.5vw,20px)!important;background:#0b1220!important;
+ display:flex!important;flex-direction:column!important;overflow:auto!important;
+}
+.classroom-board-card:fullscreen .classroom-section-heading,
+.classroom-board-card.classroom-expanded .classroom-section-heading{flex:0 0 auto}
+.classroom-board-card:fullscreen .classroom-toolbar,
+.classroom-board-card.classroom-expanded .classroom-toolbar{flex:0 0 auto;max-height:24vh;overflow:auto}
+.classroom-board-card:fullscreen .classroom-resource-stage,
+.classroom-board-card.classroom-expanded .classroom-resource-stage{flex:0 1 auto;max-height:24vh;overflow:auto}
+.classroom-board-card:fullscreen .classroom-map-panel,
+.classroom-board-card.classroom-expanded .classroom-map-panel{flex:0 0 auto;max-height:28vh;overflow:auto}
+.classroom-board-card:fullscreen .classroom-canvas-wrap,
+.classroom-board-card.classroom-expanded .classroom-canvas-wrap{
+ flex:1 0 min(52vh,620px);min-height:320px;width:100%;height:auto;
+ display:flex;align-items:stretch;justify-content:stretch;overflow:hidden;
+}
+.classroom-board-card:fullscreen .classroom-canvas-wrap canvas,
+.classroom-board-card.classroom-expanded .classroom-canvas-wrap canvas{
+ width:100%;height:100%;max-height:none;aspect-ratio:auto;object-fit:fill;
+}
+.classroom-board-card:fullscreen .classroom-board-footer,
+.classroom-board-card.classroom-expanded .classroom-board-footer{flex:0 0 auto}
+@media(max-width:700px){
+ .classroom-board-card:fullscreen .classroom-toolbar,
+ .classroom-board-card.classroom-expanded .classroom-toolbar{max-height:30vh}
+ .classroom-board-card:fullscreen .classroom-canvas-wrap,
+ .classroom-board-card.classroom-expanded .classroom-canvas-wrap{flex-basis:48vh;min-height:260px}
+}
