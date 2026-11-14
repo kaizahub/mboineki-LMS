@@ -564,6 +564,7 @@ main{overflow:auto}
   .banner{padding:14px}
 }
 </style>
+<link rel="stylesheet" href="classroom-suite.css">
 </head>
 
 <body>
@@ -9302,6 +9303,8 @@ function openLiveStudio(){
     isAdmin() ||
     hasPermission("whiteboard");
 
+  const whiteboardVisible = true;
+
 
   const chatAllowed =
     isAdmin() ||
@@ -9419,40 +9422,25 @@ function openLiveStudio(){
     >
 
       ${
-        whiteboardAllowed
-
+        whiteboardVisible
           ? `
-
-            <div class="card">
-
-              <h3>
-                Interactive Whiteboard
-              </h3>
-
-              <div
-                class="whiteboard-container"
-              >
-
-                <canvas
-                  id="whiteboardCanvas"
-                  width="600"
-                  height="380"
-                  style="
-                    max-width:100%;
-                    touch-action:none;
-                    cursor:crosshair;
-                  "
-                ></canvas>
-
+            <div class="card classroom-board-card">
+              <div class="classroom-section-heading">
+                <div><h3>Interactive Classroom Whiteboard</h3><p class="muted small">Draw, erase, annotate, plot graphs and work through examples together.</p></div>
+                <span id="boardAccessLabel" class="status">Live board</span>
               </div>
-
+              <div id="classroomToolbar" class="classroom-toolbar"></div>
+              <div id="classroomResourceStage" class="classroom-resource-stage"><div class="classroom-empty-stage">Import a PDF, image, video, audio, PowerPoint or spreadsheet to present it to the class.</div></div>
+              <div id="classroomMapPanel" class="classroom-map-panel hidden">
+                <div class="row wrap"><input id="classroomMapSearch" placeholder="Search a place, e.g. Lake Victoria or Kampala"><button type="button" class="btn primary" id="classroomMapSearchBtn">Find place</button><button type="button" class="btn" id="classroomMapCloseBtn">Close map</button></div>
+                <div id="classroomMap" class="classroom-map"></div><small class="muted">Map data © OpenStreetMap contributors.</small>
+              </div>
+              <div class="whiteboard-container classroom-canvas-wrap"><canvas id="whiteboardCanvas" width="1600" height="900"></canvas></div>
+              <div class="classroom-board-footer"><span class="muted small" id="classroomBoardStatus">Connected classroom board</span><span class="muted small">Changes are shared with participants in this live room.</span></div>
             </div>
-
           `
-
           : ""
       }
-
 
       ${
         chatAllowed
@@ -9558,10 +9546,8 @@ function openLiveStudio(){
   initRealtimeMedia();
 
 
-  if(whiteboardAllowed){
-
-    initWhiteboard();
-
+  if(whiteboardVisible){
+    initMboinekiClassroomBoard();
   }
 
 
@@ -11001,5 +10987,7 @@ window.updateManagerClassesDropdown =
 ========================================================= */
 
   
-</script></body>
+</script>
+<script src="classroom-suite.js" defer></script>
+</body>
 </html>
