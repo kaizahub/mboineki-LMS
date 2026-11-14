@@ -4,9 +4,10 @@
 let BW=1600;const BH=900,SECTION_WIDTH=1600,MAX_BOARD_WIDTH=16000,BUCKET='classroom-assets',MAX_FILE=100*1024*1024;
 let canvas,ctx,toolbar,stage,channel,mapInstance=null,mapMarker=null;
 let operations=[],redo=[],activeTool='pen',colour='#172033',width=4,bg='plain',draft=null,drawing=false;
-let resources=[],activeResource=null;
+let resources=[],activeResource=null,remoteDrafts=new Map(),imageCache=new Map(),activeDraftId=null,lastBoardPoint={x:180,y:140},selectedOperationIndex=-1,clipboardOperation=null,participantsPanel=null;
 
-const canTeach=()=>isAdmin()||hasPermission('whiteboard');
+const canTeach=()=>isAdmin()||isTutor()||hasPermission('whiteboard');
+const canCollaborate=()=>!!(state.authUser?.id||state.profile?.id)&&!isDisabled();
 const room=()=>state.liveRoomId||'global-classroom';
 const el=id=>document.getElementById(id);
 const tell=(m,t)=>toast(m,t||'ok');
@@ -85,10 +86,20 @@ function drawOperation(op){
  else if(op.type==='ellipse'){const x=(op.start.x+op.end.x)/2,y=(op.start.y+op.end.y)/2;ctx.beginPath();ctx.ellipse(x,y,Math.abs(op.end.x-op.start.x)/2,Math.abs(op.end.y-op.start.y)/2,0,0,Math.PI*2);ctx.stroke();}
  else if(op.type==='text'){ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;ctx.font=(op.fontSize||34)+'px Arial';ctx.textBaseline='top';String(op.text||'').split('\n').forEach((line,i)=>ctx.fillText(line,op.start.x,op.start.y+i*(op.fontSize||34)*1.25));}
  else if(op.type==='graph')drawGraph(op);
+ else if(op.type==='image'){
+  let img=imageCache.get(op.src);
+  if(!img){img=new Image();img.crossOrigin='anonymous';imageCache.set(op.src,img);img.onload=()=>render();img.onerror=()=>{imageCache.delete(op.src);};img.src=op.src;}
+  if(img.complete&&img.naturalWidth){ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;ctx.drawImage(img,op.start.x,op.start.y,op.imageWidth||420,op.imageHeight||300);}
+ }
  ctx.restore();
 }
-function render(){if(!ctx)return;drawBackground();operations.forEach(drawOperation);if(draft)drawOperation(draft);}
-function sendSnapshot(){broadcast('classroom-board',{type:'snapshot',operations:operations,boardWidth:BW});}
+function render(){if(!ctx)return;drawBackground();operations.forEach(drawOperation);remoteDrafts.forEach(drawOperation);if(draft)drawOperation(draft);if(selectedOperationIndex>=0&&operations[selectedOperationIndex])drawSelection(operations[selectedOperationIndex]);}
+function drawSelection(op){const b=operationBounds(op);if(!b)return;ctx.save();ctx.strokeStyle='#2563eb';ctx.lineWidth=3;ctx.setLineDash([10,7]);ctx.strokeRect(b.x-10,b.y-10,b.w+20,b.h+20);ctx.restore();}
+function operationBounds(op){if(!op)return null;let pts=[];if(op.points)pts=op.points;else if(op.start&&op.end)pts=[op.start,op.end];else if(op.start)pts=[op.start];if(!pts.length)return null;const xs=pts.map(p=>p.x),ys=pts.map(p=>p.y);let x=Math.min(...xs),y=Math.min(...ys),w=Math.max(...xs)-x,h=Math.max(...ys)-y;if(op.type==='text')h=Math.max(h,(String(op.text||'').split('\\n').length)*(op.fontSize||34)*1.25);if(op.type==='image'){w=op.imageWidth||420;h=op.imageHeight||300;}return{x,y,w:Math.max(w,28),h:Math.max(h,28)};}
+function findOperationAt(point){for(let i=operations.length-1;i>=0;i--){const b=operationBounds(operations[i]);if(b&&point.x>=b.x-18&&point.x<=b.x+b.w+18&&point.y>=b.y-18&&point.y<=b.y+b.h+18)return i;}return -1;}
+function cloneOperation(op){const copy=JSON.parse(JSON.stringify(op));if(copy.points)copy.points=copy.points.map(p=>({x:p.x+40,y:p.y+40}));if(copy.start)copy.start={x:copy.start.x+40,y:copy.start.y+40};if(copy.end)copy.end={x:copy.end.x+40,y:copy.end.y+40};return copy;}
+function uniqueOperation(op){if(!op.id)op.id=(crypto.randomUUID?.()||('op-'+Date.now()+'-'+Math.random().toString(36).slice(2)));op.userId=op.userId||currentUserId();op.createdAt=op.createdAt||new Date().toISOString();return op;}
+function sendSnapshot(){broadcast('classroom-board',{type:'snapshot',operations:operations,boardWidth:BW,background:bg});}
 function syncCanvasDisplaySize(){
  if(!canvas)return;const wrap=canvas.parentElement;if(!wrap)return;
  let baseWidth=wrap.clientWidth||1600;const card=canvas.closest('.classroom-board-card');
@@ -104,34 +115,37 @@ function setBoardWidth(nextWidth,announce=false,scrollToEnd=false){
  if(scrollToEnd&&canvas?.parentElement)canvas.parentElement.scrollLeft=canvas.parentElement.scrollWidth;
  setStatus('Shared board: '+(BW/SECTION_WIDTH)+' side-by-side sections');
 }
-function commit(op){operations.push(op);redo=[];drawOperation(op);broadcast('classroom-board',{type:'operation',operation:op});}
-function setTool(t){activeTool=t;toolbar.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('tool-active',b.dataset.tool===t));canvas.style.cursor=t==='text'?'text':t==='eraser'?'cell':'crosshair';}
+function commit(op){if(!canCollaborate())return;uniqueOperation(op);operations.push(op);redo=[];selectedOperationIndex=-1;drawOperation(op);broadcast('classroom-board',{type:'operation',operation:op});}
+function setTool(t){activeTool=t;toolbar.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('tool-active',b.dataset.tool===t));canvas.style.cursor=t==='text'?'text':t==='eraser'?'cell':t==='select'?'copy':'crosshair';}
 function button(label,action,extra){return '<button type="button" class="btn '+(extra||'')+'" data-action="'+action+'">'+label+'</button>';}
 function buildToolbar(){
  toolbar=el('classroomToolbar');if(!toolbar)return;
- if(!canTeach()){toolbar.innerHTML='<span class="muted small">You are viewing the tutor’s shared whiteboard. The tutor controls drawing and annotations.</span>';const a=el('boardAccessLabel');if(a)a.textContent='View only';return;}
+ if(!canCollaborate()){toolbar.innerHTML='<span class="muted small">Sign in with an active learner or tutor account to collaborate on this board.</span>';return;}
+ const moderation=canTeach()?button('↶ Undo','undo')+button('↷ Redo','redo')+button('Clear','clear','danger'):'';
+ const imports=canTeach()?button('📎 Import files','import','success')+'<input id="classroomFileInput" type="file" hidden multiple accept=".pdf,.ppt,.pptx,.xls,.xlsx,.csv,.doc,.docx,.txt,image/*,audio/*,video/*">':'';
  toolbar.innerHTML=
- '<div>'+button('✏️ Pen','tool-pen','tool-active')+button('🖍️ Highlighter','tool-highlighter')+button('▱ Eraser','tool-eraser')+button('↗ Line','tool-line')+button('▭ Rectangle','tool-rect')+button('◯ Ellipse','tool-ellipse')+button('➤ Arrow','tool-arrow')+button('T Text','tool-text')+'</div>'+
+ '<div>'+button('✏️ Pen','tool-pen','tool-active')+button('🖍️ Highlighter','tool-highlighter')+button('▱ Eraser','tool-eraser')+button('↗ Line','tool-line')+button('▭ Rectangle','tool-rect')+button('◯ Ellipse','tool-ellipse')+button('➤ Arrow','tool-arrow')+button('T Text','tool-text')+button('↖ Select / copy','tool-select')+'</div>'+
  '<span class="tool-separator"></span><label class="small">Colour <input id="classroomColour" type="color" value="#172033"></label>'+
  '<label class="small">Size <input id="classroomWidth" type="range" min="1" max="32" value="4"></label>'+
  '<select id="classroomBackground" aria-label="Board background"><option value="plain">Plain</option><option value="grid">Grid</option><option value="graph">Graph paper</option><option value="dots">Dots</option></select>'+
- '<span class="tool-separator"></span>'+button('↶ Undo','undo')+button('↷ Redo','redo')+button('Clear','clear','danger')+button('📈 Plot graph','graph','purple')+
- '<span class="tool-separator"></span>'+button('🗺️ Map','map')+button('📎 Import files','import','success')+button('＋ Extend right','extend')+button('⬇ Save board','save')+
- '<input id="classroomFileInput" type="file" hidden multiple accept=".pdf,.ppt,.pptx,.xls,.xlsx,.csv,.doc,.docx,.txt,image/*,audio/*,video/*">';
+ '<span class="tool-separator"></span>'+moderation+button('📈 Plot graph','graph','purple')+button('🗺️ Map','map')+imports+button('＋ Extend right','extend')+button('⬇ Save board','save')+
+ '<span class="muted small">Everyone in this room can write, draw, select, copy and paste</span>';
  toolbar.addEventListener('click',toolbarClick);
  toolbar.addEventListener('input',e=>{if(e.target.id==='classroomColour')colour=e.target.value;if(e.target.id==='classroomWidth')width=Number(e.target.value)||4;});
- toolbar.addEventListener('change',e=>{if(e.target.id==='classroomBackground'){bg=e.target.value;render();}if(e.target.id==='classroomFileInput')handleFiles(e.target.files);});
+ toolbar.addEventListener('change',e=>{if(e.target.id==='classroomBackground'){bg=e.target.value;render();broadcast('classroom-board',{type:'background',background:bg});}if(e.target.id==='classroomFileInput')handleFiles(e.target.files);});
 }
 async function toolbarClick(e){
  const b=e.target.closest('button');if(!b)return;const a=b.dataset.action;
  if(a&&a.indexOf('tool-')===0){setTool(a.slice(5));return;}
- if(a==='undo'&&operations.length){redo.push(operations.pop());render();sendSnapshot();}
- if(a==='redo'&&redo.length){operations.push(redo.pop());render();sendSnapshot();}
- if(a==='clear'&&confirm('Clear the shared whiteboard for everyone?')){operations=[];redo=[];render();sendSnapshot();}
+ if(['undo','redo','clear'].includes(a)&&!canTeach()){tell('Only the tutor or administrator can manage the shared board history.','err');return;}
+ if(a==='undo'&&operations.length){redo.push(operations.pop());selectedOperationIndex=-1;render();sendSnapshot();}
+ if(a==='redo'&&redo.length){operations.push(redo.pop());selectedOperationIndex=-1;render();sendSnapshot();}
+ if(a==='clear'&&confirm('Clear the shared whiteboard for everyone?')){operations=[];redo=[];selectedOperationIndex=-1;render();sendSnapshot();}
  if(a==='graph')await addGraph();
  if(a==='map')toggleMap();
  if(a==='extend'){
-  if(BW>=MAX_BOARD_WIDTH){tell('The board has reached this browser canvas maximum.','err');return;}
+  if(!canCollaborate())return;
+  if(BW>=MAX_BOARD_WIDTH){tell('The board has reached this browser canvas safety limit.','err');return;}
   setBoardWidth(BW+SECTION_WIDTH,true,true);
  }
  if(a==='import')el('classroomFileInput')?.click();
@@ -147,23 +161,31 @@ async function addGraph(){
  }catch(error){console.error(error);tell('Could not plot that expression. Check the equation and try again.','err');}
 }
 function pointerDown(e){
- if(!canTeach())return;e.preventDefault();canvas.setPointerCapture?.(e.pointerId);drawing=true;const p=position(e);
- if(activeTool==='text'){const text=prompt('Enter text for the board:');if(text)commit({type:'text',start:p,text:text,colour:colour,width:width,fontSize:Math.max(24,width*8)});drawing=false;return;}
- if(activeTool==='pen'||activeTool==='highlighter'||activeTool==='eraser')draft={type:'path',mode:activeTool==='pen'?'pen':activeTool,points:[p],colour:colour,width:activeTool==='eraser'?width*3:width};
- else draft={type:activeTool,start:p,end:p,colour:colour,width:width};
+ if(!canCollaborate())return;e.preventDefault();canvas.focus({preventScroll:true});canvas.setPointerCapture?.(e.pointerId);const p=position(e);lastBoardPoint=p;
+ if(activeTool==='select'){selectedOperationIndex=findOperationAt(p);clipboardOperation=selectedOperationIndex>=0?JSON.parse(JSON.stringify(operations[selectedOperationIndex])):null;render();return;}
+ drawing=true;activeDraftId=crypto.randomUUID?.()||('draft-'+Date.now());
+ if(activeTool==='text'){const text=prompt('Enter text for the board:');if(text)commit({type:'text',start:p,text:text,colour:colour,width:width,fontSize:Math.max(24,width*8)});drawing=false;activeDraftId=null;return;}
+ if(activeTool==='pen'||activeTool==='highlighter'||activeTool==='eraser')draft={type:'path',mode:activeTool==='pen'?'pen':activeTool,points:[p],colour:colour,width:activeTool==='eraser'?width*3:width,draftId:activeDraftId};
+ else draft={type:activeTool,start:p,end:p,colour:colour,width:width,draftId:activeDraftId};
  render();
 }
-function pointerMove(e){if(!drawing||!draft)return;const p=position(e);if(draft.points)draft.points.push(p);else draft.end=p;render();}
-function pointerUp(){if(!drawing)return;drawing=false;if(draft){commit(draft);draft=null;render();}}
+function pointerMove(e){if(!drawing||!draft)return;const p=position(e);lastBoardPoint=p;if(draft.points)draft.points.push(p);else draft.end=p;render();draft.previewCount=(draft.previewCount||0)+1;if(draft.previewCount%4===0){const preview={...draft};delete preview.previewCount;broadcast('classroom-board',{type:'draft',draftId:activeDraftId,operation:preview});}}
+function pointerUp(){if(!drawing)return;drawing=false;if(draft){broadcast('classroom-board',{type:'draft-end',draftId:activeDraftId});delete draft.draftId;delete draft.previewCount;commit(draft);draft=null;render();}activeDraftId=null;}
 function receiveBoard(message){
  const p=message?.payload;if(!p)return;
  if(p.type==='resize'&&p.boardWidth){setBoardWidth(p.boardWidth,false,false);}
- if(p.type==='operation'&&p.operation){operations.push(p.operation);redo=[];render();}
- if(p.type==='snapshot'&&Array.isArray(p.operations)){if(p.boardWidth)setBoardWidth(p.boardWidth,false,false);operations=p.operations;redo=[];render();}
+ if(p.type==='background'&&p.background){bg=p.background;const select=el('classroomBackground');if(select)select.value=bg;render();}
+ if(p.type==='draft'&&p.draftId&&p.operation){remoteDrafts.set(p.draftId,p.operation);render();}
+ if(p.type==='draft-end'&&p.draftId){remoteDrafts.delete(p.draftId);render();}
+ if(p.type==='operation'&&p.operation){if(!operations.some(op=>op.id&&op.id===p.operation.id))operations.push(p.operation);if(p.operation.draftId)remoteDrafts.delete(p.operation.draftId);redo=[];render();}
+ if(p.type==='snapshot'&&Array.isArray(p.operations)){if(p.boardWidth)setBoardWidth(p.boardWidth,false,false);if(p.background){bg=p.background;const select=el('classroomBackground');if(select)select.value=bg;}operations=p.operations;remoteDrafts.clear();redo=[];render();}
 }
 function initRealtime(){
  channel=state.mediaChannel;if(!channel)return;
  channel.on('broadcast',{event:'classroom-board'},receiveBoard);
+ channel.on('presence',{event:'sync'},()=>{renderParticipants();if(canTeach())setTimeout(sendSnapshot,350);});
+ channel.on('presence',{event:'join'},renderParticipants);
+ channel.on('presence',{event:'leave'},renderParticipants);
  channel.on('presence',{event:'join'},payload=>{
   if(!canTeach())return;
   if((payload?.newPresences||[]).length)setTimeout(()=>{sendSnapshot();sendResourceSnapshot();},350);
@@ -176,9 +198,48 @@ function initRealtime(){
 }
 function initMboinekiClassroomBoard(){
  canvas=el('whiteboardCanvas');if(!canvas)return;ctx=canvas.getContext('2d');stage=el('classroomResourceStage');if(!ctx)return;
- buildToolbar();syncCanvasDisplaySize();render();canvas.onpointerdown=pointerDown;canvas.onpointermove=pointerMove;canvas.onpointerup=pointerUp;canvas.onpointercancel=pointerUp;canvas.onlostpointercapture=pointerUp;
- window.addEventListener('resize',syncCanvasDisplaySize);initBoardExpansion();initRealtime();initMapControls();
- if(!canTeach())setStatus('Viewing the tutor’s shared board');else setStatus('You can draw and share with everyone in this live room');
+ buildToolbar();buildParticipantsPanel();syncCanvasDisplaySize();render();canvas.tabIndex=0;canvas.onpointerdown=pointerDown;canvas.onpointermove=pointerMove;canvas.onpointerup=pointerUp;canvas.onpointercancel=pointerUp;canvas.onlostpointercapture=pointerUp;
+ canvas.addEventListener('paste',handleBoardPaste);canvas.addEventListener('copy',handleBoardCopy);canvas.addEventListener('keydown',handleBoardKeys);
+ window.addEventListener('resize',syncCanvasDisplaySize);initBoardExpansion();initRealtime();initMapControls();renderParticipants();
+ setStatus('Collaborative board ready: tutor and learners can work together');
+}
+function buildParticipantsPanel(){
+ const wrap=canvas?.closest('.classroom-board-card');if(!wrap||participantsPanel)return;
+ participantsPanel=document.createElement('div');participantsPanel.className='classroom-participants';participantsPanel.innerHTML='<div class="classroom-participants-head"><strong>In this classroom</strong><button type="button" class="btn" data-location-action="share">Share approximate location</button></div><div class="classroom-participant-list" aria-live="polite">Waiting for participants…</div><small class="muted">Location is optional. It is shared only after each person grants browser permission and is shown approximately for this live session.</small>';
+ const map=el('classroomMapPanel');if(map)wrap.insertBefore(participantsPanel,map);else wrap.insertBefore(participantsPanel,canvas.parentElement);
+ participantsPanel.querySelector('[data-location-action="share"]').addEventListener('click',toggleLocationShare);
+}
+async function toggleLocationShare(){
+ if(!navigator.geolocation){tell('This browser does not support location sharing.','err');return;}
+ if(state.classroomLocation){state.classroomLocation=null;await updateMediaPresence(!!state.screenStream);renderParticipants();return;}
+ const button=participantsPanel?.querySelector('[data-location-action]');if(button)button.disabled=true;
+ navigator.geolocation.getCurrentPosition(async pos=>{
+  const lat=Math.round(pos.coords.latitude*100)/100,lon=Math.round(pos.coords.longitude*100)/100;
+  state.classroomLocation={label:lat.toFixed(2)+'°, '+lon.toFixed(2)+'° (approx.)',timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'Unknown timezone'};
+  await updateMediaPresence(!!state.screenStream);if(button){button.disabled=false;button.textContent='Stop sharing location';}renderParticipants();
+ },error=>{if(button)button.disabled=false;tell(error.code===1?'Location permission was denied. You can enable it in browser settings.':'Could not read your location. Try again when location services are available.','err');},{enableHighAccuracy:false,timeout:12000,maximumAge:300000});
+}
+function renderParticipants(){
+ if(!participantsPanel||!channel)return;const list=participantsPanel.querySelector('.classroom-participant-list');if(!list)return;
+ const entries=Object.values(channel.presenceState?.()||{}).flat(),seen=new Set(),people=[];
+ entries.forEach(p=>{const key=p.userId||p.sessionId||p.name;if(!key||seen.has(key))return;seen.add(key);people.push(p);});
+ list.replaceChildren();const count=document.createElement('span');count.className='classroom-participant-count';count.textContent=people.length+' connected';list.append(count);
+ people.slice(0,60).forEach(p=>{const item=document.createElement('span');item.className='classroom-participant';const name=document.createElement('strong');name.textContent=p.name||'Participant';const role=document.createElement('span');role.textContent=' · '+String(p.role||'learner').toLowerCase();item.append(name,role);if(p.location?.label){const loc=document.createElement('small');loc.textContent=' · '+p.location.label+(p.location.timezone?' · '+p.location.timezone:'');item.append(loc);}list.append(item);});
+ if(people.length>60){const more=document.createElement('span');more.className='muted small';more.textContent=' + '+(people.length-60)+' more';list.append(more);}
+ const btn=participantsPanel.querySelector('[data-location-action]');if(btn){btn.textContent=state.classroomLocation?'Stop sharing location':'Share approximate location';btn.disabled=false;}
+}
+function handleBoardCopy(e){if(selectedOperationIndex<0||!operations[selectedOperationIndex])return;clipboardOperation=JSON.parse(JSON.stringify(operations[selectedOperationIndex]));if(e.clipboardData){e.clipboardData.setData('text/plain',clipboardOperation.type==='text'?(clipboardOperation.text||''):'');e.preventDefault();}}
+async function handleBoardPaste(e){
+ if(!canCollaborate())return;const items=Array.from(e.clipboardData?.items||[]),imageItem=items.find(item=>item.type?.startsWith('image/'));
+ if(imageItem){e.preventDefault();await pasteBoardImage(imageItem.getAsFile());return;}
+ const text=e.clipboardData?.getData('text/plain');if(text){e.preventDefault();commit({type:'text',start:{x:lastBoardPoint.x,y:lastBoardPoint.y},text:text.slice(0,12000),colour:colour,width:width,fontSize:Math.max(24,width*8)});return;}
+ if(clipboardOperation){e.preventDefault();const copy=cloneOperation(clipboardOperation);delete copy.id;commit(copy);selectedOperationIndex=operations.length-1;render();}
+}
+function handleBoardKeys(e){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='c'&&selectedOperationIndex>=0){clipboardOperation=JSON.parse(JSON.stringify(operations[selectedOperationIndex]));}}
+async function pasteBoardImage(file){
+ if(!file||!file.type.startsWith('image/'))return;if(file.size>8*1024*1024){tell('Clipboard images must be 8 MB or smaller.','err');return;}
+ try{const path=room()+'/'+currentUserId()+'/clipboard-'+Date.now()+'.'+(file.type.split('/')[1]||'png');const up=await sb.storage.from(BUCKET).upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});if(up.error)throw up.error;const signed=await sb.storage.from(BUCKET).createSignedUrl(path,21600);if(signed.error)throw signed.error;const url=signed.data.signedUrl;const img=new Image();img.crossOrigin='anonymous';img.onload=()=>{const scale=Math.min(1,900/img.width,650/img.height);commit({type:'image',src:url,start:{x:lastBoardPoint.x,y:lastBoardPoint.y},imageWidth:Math.round(img.width*scale),imageHeight:Math.round(img.height*scale),colour:colour,width:width});};img.src=url;
+ }catch(error){console.error('Clipboard image paste failed:',error);tell('Could not paste this image. Check classroom storage permissions.','err');}
 }
 function initBoardExpansion(){
  const card=canvas.closest('.classroom-board-card'),button=el('classroomExpandBtn');if(!card||!button)return;
@@ -308,4 +369,5 @@ async function receiveMapView(payload){
 }
 function sendResourceSnapshot(){if(resources.length)broadcast('classroom-resource-snapshot',{resources:resources.slice(-30)});}
 window.initMboinekiClassroomBoard=initMboinekiClassroomBoard;
+window.reconnectMboinekiClassroomBoard=function(){channel=state.mediaChannel;operations=[];redo=[];remoteDrafts.clear();selectedOperationIndex=-1;clipboardOperation=null;resources=[];activeResource=null;setBoardWidth(SECTION_WIDTH,false,false);if(stage)stage.innerHTML='<div class="classroom-empty-stage">This room is ready. Import or present a lesson resource.</div>';initRealtime();renderParticipants();render();};
 })();

@@ -9304,6 +9304,8 @@ function openLiveStudio(){
     hasPermission("whiteboard");
 
   const whiteboardVisible = true;
+  const requestedRoom = new URLSearchParams(window.location.search).get("classroom");
+  state.liveRoomId = /^[a-z0-9-]{3,48}$/i.test(requestedRoom || "") ? requestedRoom.toLowerCase() : (/^[a-z0-9-]{3,48}$/i.test(String(state.liveRoomId || "")) ? String(state.liveRoomId).toLowerCase() : "global-classroom");
 
 
   const chatAllowed =
@@ -9321,6 +9323,13 @@ function openLiveStudio(){
       Live video, screen sharing, realtime classroom chat
       and interactive whiteboard.
     </p>
+
+    <div class="classroom-room-control row wrap">
+      <label>Classroom room code<input id="classroomRoomCode" maxlength="48" value="${state.liveRoomId}" placeholder="Enter the code shared by your tutor"></label>
+      <button type="button" class="btn primary" onclick="joinClassroomRoom()">Join room</button>
+      <button type="button" class="btn" onclick="createClassroomRoom()">Create new room</button>
+      <button type="button" class="btn" onclick="copyClassroomInvite()">Copy invite link</button>
+    </div>
 
 
     <div
@@ -9435,7 +9444,7 @@ function openLiveStudio(){
                 <div class="row wrap"><input id="classroomMapSearch" placeholder="Search a place, e.g. Lake Victoria or Kampala"><button type="button" class="btn primary" id="classroomMapSearchBtn">Find place</button><button type="button" class="btn" id="classroomMapCloseBtn">Close map</button></div>
                 <div id="classroomMap" class="classroom-map"></div><small class="muted">Map data © OpenStreetMap contributors.</small>
               </div>
-              <div class="whiteboard-container classroom-canvas-wrap" aria-label="Horizontally expandable whiteboard"><canvas id="whiteboardCanvas" width="1600" height="900"></canvas></div>
+              <div class="whiteboard-container classroom-canvas-wrap" aria-label="Horizontally expandable whiteboard"><canvas id="whiteboardCanvas" width="1600" height="900" tabindex="0" aria-label="Shared collaborative whiteboard. Focus here to paste text or images."></canvas></div>
               <div class="classroom-board-footer"><span class="muted small" id="classroomBoardStatus">Connected classroom board</span><span class="muted small">Changes are shared with participants in this live room.</span></div>
             </div>
           `
@@ -9540,8 +9549,7 @@ function openLiveStudio(){
   }
 
 
-  state.liveRoomId =
-    "global-classroom";
+  state.classroomLocation = null;
 
   initRealtimeMedia();
 
@@ -9559,6 +9567,34 @@ function openLiveStudio(){
 
 }
 
+
+async function joinClassroomRoom(){
+  const input=$("classroomRoomCode");
+  const room=String(input?.value||"").trim().toLowerCase();
+  if(!/^[a-z0-9-]{3,48}$/.test(room)){toast("Use a room code containing 3–48 letters, numbers or hyphens.","err");return;}
+  if(room===state.liveRoomId){toast("You are already in this classroom room.");return;}
+  await stopLiveStudioResources();
+  state.liveRoomId=room;
+  const roomUrl=new URL(window.location.href);roomUrl.searchParams.set("classroom",room);window.history.replaceState({},"",roomUrl.toString());
+  state.classroomLocation=null;
+  initRealtimeMedia();
+  if(isAdmin()||hasPermission("chat"))initRealtimeChat();
+  window.reconnectMboinekiClassroomBoard?.();
+  toast("Connected to classroom room: "+room);
+}
+async function createClassroomRoom(){
+  const code="room-"+(crypto.randomUUID?crypto.randomUUID().replace(/-/g,""):Math.random().toString(36).slice(2)+Date.now().toString(36));
+  const input=$("classroomRoomCode");if(input)input.value=code;
+  await joinClassroomRoom();
+  await copyClassroomInvite();
+}
+async function copyClassroomInvite(){
+  const room=String($("classroomRoomCode")?.value||state.liveRoomId||"").trim().toLowerCase();
+  if(!/^[a-z0-9-]{3,48}$/.test(room)){toast("Enter a valid classroom room code first.","err");return;}
+  const invite=new URL(window.location.href);invite.searchParams.set("classroom",room);
+  try{await navigator.clipboard.writeText(invite.toString());toast("Classroom invite link copied. Share it with your learners.");}
+  catch(error){window.prompt("Copy this classroom invite link:",invite.toString());}
+}
 
 async function startCameraStream(){
 
@@ -10206,7 +10242,8 @@ async function updateMediaPresence(sharing){
       userId:currentUserId(),
       name:mediaDisplayName(),
       role:currentRole(),
-      sharing:!!sharing
+      sharing:!!sharing,
+      location:state.classroomLocation||null
     });
   }catch(error){
     console.warn("Could not update classroom media presence:",error);
