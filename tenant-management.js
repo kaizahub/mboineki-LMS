@@ -114,7 +114,7 @@
     visible("userManagementBtn", window.canManageUsers());
     visible("platformSettingsBtn", master());
     visible("tenantPortalButton", master() || schoolAdmin());
-    visible("schoolContentButton", master() || can("upload_content") || can("approve_content") || can("manage_school_content"));
+    visible("schoolContentButton", master() || !!state.profile?.school_id);
     ensureContentLibraryButton();
     const tools = document.getElementById("adminTools");
     if (tools) tools.classList.toggle("hidden", !(master() || schoolAdmin() || can("manage_content") || can("createLessons")));
@@ -130,7 +130,7 @@
   function ensureContentLibraryButton() {
     const tools = document.getElementById("adminTools");
     if (!tools || document.getElementById("schoolContentButton")) return;
-    if (!master() && !can("upload_content") && !can("approve_content") && !can("manage_school_content")) return;
+    if (!master() && !state.profile?.school_id) return;
     const button = document.createElement("button");
     button.id = "schoolContentButton";
     button.type = "button";
@@ -619,7 +619,9 @@
   };
 
   window.openSchoolContentLibrary = async () => {
-    if (!master() && !can("upload_content") && !can("approve_content") && !can("manage_school_content")) return toast("Your Master Super Admin has not granted content-library permission.", "err");
+    if (!master() && !state.profile?.school_id) return toast("Your account is not assigned to a school.", "err");
+    const canUpload = master() || can("upload_content");
+    const canReview = master() || can("approve_content") || can("manage_school_content");
     try {
       const schoolId = master() ? state.activeSchoolId : state.profile.school_id;
       if (!schoolId) throw new Error("Select a school first.");
@@ -628,9 +630,9 @@
       if (error) throw error;
       openModalContent(`
         <div class="row wrap" style="justify-content:space-between"><h2>📚 School Learning Resources</h2><button class="btn" onclick="closeModal()">Close</button></div>
-        <section class="panel">
+        ${canUpload ? `<section class="panel">
           <h3>Upload learning material</h3>
-          <form onsubmit="tenantUploadLearningResource(event,'${escHtml(schoolId)}')">
+          <form onsubmit="tenantUploadLearningResource(event,'${escHtml(schoolId)}')">`
             <label>Title</label><input id="resourceTitle" required maxlength="180" placeholder="e.g. Senior Four Chemistry — Acids">
             <label>Description (optional)</label><textarea id="resourceDescription" rows="2" maxlength="2000"></textarea>
             <label>Category</label><select id="resourceCategory"><option>GENERAL</option><option>NOTES</option><option>WORKSHEET</option><option>ASSIGNMENT</option><option>VIDEO</option><option>AUDIO</option><option>PODCAST</option><option>EXAM</option><option>PRESENTATION</option></select>
@@ -638,10 +640,10 @@
             <p class="small muted">PDF, Word, Excel, PowerPoint, videos, MP3, podcasts, audio and images. Maximum 500 MB per file. New uploads are pending approval unless your school administrator has granted publishing authority.</p>
             <button class="btn primary">Upload resource</button>
           </form>
-        </section>
+        </section>` : ""}
         <section class="panel"><h3>Available resources</h3>
           <div class="list" style="max-height:48vh;overflow:auto">
-            ${(rows || []).map(row => `<div class="item"><div style="min-width:0;flex:1"><strong>${escHtml(row.title)}</strong><br><small class="muted">${escHtml(row.file_name)} · ${(row.file_size/1048576).toFixed(1)} MB · ${escHtml(row.status)} · ${escHtml(row.category)}</small><p class="small">${escHtml(row.description || "")}</p></div><div class="row wrap"><button class="btn" onclick="tenantOpenResource('${escHtml(row.id)}')">Open</button>${(master() || can("approve_content") || can("manage_school_content")) && row.status === "PENDING" ? `<button class="btn success" onclick="tenantReviewResource('${escHtml(row.id)}','APPROVED')">Approve</button><button class="btn danger" onclick="tenantReviewResource('${escHtml(row.id)}','REJECTED')">Reject</button>` : ""}</div></div>`).join("") || '<p class="muted">No learning resources have been uploaded yet.</p>'}
+            ${(rows || []).map(row => `<div class="item"><div style="min-width:0;flex:1"><strong>${escHtml(row.title)}</strong><br><small class="muted">${escHtml(row.file_name)} · ${(row.file_size/1048576).toFixed(1)} MB · ${escHtml(row.status)} · ${escHtml(row.category)}</small><p class="small">${escHtml(row.description || "")}</p></div><div class="row wrap"><button class="btn" onclick="tenantOpenResource('${escHtml(row.id)}')">Open</button>${canReview && row.status === "PENDING" ? `<button class="btn success" onclick="tenantReviewResource('${escHtml(row.id)}','APPROVED')">Approve</button><button class="btn danger" onclick="tenantReviewResource('${escHtml(row.id)}','REJECTED')">Reject</button>` : ""}</div></div>`).join("") || '<p class="muted">No learning resources have been uploaded yet.</p>'}
           </div>
         </section>`);
     } catch (error) { toast(error.message || "Could not load learning resources.", "err"); }
