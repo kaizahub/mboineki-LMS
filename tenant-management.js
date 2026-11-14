@@ -34,7 +34,6 @@
 
   const DEFAULT_ADMIN_PERMISSIONS = Object.fromEntries(
     PERMISSIONS.map(([key]) => [key, [
-      "viewDashboard", "viewCurriculum", "viewLessons", "viewPaidLessons",
       "viewDashboard", "viewCurriculum", "viewLessons", "changePassword", "viewNotifications"
     ].includes(key)])
   );
@@ -131,7 +130,7 @@
   function ensureContentLibraryButton() {
     const tools = document.getElementById("adminTools");
     if (!tools || document.getElementById("schoolContentButton")) return;
-    if (!master() && !can("upload_content")) return;
+    if (!master() && !can("upload_content") && !can("approve_content") && !can("manage_school_content")) return;
     const button = document.createElement("button");
     button.id = "schoolContentButton";
     button.type = "button";
@@ -522,7 +521,7 @@
 
   const TEACHER_PERMISSIONS = [
     ["viewCurriculum","View curriculum"],["viewLessons","View lessons"],
-    ["viewPaidLessons","View paid lessons"],["upload_content","Upload learning resources"],
+    ["viewPaidLessons","View paid lessons"],["createLessons","Create lessons"],["editLessons","Edit lessons"],["deleteLessons","Delete lessons"],["upload_content","Upload learning resources"],
     ["edit_own_content","Edit own uploaded resources"],["delete_own_content","Delete own uploaded resources"],
     ["publish_content","Publish own uploaded resources"],["liveStudio","Use Live Studio"],
     ["camera","Use camera"],["microphone","Use microphone"],["screen","Share screen"],
