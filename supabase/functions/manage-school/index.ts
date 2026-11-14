@@ -135,6 +135,19 @@ Deno.serve(async (req) => {
       return json({ user_id: inviteData.user.id, email, role: profileRole, message: "Invitation sent. The user must open the email and set a password." });
     }
 
+    if (action === "set_admin_status") {
+      if (!isRoot) return json({ error: "Only the platform super administrator can manage school administrator accounts." }, 403);
+      const targetId = String(body.user_id || "");
+      const status = String(body.status || "").toUpperCase();
+      if (!targetId || !["ACTIVE", "DISABLED"].includes(status)) return json({ error: "A valid school administrator and status are required." }, 400);
+      const { data: target, error: targetError } = await adminClient.from("profiles").select("id,role,school_id").eq("id", targetId).maybeSingle();
+      if (targetError || !target || target.role !== "ADMIN" || !target.school_id) return json({ error: "The selected account is not a school administrator." }, 404);
+      const { error } = await adminClient.from("profiles").update({ status }).eq("id", targetId);
+      if (error) return json({ error: error.message }, 400);
+      await audit(target.school_id, "school_admin.status_changed", targetId, { status });
+      return json({ user_id: targetId, status });
+    }
+
     if (action === "set_user_status" || action === "set_content_access") {
       const targetId = String(body.user_id || "");
       if (!targetId) return json({ error: "User ID is required." }, 400);
