@@ -61,7 +61,7 @@ WITH CHECK (
   uploaded_by = auth.uid()
   AND (
     (public.is_master_super_admin() AND EXISTS (
-      SELECT 1 FROM public.schools s WHERE s.id = (storage.foldername(name))[1]::uuid
+      SELECT 1 FROM public.schools s WHERE s.id = content_resources.school_id
     ))
     OR (
       school_id = public.current_user_school_id()
