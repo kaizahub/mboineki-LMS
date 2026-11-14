@@ -2279,7 +2279,7 @@ async function loadDataFromCloud(){
     // First try the expanded lesson schema. If the additive migration has not
     // been applied, retry against the original columns already in production.
     let lessonQuery=sb.from("lessons")
-      .select("id,school_id,level,class,subject,title,access,price,video_url,meet_url,zoom_url,notes,paste_content,content,created_at,updated_at")
+      .select("id,school_id,level,class,subject,topic_id,subtopic_id,title,access,price,video_url,meet_url,zoom_url,notes,paste_content,content,created_at,updated_at")
       .order("created_at",{ascending:true});
     if(state.profile?.platform_role === "MASTER_SUPER_ADMIN" && state.activeSchoolId){
       lessonQuery=lessonQuery.eq("school_id",state.activeSchoolId);
@@ -5703,6 +5703,8 @@ async function saveLesson(
     level,
     class:className,
     subject,
+    topic_id:$("LESSON_TOPIC")?.value || null,
+    subtopic_id:$("LESSON_SUBTOPIC")?.value || null,
     title,
     video_url:videoUrl,
     access:accessType,
@@ -8950,5 +8952,6 @@ window.updateManagerClassesDropdown =
 </script>
 <script src="tenant-management.js" defer></script>
 <script src="classroom-suite.js" defer></script>
+<script src="subject-hierarchy.js" defer></script>
 </body>
 </html>
