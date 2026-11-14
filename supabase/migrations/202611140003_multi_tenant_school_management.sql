@@ -45,11 +45,6 @@ SET school_id = '00000000-0000-4000-8000-000000000001'
 WHERE p.school_id IS NULL
   AND lower(coalesce(p.email,'')) <> 'julius.kaiza@gmail.com';
 
-UPDATE public.profiles
-SET role = 'SCHOOL_ADMIN'
-WHERE upper(coalesce(role,'')) = 'ADMIN'
-  AND lower(coalesce(email,'')) <> 'julius.kaiza@gmail.com';
-
 ALTER TABLE public.lessons
   ADD COLUMN IF NOT EXISTS school_id uuid REFERENCES public.schools(id) ON DELETE CASCADE;
 -- Existing lessons remain global/shared learning resources. New lessons can be school-owned.
@@ -80,7 +75,8 @@ CREATE OR REPLACE FUNCTION public.is_school_admin()
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
   SELECT EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid()
-    AND upper(coalesce(p.role,'')) = 'SCHOOL_ADMIN'
+    AND upper(coalesce(p.role,'')) = 'ADMIN'
+    AND p.school_id IS NOT NULL
     AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE');
 $$;
 
@@ -89,7 +85,8 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
   SELECT public.is_platform_super_admin() OR EXISTS (
     SELECT 1 FROM public.profiles p JOIN public.schools s ON s.id = p.school_id
-    WHERE p.id = auth.uid() AND upper(coalesce(p.role,'')) = 'SCHOOL_ADMIN'
+    WHERE p.id = auth.uid() AND upper(coalesce(p.role,'')) = 'ADMIN'
+      AND p.school_id IS NOT NULL
       AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE' AND s.status = 'ACTIVE'
       AND coalesce((s.admin_permissions ->> permission_key)::boolean, false)
   );
