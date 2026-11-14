@@ -474,9 +474,9 @@
   const originalSaveLesson = window.saveLesson;
   if (typeof originalSaveLesson === "function") {
     window.saveLesson = function (event, editId) {
-      if (!editId && (!$("LESSON_TOPIC")?.value || !$("LESSON_SUBTOPIC")?.value)) {
+      if (!editId && !$("LESSON_TOPIC")?.value?.trim()) {
         event?.preventDefault();
-        toast("Choose a topic and subtopic before creating a new lesson. Add them from Subject Topics & Subtopics if they do not exist yet.", "err");
+        toast("Enter a topic before creating a new lesson. A subtopic is optional.", "err");
         return;
       }
       return originalSaveLesson(event, editId);
