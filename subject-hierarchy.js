@@ -385,8 +385,7 @@
           rows, row => row.id, row => row.name,
           rows.find(row => row.name === selectedSubject)?.id || "");
         subjectSelect.dataset.subjectId = subjectSelect.value || "";
-        lessonFormSequence += 1;
-        populateLessonTopicOptions(lesson?.topic_id || "", lesson?.subtopic_id || "");
+        // Topic and subtopic are entered manually; no dependent fetch is needed.
       };
 
       const populateClasses = (selectedClass = "", selectedSubject = "") => {
@@ -412,8 +411,6 @@
       };
       subjectSelect.onchange = () => {
         subjectSelect.dataset.subjectId = subjectSelect.value || "";
-        lessonFormSequence += 1;
-        populateLessonTopicOptions();
       };
 
       const hierarchy = document.createElement("div");
