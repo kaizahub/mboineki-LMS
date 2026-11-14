@@ -78,7 +78,7 @@
   window.permissionRole = () => master() ? "ADMIN" : schoolAdmin() ? "SCHOOL_ADMIN" :
     String(state.profile?.role || "STUDENT").toUpperCase();
   window.hasPermission = permission => can(permission);
-  window.canManageUsers = () => master() || can("manage_learners") || can("admit_learners") || can("manage_teachers");
+  window.canManageUsers = () => master() || can("manage_learners") || can("admit_learners") || can("manage_teachers") || can("grant_content_access");
   window.canManageSettings = () => master();
   window.canManageCurriculum = () => master();
   window.canCreateLessons = () => master() || can("createLessons") || can("manage_content");
