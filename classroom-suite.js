@@ -369,4 +369,5 @@ async function receiveMapView(payload){
 }
 function sendResourceSnapshot(){if(resources.length)broadcast('classroom-resource-snapshot',{resources:resources.slice(-30)});}
 window.initMboinekiClassroomBoard=initMboinekiClassroomBoard;
+window.reconnectMboinekiClassroomBoard=function(){channel=state.mediaChannel;operations=[];redo=[];remoteDrafts.clear();selectedOperationIndex=-1;clipboardOperation=null;resources=[];activeResource=null;setBoardWidth(SECTION_WIDTH,false,false);if(stage)stage.innerHTML='<div class="classroom-empty-stage">This room is ready. Import or present a lesson resource.</div>';initRealtime();renderParticipants();render();};
 })();
