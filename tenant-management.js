@@ -23,16 +23,19 @@
     ["view_reports", "View school reports"],
     ["changePassword", "Change own password"],
     ["viewNotifications", "View notifications"],
-    ["manage_school_settings", "Manage permitted school settings"]
+    ["manage_school_settings", "Manage permitted school settings"],
+    ["upload_content", "Upload learning resources"],
+    ["edit_own_content", "Edit own uploaded resources"],
+    ["delete_own_content", "Delete own uploaded resources"],
+    ["publish_content", "Publish own uploaded resources"],
+    ["approve_content", "Approve or reject teacher uploads"],
+    ["manage_school_content", "Manage all school learning resources"]
   ];
 
   const DEFAULT_ADMIN_PERMISSIONS = Object.fromEntries(
     PERMISSIONS.map(([key]) => [key, [
       "viewDashboard", "viewCurriculum", "viewLessons", "viewPaidLessons",
-      "admit_learners", "manage_learners", "manage_teachers", "manage_content",
-      "grant_content_access", "liveStudio", "camera", "microphone", "screen",
-      "chat", "whiteboard", "sharePlatform", "view_reports", "changePassword",
-      "viewNotifications"
+      "viewDashboard", "viewCurriculum", "viewLessons", "changePassword", "viewNotifications"
     ].includes(key)])
   );
 
@@ -112,6 +115,8 @@
     visible("userManagementBtn", window.canManageUsers());
     visible("platformSettingsBtn", master());
     visible("tenantPortalButton", master() || schoolAdmin());
+    visible("schoolContentButton", master() || can("upload_content"));
+    ensureContentLibraryButton();
     const tools = document.getElementById("adminTools");
     if (tools) tools.classList.toggle("hidden", !(master() || schoolAdmin() || can("manage_content") || can("createLessons")));
     const badge = document.getElementById("roleBadge");
@@ -122,6 +127,19 @@
       profileRole.textContent = master() ? "MASTER SUPER ADMIN · ALL SCHOOLS" : "SCHOOL ADMINISTRATOR · " + (state.profile?.status || "ACTIVE");
     }
   };
+
+  function ensureContentLibraryButton() {
+    const tools = document.getElementById("adminTools");
+    if (!tools || document.getElementById("schoolContentButton")) return;
+    if (!master() && !can("upload_content")) return;
+    const button = document.createElement("button");
+    button.id = "schoolContentButton";
+    button.type = "button";
+    button.className = "btn";
+    button.textContent = "📚 Learning Resources";
+    button.addEventListener("click", () => window.openSchoolContentLibrary());
+    tools.appendChild(button);
+  }
 
   function ensurePortalButton() {
     const tools = document.getElementById("adminTools");
@@ -148,7 +166,7 @@
 
   async function loadSchools() {
     const { data, error } = await sb.from("schools")
-      .select("id,name,slug,status,contact_email,created_at")
+      .select("id,name,slug,status,contact_email,logo_path,created_at")
       .order("name");
     if (error) throw error;
     return data || [];
@@ -203,13 +221,14 @@
               const c = counts[s.id] || { learners: 0, teachers: 0, admins: 0 };
               return `<div class="item" style="align-items:flex-start">
                 <div style="min-width:0;flex:1">
-                  <strong>${escHtml(s.name)}</strong><br>
+                  <div class="row wrap" style="align-items:center;gap:10px"><img src="${s.logo_path ? escHtml(sb.storage.from("school-logos").getPublicUrl(s.logo_path).data.publicUrl) : ""}" alt="" style="width:52px;height:52px;object-fit:contain;border-radius:8px;display:${s.logo_path ? "block" : "none"}"><strong>${escHtml(s.name)}</strong></div><br>
                   <small class="muted">${escHtml(s.slug)} · ${escHtml(s.contact_email || "No contact email")}</small><br>
                   <small class="muted">${c.admins} admins · ${c.learners} learners · ${c.teachers} teachers</small><br>
                   <span class="status ${s.status === "ACTIVE" ? "" : "disabled"}">${escHtml(s.status)}</span>
                 </div>
                 <div class="row wrap">
                   <button class="btn" type="button" onclick="tenantOpenAdminInvite('${escHtml(s.id)}')">Add admin</button>
+                  <label class="btn" style="cursor:pointer">Upload logo<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onchange="tenantUploadSchoolLogo('${escHtml(s.id)}',this.files[0])"></label>
                   <button class="btn ${s.status === "ACTIVE" ? "danger" : "success"}" type="button"
                     onclick="tenantSetSchoolStatus('${escHtml(s.id)}','${s.status === "ACTIVE" ? "PAUSED" : "ACTIVE"}')">
                     ${s.status === "ACTIVE" ? "Pause" : "Activate"}
@@ -224,6 +243,7 @@
           <p><strong>${escHtml(selectedSchool?.name || "School")}</strong></p>
           <p class="muted">School status: ${escHtml(selectedSchool?.status || "ACTIVE")}</p>
           <p class="muted">Your permissions are assigned and regulated by the Master Super Admin.</p>
+          ${selectedSchool?.logo_path ? `<img src="${escHtml(sb.storage.from("school-logos").getPublicUrl(selectedSchool.logo_path).data.publicUrl)}" alt="School logo" style="max-width:120px;max-height:100px;object-fit:contain">` : ""}
         </section>`;
 
       const schoolDetails = selectedSchool && (master() || can("manage_school_settings")) ? `
@@ -305,6 +325,7 @@
               ${p.status === "DISABLED" ? "Enable" : "Disable"}
             </button>` : ""}
             ${master() && p.platform_role === "SCHOOL_ADMIN" ? `<button class="btn purple" type="button" onclick="tenantEditPermissions('${escHtml(p.id)}')">Permissions</button>` : ""}
+            ${(master() || (schoolAdmin() && can("manage_teachers"))) && p.role === "TUTOR" ? `<button class="btn purple" type="button" onclick="tenantEditTeacherPermissions('${escHtml(p.id)}')">Teacher powers</button>` : ""}
             ${canGrant ? `<button class="btn primary" type="button" onclick="tenantManageLessonAccess('${escHtml(p.id)}','${escHtml(p.name || p.email || "Learner")}')">Content access</button>` : ""}
           </div>
         </div>`;
@@ -429,6 +450,23 @@
     } catch (error) { toast(error.message || "Could not create the account.", "err"); }
   };
 
+  window.tenantUploadSchoolLogo = async (schoolId, file) => {
+    if (!master()) return toast("Only the Master Super Admin can upload school logos.", "err");
+    if (!file) return;
+    if (!["image/png","image/jpeg","image/webp","image/svg+xml"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      return toast("Choose a PNG, JPEG, WebP or SVG logo smaller than 5 MB.", "err");
+    }
+    try {
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const path = schoolId + "/" + Date.now() + "-" + safeName;
+      const { error } = await sb.storage.from("school-logos").upload(path, file, { upsert: false, contentType: file.type });
+      if (error) throw error;
+      await invokeTenant("set_school_logo", { school_id: schoolId, logo_path: path });
+      toast("School logo uploaded successfully.");
+      await openTenantManagementPortal("overview");
+    } catch (error) { toast(error.message || "Could not upload school logo.", "err"); }
+  };
+
   window.tenantUpdateSchoolDetails = async (event, schoolId) => {
     event.preventDefault();
     const name = document.getElementById("tenantEditSchoolName").value.trim();
@@ -482,6 +520,55 @@
     } catch (error) { toast(error.message || "Could not load permissions.", "err"); }
   };
 
+  const TEACHER_PERMISSIONS = [
+    ["viewCurriculum","View curriculum"],["viewLessons","View lessons"],
+    ["viewPaidLessons","View paid lessons"],["upload_content","Upload learning resources"],
+    ["edit_own_content","Edit own uploaded resources"],["delete_own_content","Delete own uploaded resources"],
+    ["publish_content","Publish own uploaded resources"],["liveStudio","Use Live Studio"],
+    ["camera","Use camera"],["microphone","Use microphone"],["screen","Share screen"],
+    ["chat","Use classroom chat"],["whiteboard","Use classroom whiteboard"],
+    ["sharePlatform","Share platform links"],["changePassword","Change own password"],
+    ["viewNotifications","View notifications"]
+  ];
+
+  window.tenantEditTeacherPermissions = async userId => {
+    if (!master() && !can("manage_teachers")) return toast("You are not authorised to manage teacher permissions.", "err");
+    try {
+      const { data, error } = await sb.from("profiles").select("id,name,email,permissions").eq("id", userId).single();
+      if (error) throw error;
+      const current = data.permissions || {};
+      openModalContent(`
+        <h2>Teacher permissions</h2>
+        <p class="muted">${escHtml(data.name || data.email)} — ${escHtml(data.email)}</p>
+        <p class="small muted">You may grant only powers delegated to your school by the Master Super Admin. Account-management and administrator-appointment powers are never delegated to teachers.</p>
+        <form onsubmit="tenantSaveTeacherPermissions(event,'${escHtml(userId)}')">
+          <div class="permission-grid">
+            ${TEACHER_PERMISSIONS.map(([key,label]) => {
+              const permitted = master() || can(key);
+              return `<label class="permission-item"><input type="checkbox" data-teacher-permission="${key}" ${current[key] === true ? "checked" : ""} ${permitted ? "" : "disabled"}><span>${escHtml(label)}${permitted ? "" : " (not delegated)"}</span></label>`;
+            }).join("")}
+          </div>
+          <div class="row wrap" style="justify-content:flex-end;margin-top:18px">
+            <button type="button" class="btn" onclick="closeModal()">Cancel</button>
+            <button class="btn primary">Save teacher permissions</button>
+          </div>
+        </form>`);
+    } catch (error) { toast(error.message || "Could not load teacher permissions.", "err"); }
+  };
+
+  window.tenantSaveTeacherPermissions = async (event, userId) => {
+    event.preventDefault();
+    const permissions = {};
+    document.querySelectorAll("[data-teacher-permission]").forEach(el => {
+      permissions[el.dataset.teacherPermission] = el.checked;
+    });
+    try {
+      await invokeTenant("set_teacher_permissions", { user_id: userId, permissions });
+      toast("Teacher permissions updated.");
+      await openTenantManagementPortal("users");
+    } catch (error) { toast(error.message || "Could not save teacher permissions.", "err"); }
+  };
+
   window.tenantSavePermissions = async (event, userId) => {
     event.preventDefault();
     const permissions = {};
@@ -530,6 +617,88 @@
       toast(error.message || "Could not update lesson access.", "err");
       await window.tenantManageLessonAccess(learnerId, "Learner");
     }
+  };
+
+  window.openSchoolContentLibrary = async () => {
+    if (!master() && !can("upload_content")) return toast("Your Master Super Admin has not granted resource-upload permission.", "err");
+    try {
+      const schoolId = master() ? state.activeSchoolId : state.profile.school_id;
+      if (!schoolId) throw new Error("Select a school first.");
+      let query = sb.from("content_resources").select("id,title,description,category,file_name,storage_path,mime_type,file_size,status,uploaded_by,created_at").eq("school_id", schoolId).order("created_at", { ascending: false }).limit(100);
+      const { data: rows, error } = await query;
+      if (error) throw error;
+      openModalContent(`
+        <div class="row wrap" style="justify-content:space-between"><h2>📚 School Learning Resources</h2><button class="btn" onclick="closeModal()">Close</button></div>
+        <section class="panel">
+          <h3>Upload learning material</h3>
+          <form onsubmit="tenantUploadLearningResource(event,'${escHtml(schoolId)}')">
+            <label>Title</label><input id="resourceTitle" required maxlength="180" placeholder="e.g. Senior Four Chemistry — Acids">
+            <label>Description (optional)</label><textarea id="resourceDescription" rows="2" maxlength="2000"></textarea>
+            <label>Category</label><select id="resourceCategory"><option>GENERAL</option><option>NOTES</option><option>WORKSHEET</option><option>ASSIGNMENT</option><option>VIDEO</option><option>AUDIO</option><option>PODCAST</option><option>EXAM</option><option>PRESENTATION</option></select>
+            <label>Choose file</label><input id="resourceFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.mp3,.wav,.ogg,.m4a,.aac,.mp4,.webm,.mov,.avi,.jpg,.jpeg,.png,.webp">
+            <p class="small muted">PDF, Word, Excel, PowerPoint, videos, MP3, podcasts, audio and images. Maximum 500 MB per file. New uploads are pending approval unless your school administrator has granted publishing authority.</p>
+            <button class="btn primary">Upload resource</button>
+          </form>
+        </section>
+        <section class="panel"><h3>Available resources</h3>
+          <div class="list" style="max-height:48vh;overflow:auto">
+            ${(rows || []).map(row => `<div class="item"><div style="min-width:0;flex:1"><strong>${escHtml(row.title)}</strong><br><small class="muted">${escHtml(row.file_name)} · ${(row.file_size/1048576).toFixed(1)} MB · ${escHtml(row.status)} · ${escHtml(row.category)}</small><p class="small">${escHtml(row.description || "")}</p></div><div class="row wrap"><button class="btn" onclick="tenantOpenResource('${escHtml(row.id)}')">Open</button>${(master() || can("approve_content") || can("manage_school_content")) && row.status === "PENDING" ? `<button class="btn success" onclick="tenantReviewResource('${escHtml(row.id)}','APPROVED')">Approve</button><button class="btn danger" onclick="tenantReviewResource('${escHtml(row.id)}','REJECTED')">Reject</button>` : ""}</div></div>`).join("") || '<p class="muted">No learning resources have been uploaded yet.</p>'}
+          </div>
+        </section>`);
+    } catch (error) { toast(error.message || "Could not load learning resources.", "err"); }
+  };
+
+  window.tenantUploadLearningResource = async (event, schoolId) => {
+    event.preventDefault();
+    const file = document.getElementById("resourceFile")?.files?.[0];
+    const title = document.getElementById("resourceTitle")?.value?.trim();
+    if (!file || !title) return toast("Enter a title and choose a file.", "err");
+    if (file.size > 500 * 1024 * 1024) return toast("The maximum file size is 500 MB.", "err");
+    const userId = state.profile.id;
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const path = schoolId + "/" + userId + "/" + crypto.randomUUID() + "-" + safeName;
+    try {
+      const { error: uploadError } = await sb.storage.from("school-content").upload(path, file, { upsert: false, contentType: file.type || "application/octet-stream" });
+      if (uploadError) throw uploadError;
+      const canPublish = master() || can("publish_content");
+      const { error } = await sb.from("content_resources").insert({
+        school_id: schoolId, uploaded_by: userId, title,
+        description: document.getElementById("resourceDescription").value.trim(),
+        category: document.getElementById("resourceCategory").value,
+        file_name: file.name, storage_path: path, mime_type: file.type || "application/octet-stream",
+        file_size: file.size, status: canPublish ? "APPROVED" : "PENDING",
+        published_at: canPublish ? new Date().toISOString() : null
+      });
+      if (error) {
+        await sb.storage.from("school-content").remove([path]);
+        throw error;
+      }
+      toast(canPublish ? "Resource uploaded and published." : "Resource uploaded and submitted for approval.");
+      await window.openSchoolContentLibrary();
+    } catch (error) { toast(error.message || "Could not upload resource.", "err"); }
+  };
+
+  window.tenantOpenResource = async resourceId => {
+    try {
+      const { data: row, error } = await sb.from("content_resources").select("storage_path,file_name").eq("id", resourceId).single();
+      if (error) throw error;
+      const { data, error: urlError } = await sb.storage.from("school-content").createSignedUrl(row.storage_path, 300);
+      if (urlError) throw urlError;
+      window.open(data.signedUrl, "_blank", "noopener");
+    } catch (error) { toast(error.message || "Could not open this resource.", "err"); }
+  };
+
+  window.tenantReviewResource = async (resourceId, status) => {
+    if (!master() && !can("approve_content") && !can("manage_school_content")) return toast("You are not authorised to review uploads.", "err");
+    try {
+      const { error } = await sb.from("content_resources").update({
+        status, reviewed_by: state.profile.id, reviewed_at: new Date().toISOString(),
+        published_at: status === "APPROVED" ? new Date().toISOString() : null
+      }).eq("id", resourceId);
+      if (error) throw error;
+      toast("Resource " + status.toLowerCase() + ".");
+      await window.openSchoolContentLibrary();
+    } catch (error) { toast(error.message || "Could not review this resource.", "err"); }
   };
 
   window.updateUserRole = async () => toast("Role changes are controlled by the Master Super Admin through the school appointment process.", "err");
