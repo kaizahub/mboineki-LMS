@@ -585,3 +585,5 @@ GRANT EXECUTE ON FUNCTION public.has_school_permission(text) TO authenticated;
 COMMENT ON TABLE public.schools IS 'Independent tenant schools managed by the Mboineki LMS platform master.';
 COMMENT ON COLUMN public.profiles.platform_role IS 'Platform hierarchy role: MASTER_SUPER_ADMIN, SCHOOL_ADMIN or MEMBER. The existing role column remains the LMS role.';
 COMMENT ON COLUMN public.profiles.permissions IS 'Per-account permissions. School-admin permissions are granted only by the platform master.';
+
+NOTIFY pgrst, 'reload schema';
