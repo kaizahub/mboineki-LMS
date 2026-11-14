@@ -174,6 +174,7 @@ FOR EACH ROW EXECUTE FUNCTION public.guard_profile_tenant_fields();
 
 ALTER TABLE public.platform_super_admins ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.schools ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.platform_config ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.school_audit_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.lessons ENABLE ROW LEVEL SECURITY;
@@ -205,6 +206,24 @@ CREATE POLICY profiles_update_self ON public.profiles FOR UPDATE TO authenticate
 USING (id = auth.uid()) WITH CHECK (id = auth.uid());
 CREATE POLICY profiles_root_manage ON public.profiles FOR ALL TO authenticated
 USING (public.is_platform_super_admin()) WITH CHECK (public.is_platform_super_admin());
+
+-- Global platform settings are visible for initial branding/configuration,
+-- but only the platform super administrator may change them.
+DO $
+DECLARE pol record;
+BEGIN
+  FOR pol IN SELECT policyname FROM pg_policies WHERE schemaname='public' AND tablename='platform_config'
+  LOOP EXECUTE format('DROP POLICY IF EXISTS %I ON public.platform_config', pol.policyname); END LOOP;
+END $;
+CREATE POLICY platform_config_public_read ON public.platform_config
+FOR SELECT TO anon, authenticated USING (true);
+CREATE POLICY platform_config_root_insert ON public.platform_config
+FOR INSERT TO authenticated WITH CHECK (public.is_platform_super_admin());
+CREATE POLICY platform_config_root_update ON public.platform_config
+FOR UPDATE TO authenticated USING (public.is_platform_super_admin())
+WITH CHECK (public.is_platform_super_admin());
+CREATE POLICY platform_config_root_delete ON public.platform_config
+FOR DELETE TO authenticated USING (public.is_platform_super_admin());
 
 CREATE POLICY lessons_read_tenant ON public.lessons FOR SELECT TO authenticated
 USING (public.is_platform_super_admin() OR (
