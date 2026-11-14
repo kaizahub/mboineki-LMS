@@ -83,6 +83,14 @@ BEGIN
             "viewNotifications": true,
             "manage_school_settings": false
           }'::jsonb
+        WHEN upper(coalesce(role,'')) = 'TUTOR' AND permissions = '{}'::jsonb THEN
+          '{
+            "viewCurriculum": true, "viewLessons": true, "viewPaidLessons": true,
+            "createLessons": true, "editLessons": true, "deleteLessons": true,
+            "liveStudio": true, "camera": true, "microphone": true,
+            "screen": true, "chat": true, "whiteboard": true,
+            "sharePlatform": true, "changePassword": true, "viewNotifications": true
+          }'::jsonb
         ELSE permissions
       END
   WHERE lower(coalesce(email,'')) <> 'julius.kaiza@gmail.com'
@@ -368,6 +376,7 @@ USING (
       upper(coalesce(access,'FREE')) <> 'PAID'
       OR upper(coalesce((SELECT role FROM public.profiles WHERE id=auth.uid()),'')) = 'ADMIN'
       OR public.has_school_permission('manage_content')
+      OR public.has_school_permission('viewPaidLessons')
       OR EXISTS (
         SELECT 1
         FROM public.learner_lesson_access a
@@ -387,7 +396,10 @@ WITH CHECK (
   OR (
     school_id = public.current_user_school_id()
     AND public.is_active_school_member()
-    AND public.has_school_permission('manage_content')
+    AND (
+      public.has_school_permission('manage_content')
+      OR public.has_school_permission('createLessons')
+    )
   )
 );
 
@@ -395,21 +407,30 @@ CREATE POLICY lessons_tenant_update
 ON public.lessons FOR UPDATE TO authenticated
 USING (
   public.is_master_super_admin()
-  OR (school_id = public.current_user_school_id() AND public.has_school_permission('manage_content'))
+  OR (
+    school_id = public.current_user_school_id()
+    AND (public.has_school_permission('manage_content') OR public.has_school_permission('editLessons'))
+  )
 )
 WITH CHECK (
   public.is_master_super_admin()
-  OR (school_id = public.current_user_school_id() AND public.has_school_permission('manage_content'))
+  OR (
+    school_id = public.current_user_school_id()
+    AND (public.has_school_permission('manage_content') OR public.has_school_permission('editLessons'))
+  )
 );
 
 CREATE POLICY lessons_tenant_delete
 ON public.lessons FOR DELETE TO authenticated
 USING (
   public.is_master_super_admin()
-  OR (school_id = public.current_user_school_id() AND public.has_school_permission('manage_content'))
+  OR (
+    school_id = public.current_user_school_id()
+    AND (public.has_school_permission('manage_content') OR public.has_school_permission('deleteLessons'))
+  )
 );
 
-DO $$
+DO $
 DECLARE
   table_name text;
 BEGIN
