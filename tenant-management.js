@@ -465,7 +465,7 @@
 
   window.tenantSetTemporaryPassword = async (userId, displayName) => {
     if (!master() && !(schoolAdmin() && can("manage_account_passwords"))) return toast("The Master Super Admin has not authorised your account to set temporary passwords.", "err");
-    const password = window.prompt("Enter a temporary password of at least 8 characters for " + displayName + ". The user must change it at next login:");
+    const password = window.prompt("Enter a temporary password of at least 8 characters for " + (displayName || userId) + ". The user must change it at next login:");
     if (password === null) return;
     if (password.length < 8) return toast("Use a password with at least 8 characters.", "err");
     try { await invokeTenant("set_temporary_password", { user_id: userId, temporary_password: password }); toast("Temporary password set. The user must change it at next login."); }
