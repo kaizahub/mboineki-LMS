@@ -336,6 +336,7 @@ USING (
       public.has_school_permission('manage_learners')
       OR public.has_school_permission('manage_teachers')
       OR public.has_school_permission('admit_learners')
+      OR public.has_school_permission('grant_content_access')
     )
   )
 );
