@@ -5118,7 +5118,7 @@ async function deleteLevel(id){
 }
 
 
-function normalizeClassName(value){return String(value||"").trim().replace(/\\s+/g," ").toLocaleLowerCase();}
+function normalizeClassName(value){return String(value||"").trim().replace(/\s+/g," ").toLocaleLowerCase();}
 async function addClass(){
   if(!isAdmin())return;
   const level_id=$("targetLevelSelect")?.value,name=$("newClassName")?.value.trim();
