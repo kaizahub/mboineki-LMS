@@ -62,6 +62,10 @@
       return false;
     }
     const role = String(state.profile?.role || "STUDENT").toUpperCase();
+    const profilePermissions = state.profile?.permissions || {};
+    if (Object.prototype.hasOwnProperty.call(profilePermissions, permission)) {
+      return profilePermissions[permission] === true;
+    }
     const configRole = role === "TUTOR" ? "TUTOR" : "STUDENT";
     return state.config?.permissions?.[configRole]?.[permission] === true;
   }
@@ -160,6 +164,7 @@
       const [schools, profiles] = await Promise.all([loadSchools(), loadProfiles()]);
       const schoolMap = new Map(schools.map(s => [s.id, s]));
       const selectedSchoolId = master() ? (state.activeSchoolId || schools[0]?.id || "") : state.profile.school_id;
+      if (master() && !state.activeSchoolId && selectedSchoolId) state.activeSchoolId = selectedSchoolId;
       const selectedSchool = schoolMap.get(selectedSchoolId);
       const counts = profiles.reduce((out, p) => {
         out[p.school_id] = out[p.school_id] || { learners: 0, teachers: 0, admins: 0 };
@@ -272,6 +277,14 @@
           </div>
           <button class="btn" type="button" onclick="closeModal()">Close</button>
         </div>
+        ${master() ? `<section class="panel">
+          <h3>Current school workspace</h3>
+          <label>Select the school whose lessons you want to manage</label>
+          <select id="tenantActiveSchool" onchange="tenantSelectSchool(this.value)">
+            ${schools.map(s => `<option value="${escHtml(s.id)}" ${s.id === selectedSchoolId ? "selected" : ""}>${escHtml(s.name)}</option>`).join("")}
+          </select>
+          <p class="small muted">Changing this selection sets the destination for new lessons created by the Master Super Admin. It does not move existing lessons.</p>
+        </section>` : ""}
         ${schoolCards}
         ${createSchool}
         ${createUser}
@@ -298,6 +311,13 @@
   window.openTenantManagementPortal = openTenantManagementPortal;
   window.openUserManagementModal = () => openTenantManagementPortal("users");
 
+  window.tenantSelectSchool = async schoolId => {
+    if (!master()) return;
+    state.activeSchoolId = schoolId;
+    try { await refreshData(); await openTenantManagementPortal("overview"); }
+    catch (error) { toast(error.message || "Could not switch school workspace.", "err"); }
+  };
+
   window.tenantCreateSchool = async event => {
     event.preventDefault();
     if (!master()) return toast("Only the Master Super Admin can create schools.", "err");
@@ -308,6 +328,7 @@
     const adminEmail = document.getElementById("tenantFirstAdminEmail").value.trim();
     try {
       const result = await invokeTenant("create_school", { name, slug, contact_email: contactEmail });
+      state.activeSchoolId = result.school.id;
       if (adminEmail) {
         if (!adminName) throw new Error("The school was created. Enter the first administrator's name and create the administrator separately.");
         await invokeTenant("create_user", {
@@ -464,6 +485,39 @@
     if (error) return toast(error.message, "err");
     return window.tenantManageLessonAccess(userId, data?.name || data?.email || "Learner");
   };
+  const originalShowAuth = window.showAuth;
+  window.showAuth = view => {
+    if (view === "signup") {
+      toast("Self-registration is disabled. Ask your school administrator to invite you to Mboineki LMS.", "err");
+      return typeof originalShowAuth === "function" ? originalShowAuth("login") : undefined;
+    }
+    return typeof originalShowAuth === "function" ? originalShowAuth(view) : undefined;
+  };
+  window.signup = async event => {
+    event?.preventDefault?.();
+    toast("Accounts are created by the Master Super Admin or an authorised school administrator. Please request an invitation.", "err");
+    if (typeof originalShowAuth === "function") originalShowAuth("login");
+  };
+
+  const originalLoadProfile = window.loadProfile;
+  window.loadProfile = async userId => {
+    if (typeof originalLoadProfile !== "function") return null;
+    const profile = await originalLoadProfile(userId);
+    if (!profile) return null;
+    if (profile.platform_role !== "MASTER_SUPER_ADMIN") {
+      if (!profile.school_id) {
+        toast("Your account is not assigned to a school. Contact the Master Super Admin.", "err");
+        return null;
+      }
+      const { data: school, error } = await sb.from("schools").select("status,name").eq("id", profile.school_id).maybeSingle();
+      if (error || !school || school.status !== "ACTIVE") {
+        toast("Your school account is currently suspended or unavailable. Contact the Master Super Admin.", "err");
+        return null;
+      }
+    }
+    return profile;
+  };
+
   window.openPlatformSettings = () => {
     if (!master()) return toast("Only the Master Super Admin can change platform-wide settings.", "err");
     return typeof originalOpenPlatformSettings === "function" ? originalOpenPlatformSettings() : toast("Platform settings are unavailable.", "err");
