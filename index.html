@@ -9305,7 +9305,7 @@ function openLiveStudio(){
 
   const whiteboardVisible = true;
   const requestedRoom = new URLSearchParams(window.location.search).get("classroom");
-  state.liveRoomId = /^[a-z0-9-]{3,48}$/i.test(requestedRoom || "") ? requestedRoom.toLowerCase() : (state.liveRoomId || "global-classroom");
+  state.liveRoomId = /^[a-z0-9-]{3,48}$/i.test(requestedRoom || "") ? requestedRoom.toLowerCase() : (/^[a-z0-9-]{3,48}$/i.test(String(state.liveRoomId || "")) ? String(state.liveRoomId).toLowerCase() : "global-classroom");
 
 
   const chatAllowed =
