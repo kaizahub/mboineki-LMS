@@ -24,9 +24,21 @@ DECLARE
   requested_school_id uuid;
   requested_school_name text;
   learner_name text;
+  registration_enabled boolean := true;
 BEGIN
   IF coalesce(NEW.raw_user_meta_data ->> 'registration_source', '') <> 'self' THEN
     RETURN NEW;
+  END IF;
+
+  -- Enforce the Master Super Admin's registration switch in the database,
+  -- not only in the browser, so direct Auth API calls cannot bypass it.
+  SELECT coalesce((settings ->> 'allowSignups')::boolean, true)
+    INTO registration_enabled
+  FROM public.platform_config
+  WHERE id = 1;
+
+  IF NOT coalesce(registration_enabled, true) THEN
+    RAISE EXCEPTION 'New learner registrations are currently disabled by the platform administrator.';
   END IF;
 
   requested_school_text := coalesce(NEW.raw_user_meta_data ->> 'school_id', '');
