@@ -295,7 +295,7 @@
         return `<div class="item" style="align-items:flex-start">
           <div style="min-width:0;flex:1">
             <strong>${escHtml(p.name || "User")}</strong><br>
-            <small class="muted">${escHtml(p.email || "")} · ${escHtml(p.role || "STUDENT")}</small><br>
+            <small class="muted">${escHtml(p.email || "")} · ${escHtml(p.platform_role === "MASTER_SUPER_ADMIN" ? "MASTER SUPER ADMIN" : p.platform_role === "SCHOOL_ADMIN" ? "SCHOOL ADMIN" : (p.role || "STUDENT"))}</small><br>
             <small class="muted">${escHtml(schoolMap.get(p.school_id)?.name || (isMasterAccount ? "Platform owner" : ""))}</small>
             <span class="status ${p.status === "DISABLED" ? "disabled" : ""}">${escHtml(p.status || "ACTIVE")}</span>
           </div>
