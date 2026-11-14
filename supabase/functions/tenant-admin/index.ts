@@ -1,0 +1,239 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+
+const permissionKeys = new Set([
+  "manage_learners", "admit_learners", "manage_teachers",
+  "manage_content", "grant_content_access", "liveStudio",
+  "camera", "microphone", "screen", "chat", "whiteboard",
+  "sharePlatform", "view_reports", "manage_school_settings",
+  "viewDashboard", "viewCurriculum", "viewLessons",
+  "viewPaidLessons", "createLessons", "editLessons",
+  "deleteLessons", "changePassword", "viewNotifications"
+]);
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" }
+  });
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+    return json({ error: "The tenant management function is missing Supabase environment configuration." }, 500);
+  }
+
+  const authorization = req.headers.get("Authorization") || "";
+  const token = authorization.replace(/^Bearer\s+/i, "").trim();
+  if (!token) return json({ error: "Sign in before using school management." }, 401);
+
+  const userClient = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
+  const admin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
+
+  const { data: authData, error: authError } = await userClient.auth.getUser(token);
+  if (authError || !authData.user) return json({ error: "Your session is invalid or has expired. Sign in again." }, 401);
+
+  const actorId = authData.user.id;
+  const { data: actor, error: actorError } = await admin
+    .from("profiles")
+    .select("id,email,name,role,status,platform_role,school_id,permissions")
+    .eq("id", actorId)
+    .maybeSingle();
+
+  if (actorError || !actor || String(actor.status || "ACTIVE").toUpperCase() !== "ACTIVE") {
+    return json({ error: "Your LMS profile is missing or disabled." }, 403);
+  }
+
+  const isMaster = actor.platform_role === "MASTER_SUPER_ADMIN";
+  const isSchoolAdmin = actor.platform_role === "SCHOOL_ADMIN" && actor.role === "ADMIN";
+  const permissions = (actor.permissions && typeof actor.permissions === "object") ? actor.permissions : {};
+  const has = (key: string) => isMaster || permissions[key] === true;
+
+  if (!isMaster && !isSchoolAdmin) return json({ error: "Only authorised school administrators can use this service." }, 403);
+
+  if (!isMaster) {
+    const { data: school } = await admin.from("schools").select("status").eq("id", actor.school_id).maybeSingle();
+    if (!actor.school_id || !school || school.status !== "ACTIVE") {
+      return json({ error: "Your school is inactive. Contact the platform Master Super Admin." }, 403);
+    }
+  }
+
+  let body: Record<string, unknown>;
+  try { body = await req.json(); }
+  catch { return json({ error: "Request body must be valid JSON." }, 400); }
+
+  const action = String(body.action || "");
+  const audit = async (schoolId: string | null, actionName: string, targetId: string | null, details: Record<string, unknown> = {}) => {
+    await admin.from("tenant_audit_logs").insert({
+      school_id: schoolId, actor_id: actorId, action: actionName,
+      target_id: targetId, details
+    });
+  };
+
+  if (action === "create_school") {
+    if (!isMaster) return json({ error: "Only the Master Super Admin can create schools." }, 403);
+    const name = String(body.name || "").trim();
+    const contactEmail = String(body.contact_email || "").trim().toLowerCase() || null;
+    const slug = String(body.slug || name).trim().toLowerCase()
+      .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
+    if (name.length < 2 || !slug) return json({ error: "Enter a valid school name." }, 400);
+
+    const { data: school, error } = await admin.from("schools")
+      .insert({ name, slug, contact_email: contactEmail, created_by: actorId, status: "ACTIVE" })
+      .select("*").single();
+    if (error) return json({ error: error.message }, 400);
+    await audit(school.id, "school.created", school.id, { name: school.name });
+    return json({ school });
+  }
+
+  if (action === "create_user") {
+    const name = String(body.name || "").trim();
+    const email = String(body.email || "").trim().toLowerCase();
+    const requestedRole = String(body.role || "STUDENT").toUpperCase();
+    const schoolId = isMaster ? String(body.school_id || "") : String(actor.school_id || "");
+
+    if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return json({ error: "Enter a valid full name and email address." }, 400);
+    }
+    if (!schoolId) return json({ error: "Select a school before creating this account." }, 400);
+
+    const { data: school, error: schoolError } = await admin.from("schools")
+      .select("id,status").eq("id", schoolId).maybeSingle();
+    if (schoolError || !school || school.status !== "ACTIVE") return json({ error: "The selected school does not exist or is inactive." }, 400);
+
+    let role = "STUDENT";
+    let platformRole = "MEMBER";
+    let grantedPermissions: Record<string, boolean> = {};
+
+    if (requestedRole === "SCHOOL_ADMIN") {
+      if (!isMaster) return json({ error: "Only the Master Super Admin can appoint school administrators." }, 403);
+      role = "ADMIN";
+      platformRole = "SCHOOL_ADMIN";
+      const requested = (body.permissions && typeof body.permissions === "object") ? body.permissions as Record<string, unknown> : {};
+      for (const [key, value] of Object.entries(requested)) {
+        if (permissionKeys.has(key) && typeof value === "boolean") grantedPermissions[key] = value;
+      }
+    } else if (requestedRole === "TUTOR") {
+      if (!isMaster && !has("manage_teachers")) return json({ error: "Your administrator account is not permitted to admit teachers." }, 403);
+      role = "TUTOR";
+    } else if (requestedRole === "STUDENT") {
+      if (!isMaster && !has("admit_learners")) return json({ error: "Your administrator account is not permitted to admit learners." }, 403);
+      role = "STUDENT";
+    } else {
+      return json({ error: "Choose Learner, Teacher or School Administrator." }, 400);
+    }
+
+    const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+      data: { name, role, school_id: schoolId },
+      redirectTo: Deno.env.get("APP_SITE_URL") || undefined
+    });
+    if (inviteError || !inviteData.user) return json({ error: inviteError?.message || "The invitation could not be created." }, 400);
+
+    const { error: profileError } = await admin.from("profiles").upsert({
+      id: inviteData.user.id, email, name, role,
+      platform_role: platformRole, school_id: schoolId,
+      permissions: grantedPermissions, status: "ACTIVE"
+    }, { onConflict: "id" });
+
+    if (profileError) {
+      await admin.auth.admin.deleteUser(inviteData.user.id);
+      return json({ error: "The invitation was created but the LMS profile could not be saved: " + profileError.message }, 500);
+    }
+
+    await audit(schoolId, "account.invited", inviteData.user.id, { email, role: platformRole === "SCHOOL_ADMIN" ? "SCHOOL_ADMIN" : role });
+    return json({ user: { id: inviteData.user.id, email, name, role, platform_role: platformRole }, message: "Invitation email sent. The user must accept the invitation and set a password." });
+  }
+
+  if (action === "set_user_status") {
+    const targetId = String(body.user_id || "");
+    const status = String(body.status || "").toUpperCase();
+    if (!targetId || !["ACTIVE", "DISABLED"].includes(status)) return json({ error: "A valid account and status are required." }, 400);
+    const { data: target, error } = await admin.from("profiles")
+      .select("id,role,platform_role,school_id,email")
+      .eq("id", targetId).maybeSingle();
+    if (error || !target) return json({ error: "The selected account was not found." }, 404);
+    if (target.platform_role === "MASTER_SUPER_ADMIN") return json({ error: "The Master Super Admin account cannot be disabled." }, 403);
+    if (!isMaster) {
+      if (target.school_id !== actor.school_id) return json({ error: "You cannot manage accounts belonging to another school." }, 403);
+      if (target.platform_role === "SCHOOL_ADMIN") return json({ error: "Only the Master Super Admin can manage a school administrator account." }, 403);
+      const allowed = target.role === "TUTOR" ? has("manage_teachers") : has("manage_learners");
+      if (!allowed) return json({ error: "Your permissions do not allow you to change this account's status." }, 403);
+    }
+    const banDuration = status === "DISABLED" ? "876000h" : "none";
+    const { error: authUpdateError } = await admin.auth.admin.updateUserById(targetId, { ban_duration: banDuration });
+    if (authUpdateError) return json({ error: authUpdateError.message }, 400);
+    const { error: profileUpdateError } = await admin.from("profiles").update({ status }).eq("id", targetId);
+    if (profileUpdateError) return json({ error: profileUpdateError.message }, 400);
+    await audit(target.school_id, "account.status_changed", targetId, { status });
+    return json({ success: true, status });
+  }
+
+  if (action === "set_school_admin_permissions") {
+    if (!isMaster) return json({ error: "Only the Master Super Admin can regulate school administrator permissions." }, 403);
+    const targetId = String(body.user_id || "");
+    const requested = (body.permissions && typeof body.permissions === "object") ? body.permissions as Record<string, unknown> : {};
+    const next: Record<string, boolean> = {};
+    for (const [key, value] of Object.entries(requested)) {
+      if (permissionKeys.has(key) && typeof value === "boolean") next[key] = value;
+    }
+    const { data: target, error: lookupError } = await admin.from("profiles")
+      .select("id,school_id,platform_role").eq("id", targetId).maybeSingle();
+    if (lookupError || !target || target.platform_role !== "SCHOOL_ADMIN") return json({ error: "The selected school administrator was not found." }, 404);
+    const { error } = await admin.from("profiles").update({ permissions: next }).eq("id", targetId);
+    if (error) return json({ error: error.message }, 400);
+    await audit(target.school_id, "school_admin.permissions_changed", targetId, { permissions: next });
+    return json({ success: true, permissions: next });
+  }
+
+  if (action === "set_school_status") {
+    if (!isMaster) return json({ error: "Only the Master Super Admin can change a school's status." }, 403);
+    const schoolId = String(body.school_id || "");
+    const status = String(body.status || "").toUpperCase();
+    if (!schoolId || !["ACTIVE", "PAUSED", "SUSPENDED"].includes(status)) return json({ error: "A valid school and status are required." }, 400);
+    const { error } = await admin.from("schools").update({ status, updated_at: new Date().toISOString() }).eq("id", schoolId);
+    if (error) return json({ error: error.message }, 400);
+    await audit(schoolId, "school.status_changed", schoolId, { status });
+    return json({ success: true, status });
+  }
+
+  if (action === "set_lesson_access") {
+    const learnerId = String(body.learner_id || "");
+    const lessonId = String(body.lesson_id || "");
+    const enabled = body.enabled === true;
+    const { data: learner } = await admin.from("profiles")
+      .select("id,role,school_id").eq("id", learnerId).maybeSingle();
+    const { data: lesson } = await admin.from("lessons")
+      .select("id,school_id").eq("id", lessonId).maybeSingle();
+    if (!learner || learner.role !== "STUDENT" || !lesson || learner.school_id !== lesson.school_id) {
+      return json({ error: "The learner and lesson must belong to the same school." }, 400);
+    }
+    if (!isMaster && (learner.school_id !== actor.school_id || !has("grant_content_access"))) {
+      return json({ error: "Your permissions do not allow you to grant lesson access for this school." }, 403);
+    }
+    const { error } = await admin.from("learner_lesson_access").upsert({
+      school_id: learner.school_id, learner_id: learnerId, lesson_id: lessonId,
+      enabled, granted_by: actorId, updated_at: new Date().toISOString()
+    }, { onConflict: "learner_id,lesson_id" });
+    if (error) return json({ error: error.message }, 400);
+    await audit(learner.school_id, enabled ? "lesson.access_granted" : "lesson.access_revoked", learnerId, { lesson_id: lessonId });
+    return json({ success: true, enabled });
+  }
+
+  return json({ error: "Unknown tenant management action." }, 400);
+});
