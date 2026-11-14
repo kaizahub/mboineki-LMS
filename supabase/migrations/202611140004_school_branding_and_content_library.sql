@@ -61,6 +61,12 @@ ON public.content_resources FOR INSERT TO authenticated
 WITH CHECK (
   uploaded_by = auth.uid()
   AND (
+    status = 'PENDING'
+    OR public.is_master_super_admin()
+    OR public.has_school_permission('publish_content')
+    OR public.has_school_permission('manage_school_content')
+  )
+  AND (
     (public.is_master_super_admin() AND EXISTS (
       SELECT 1 FROM public.schools s WHERE s.id = content_resources.school_id
     ))
@@ -103,10 +109,12 @@ WITH CHECK (
     AND (
       public.has_school_permission('manage_school_content')
       OR public.has_school_permission('approve_content')
-      OR (uploaded_by = auth.uid() AND EXISTS (
-        SELECT 1 FROM public.profiles p WHERE p.id=auth.uid()
-          AND coalesce((p.permissions ->> 'edit_own_content')::boolean,false)
-      ))
+      OR (uploaded_by = auth.uid()
+        AND (status = 'PENDING' OR public.has_school_permission('publish_content'))
+        AND EXISTS (
+          SELECT 1 FROM public.profiles p WHERE p.id=auth.uid()
+            AND coalesce((p.permissions ->> 'edit_own_content')::boolean,false)
+        ))
     )
   )
 );
