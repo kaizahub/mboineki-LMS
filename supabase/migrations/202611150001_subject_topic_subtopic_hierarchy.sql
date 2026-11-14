@@ -24,6 +24,14 @@ CREATE TABLE IF NOT EXISTS public.subject_subtopics (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Attach new lessons to the subject-level hierarchy without altering existing lesson records.
+ALTER TABLE public.lessons
+  ADD COLUMN IF NOT EXISTS topic_id uuid REFERENCES public.subject_topics(id) ON DELETE SET NULL;
+ALTER TABLE public.lessons
+  ADD COLUMN IF NOT EXISTS subtopic_id uuid REFERENCES public.subject_subtopics(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS lessons_topic_id_idx ON public.lessons(topic_id);
+CREATE INDEX IF NOT EXISTS lessons_subtopic_id_idx ON public.lessons(subtopic_id);
+
 CREATE INDEX IF NOT EXISTS subject_topics_subject_order_idx
   ON public.subject_topics(subject_id, sort_order, title);
 CREATE INDEX IF NOT EXISTS subject_subtopics_topic_order_idx
