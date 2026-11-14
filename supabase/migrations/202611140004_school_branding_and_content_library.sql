@@ -32,6 +32,80 @@ CREATE INDEX IF NOT EXISTS content_resources_status_idx
 
 ALTER TABLE public.content_resources ENABLE ROW LEVEL SECURITY;
 
+-- A teacher's effective permissions are the intersection of their own grants
+-- and the permissions the Master Super Admin delegated to at least one active
+-- school administrator. Revoking the administrator's delegation takes effect
+-- immediately without rewriting every teacher profile.
+CREATE OR REPLACE FUNCTION public.has_school_permission(permission_key text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.profiles p
+    LEFT JOIN public.schools s ON s.id = p.school_id
+    WHERE p.id = auth.uid()
+      AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'
+      AND (
+        p.platform_role = 'MASTER_SUPER_ADMIN'
+        OR (
+          p.school_id IS NOT NULL
+          AND upper(coalesce(s.status,'SUSPENDED')) = 'ACTIVE'
+          AND coalesce((p.permissions ->> permission_key)::boolean, false)
+          AND (
+            p.platform_role = 'SCHOOL_ADMIN'
+            OR (
+              upper(coalesce(p.role,'')) = 'TUTOR'
+              AND EXISTS (
+                SELECT 1 FROM public.profiles a
+                WHERE a.school_id = p.school_id
+                  AND a.platform_role = 'SCHOOL_ADMIN'
+                  AND upper(coalesce(a.status,'ACTIVE')) = 'ACTIVE'
+                  AND coalesce((a.permissions ->> permission_key)::boolean, false)
+              )
+            )
+          )
+        )
+      )
+  );
+$;
+
+CREATE OR REPLACE FUNCTION public.effective_school_permissions()
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
+  SELECT CASE
+    WHEN p.platform_role = 'MASTER_SUPER_ADMIN' THEN coalesce(p.permissions, '{}'::jsonb)
+    WHEN upper(coalesce(p.role,'')) = 'TUTOR' THEN coalesce((
+      SELECT jsonb_object_agg(k.key, to_jsonb(
+        k.value = 'true'
+        AND EXISTS (
+          SELECT 1 FROM public.profiles a
+          WHERE a.school_id = p.school_id
+            AND a.platform_role = 'SCHOOL_ADMIN'
+            AND upper(coalesce(a.status,'ACTIVE')) = 'ACTIVE'
+            AND coalesce((a.permissions ->> k.key)::boolean, false)
+        )
+      ))
+      FROM jsonb_each_text(coalesce(p.permissions, '{}'::jsonb)) AS k(key, value)
+    ), '{}'::jsonb)
+    ELSE coalesce(p.permissions, '{}'::jsonb)
+  END
+  FROM public.profiles p
+  WHERE p.id = auth.uid()
+    AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'
+  LIMIT 1;
+$;
+
+GRANT EXECUTE ON FUNCTION public.has_school_permission(text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.effective_school_permissions() TO authenticated;
+
 DROP POLICY IF EXISTS content_resources_read ON public.content_resources;
 CREATE POLICY content_resources_read
 ON public.content_resources FOR SELECT TO authenticated
@@ -73,11 +147,7 @@ WITH CHECK (
     OR (
       school_id = public.current_user_school_id()
       AND public.is_active_school_member()
-      AND EXISTS (
-        SELECT 1 FROM public.profiles p
-        WHERE p.id = auth.uid()
-          AND coalesce((p.permissions ->> 'upload_content')::boolean,false)
-      )
+      AND public.has_school_permission('upload_content')
     )
   )
 );
@@ -94,10 +164,7 @@ USING (
       (uploaded_by = auth.uid() AND coalesce((auth.jwt() -> 'user_metadata' ->> 'platform_role'),'') = 'MASTER_SUPER_ADMIN')
       OR public.has_school_permission('manage_school_content')
       OR public.has_school_permission('approve_content')
-      OR (uploaded_by = auth.uid() AND EXISTS (
-        SELECT 1 FROM public.profiles p WHERE p.id=auth.uid()
-          AND coalesce((p.permissions ->> 'edit_own_content')::boolean,false)
-      ))
+      OR (uploaded_by = auth.uid() AND public.has_school_permission('edit_own_content'))
     )
   )
 )
@@ -111,10 +178,7 @@ WITH CHECK (
       OR public.has_school_permission('approve_content')
       OR (uploaded_by = auth.uid()
         AND (status = 'PENDING' OR public.has_school_permission('publish_content'))
-        AND EXISTS (
-          SELECT 1 FROM public.profiles p WHERE p.id=auth.uid()
-            AND coalesce((p.permissions ->> 'edit_own_content')::boolean,false)
-        ))
+        AND public.has_school_permission('edit_own_content'))
     )
   )
 );
@@ -129,10 +193,7 @@ USING (
     AND public.is_active_school_member()
     AND (
       public.has_school_permission('manage_school_content')
-      OR (uploaded_by = auth.uid() AND EXISTS (
-        SELECT 1 FROM public.profiles p WHERE p.id=auth.uid()
-          AND coalesce((p.permissions ->> 'delete_own_content')::boolean,false)
-      ))
+      OR (uploaded_by = auth.uid() AND public.has_school_permission('delete_own_content'))
     )
   )
 );
@@ -173,10 +234,7 @@ WITH CHECK (
       (storage.foldername(name))[1] = public.current_user_school_id()::text
       AND (storage.foldername(name))[2] = auth.uid()::text
       AND public.is_active_school_member()
-      AND EXISTS (
-        SELECT 1 FROM public.profiles p WHERE p.id=auth.uid()
-          AND coalesce((p.permissions ->> 'upload_content')::boolean,false)
-      )
+      AND public.has_school_permission('upload_content')
     )
   )
 );
@@ -214,8 +272,7 @@ USING (
   bucket_id = 'school-content'
   AND (storage.foldername(name))[1] = public.current_user_school_id()::text
   AND (storage.foldername(name))[2] = auth.uid()::text
-  AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=auth.uid()
-    AND coalesce((p.permissions ->> 'edit_own_content')::boolean,false))
+  AND public.has_school_permission('edit_own_content')
 )
 WITH CHECK (
   bucket_id = 'school-content'
@@ -234,8 +291,7 @@ USING (
     OR public.has_school_permission('manage_school_content')
     OR (
       (storage.foldername(name))[2] = auth.uid()::text
-      AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=auth.uid()
-        AND coalesce((p.permissions ->> 'delete_own_content')::boolean,false))
+      AND public.has_school_permission('delete_own_content')
     )
   )
 );
