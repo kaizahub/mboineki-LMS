@@ -5689,17 +5689,20 @@ async function saveLesson(
 
   try{
 
-    const res =
-      await upsert(
-        "lessons",
-        payload,
-        "Saving lesson"
-      );
-
-
-    if(!res){
+    let saveResult=await sb.from("lessons").upsert(payload).select();
+    if(saveResult.error && (saveResult.error.code==="42703" || /column .* does not exist/i.test(saveResult.error.message||""))){
+      // Backward-compatible save path for databases awaiting the additive
+      // content/price migration. Keep lesson material in paste_content.
+      const legacyPayload={...payload,paste_content:content,notes:entered};
+      delete legacyPayload.content;
+      delete legacyPayload.price;
+      saveResult=await sb.from("lessons").upsert(legacyPayload).select();
+    }
+    if(saveResult.error){
+      dbError(saveResult.error,"Saving lesson");
       return;
     }
+    const res=saveResult.data;
 
 
     toast(
@@ -7104,21 +7107,17 @@ async function savePlatformSettings(
     };
 
 
-    const {
-      error
-    } =
-      await sb.from("platform_config").upsert({
-        id:1,
-        settings:newConfig
-      });
-
-
-    if(
-      dbError(
-        error,
-        "Saving platform settings"
-      )
-    ){
+    const {error}=await sb.from("platform_config").upsert({
+      id:1,
+      settings:newConfig
+    });
+    if(error){
+      if(error.code==="42703" || /column .*settings.* does not exist/i.test(error.message||"")){
+        toast("Portal settings cannot be saved yet. Apply the Supabase migration 202611140001_align_lms_application_schema.sql first, then try again.","err");
+        console.error("Missing platform_config.settings column:",error);
+        return;
+      }
+      dbError(error,"Saving platform settings");
       return;
     }
 
