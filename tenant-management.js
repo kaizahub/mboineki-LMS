@@ -505,7 +505,12 @@
     if (typeof originalLoadProfile !== "function") return null;
     const profile = await originalLoadProfile(userId);
     if (!profile) return null;
-    if (profile.platform_role !== "MASTER_SUPER_ADMIN") {
+    if (profile.platform_role === "MASTER_SUPER_ADMIN") {
+      if (!state.activeSchoolId) {
+        const { data: legacySchool } = await sb.from("schools").select("id").eq("slug", "mboineki-lms-existing").maybeSingle();
+        if (legacySchool?.id) state.activeSchoolId = legacySchool.id;
+      }
+    } else {
       if (!profile.school_id) {
         toast("Your account is not assigned to a school. Contact the Master Super Admin.", "err");
         return null;
