@@ -326,6 +326,7 @@
             <span class="status ${status === "ACTIVE" ? "" : "disabled"}">${escHtml(status)}</span>
           </div>
           <div class="row wrap">
+            ${(master() || (schoolAdmin() && can("manage_account_passwords"))) && p.platform_role !== "MASTER_SUPER_ADMIN" ? `<button class="btn warn" type="button" data-user-id="${escHtml(p.id)}" onclick="tenantSetTemporaryPassword(this.dataset.userId)">Set temporary password</button>` : ""}
             ${canToggle && status !== "ACTIVE" ? `<button class="btn success" type="button" onclick="tenantSetUserStatus('${escHtml(p.id)}','ACTIVE')">Approve / Enable</button>` : ""}
             ${canToggle && status === "ACTIVE" ? `<button class="btn warn" type="button" onclick="tenantSetUserStatus('${escHtml(p.id)}','SUSPENDED')">Suspend</button>
               <button class="btn danger" type="button" onclick="tenantSetUserStatus('${escHtml(p.id)}','DISABLED')">Disable</button>` : ""}
