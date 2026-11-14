@@ -1119,6 +1119,8 @@ const state = {
 
   activeStream:null,
 
+  screenStream:null,
+
   liveChannel:null,
 
   liveRoomId:null,
@@ -9625,10 +9627,7 @@ async function startCameraStream(){
 
 
     if(state.screenStream){
-      state.screenStream
-        .getTracks()
-        .forEach(track => track.stop());
-      state.screenStream = null;
+      stopScreenShare();
     }
 
 
