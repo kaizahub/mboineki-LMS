@@ -227,7 +227,7 @@
                 </div>
                 <div class="row wrap">
                   <button class="btn" type="button" onclick="tenantOpenAdminInvite('${escHtml(s.id)}')">Add admin</button>
-                  <label class="btn" style="cursor:pointer">Upload logo<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onchange="tenantUploadSchoolLogo('${escHtml(s.id)}',this.files[0])"></label>
+                  <label class="btn" style="cursor:pointer">Upload logo<input type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="tenantUploadSchoolLogo('${escHtml(s.id)}',this.files[0])"></label>
                   <button class="btn ${s.status === "ACTIVE" ? "danger" : "success"}" type="button"
                     onclick="tenantSetSchoolStatus('${escHtml(s.id)}','${s.status === "ACTIVE" ? "PAUSED" : "ACTIVE"}')">
                     ${s.status === "ACTIVE" ? "Pause" : "Activate"}
