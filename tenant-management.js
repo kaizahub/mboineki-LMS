@@ -82,6 +82,7 @@
   window.canDeleteLessons = () => master() || can("deleteLessons") || can("manage_content");
   window.canOpenLiveStudio = () => master() || can("liveStudio");
 
+  const originalOpenPlatformSettings = window.openPlatformSettings;
   const originalApplyPermissions = window.applyPermissionsToUI;
   window.applyPermissionsToUI = function () {
     if (typeof originalApplyPermissions === "function") originalApplyPermissions();
@@ -111,7 +112,11 @@
 
   function ensurePortalButton() {
     const tools = document.getElementById("adminTools");
-    if (!tools || document.getElementById("tenantPortalButton")) return;
+    if (!tools) return;
+    if (document.getElementById("tenantPortalButton")) {
+      document.getElementById("tenantPortalButton").textContent = master() ? "🏫 Master Management Portal" : "🏫 School Management Portal";
+      return;
+    }
     const button = document.createElement("button");
     button.id = "tenantPortalButton";
     button.type = "button";
@@ -416,8 +421,9 @@
   window.tenantManageLessonAccess = async (learnerId, learnerName) => {
     if (!master() && !can("grant_content_access")) return toast("You do not have permission to grant content access.", "err");
     try {
-      let query = sb.from("lessons").select("id,title,level,class,subject,access").order("title");
-      if (!master()) query = query.eq("school_id", state.profile.school_id);
+      const { data: learner, error: learnerError } = await sb.from("profiles").select("school_id").eq("id", learnerId).single();
+      if (learnerError) throw learnerError;
+      let query = sb.from("lessons").select("id,title,level,class,subject,access").eq("school_id", learner.school_id).order("title");
       const [{ data: lessons, error: lessonError }, { data: grants, error: grantError }] = await Promise.all([
         query,
         sb.from("learner_lesson_access").select("lesson_id,enabled").eq("learner_id", learnerId)
@@ -460,8 +466,7 @@
   };
   window.openPlatformSettings = () => {
     if (!master()) return toast("Only the Master Super Admin can change platform-wide settings.", "err");
-    toast("Platform-wide settings remain available to the Master Super Admin.");
-    return window.__originalOpenPlatformSettings?.();
+    return typeof originalOpenPlatformSettings === "function" ? originalOpenPlatformSettings() : toast("Platform settings are unavailable.", "err");
   };
 
   // Initialise after the authenticated profile is loaded. bootUI is wrapped
