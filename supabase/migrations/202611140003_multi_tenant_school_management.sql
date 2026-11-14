@@ -382,6 +382,7 @@ USING (
       upper(coalesce(access,'FREE')) <> 'PAID'
       OR public.has_school_permission('manage_content')
       OR public.has_school_permission('viewPaidLessons')
+      OR public.has_school_permission('grant_content_access')
       OR EXISTS (
         SELECT 1
         FROM public.learner_lesson_access a
