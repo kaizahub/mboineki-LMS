@@ -1,7 +1,7 @@
 
 (function(){
 'use strict';
-const BW=1600,BH=900,BUCKET='classroom-assets',MAX_FILE=100*1024*1024;
+let BW=1600;const BH=900,SECTION_WIDTH=1600,MAX_BOARD_WIDTH=16000,BUCKET='classroom-assets',MAX_FILE=100*1024*1024;
 let canvas,ctx,toolbar,stage,channel,mapInstance=null,mapMarker=null;
 let operations=[],redo=[],activeTool='pen',colour='#172033',width=4,bg='plain',draft=null,drawing=false;
 let resources=[],activeResource=null;
@@ -31,7 +31,11 @@ function position(e){
 }
 function drawBackground(){
  ctx.fillStyle='#fff';ctx.fillRect(0,0,BW,BH);
- if(bg==='plain')return;
+ if(bg==='plain'){
+  ctx.save();ctx.strokeStyle='#e5eaf0';ctx.lineWidth=3;
+  for(let x=SECTION_WIDTH;x<BW;x+=SECTION_WIDTH){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,BH);ctx.stroke();}
+  ctx.restore();return;
+ }
  ctx.save();ctx.strokeStyle=bg==='darkgrid'?'#334155':'#dbe4ee';ctx.fillStyle=ctx.strokeStyle;ctx.lineWidth=1;
  if(bg==='dots'){
   for(let x=20;x<BW;x+=32)for(let y=20;y<BH;y+=32){ctx.beginPath();ctx.arc(x,y,1.5,0,Math.PI*2);ctx.fill();}
@@ -84,7 +88,22 @@ function drawOperation(op){
  ctx.restore();
 }
 function render(){if(!ctx)return;drawBackground();operations.forEach(drawOperation);if(draft)drawOperation(draft);}
-function sendSnapshot(){broadcast('classroom-board',{type:'snapshot',operations:operations});}
+function sendSnapshot(){broadcast('classroom-board',{type:'snapshot',operations:operations,boardWidth:BW});}
+function syncCanvasDisplaySize(){
+ if(!canvas)return;const wrap=canvas.parentElement;if(!wrap)return;
+ let baseWidth=wrap.clientWidth||1600;const card=canvas.closest('.classroom-board-card');
+ if(card&&(document.fullscreenElement===card||card.classList.contains('classroom-expanded'))&&wrap.clientHeight>0)baseWidth=Math.min(baseWidth,wrap.clientHeight*16/9);
+ baseWidth=Math.max(320,baseWidth);
+ canvas.style.width=(baseWidth*(BW/SECTION_WIDTH))+'px';canvas.style.height=(baseWidth*9/16)+'px';
+}
+function setBoardWidth(nextWidth,announce=false,scrollToEnd=false){
+ const next=Math.max(SECTION_WIDTH,Math.min(MAX_BOARD_WIDTH,Math.ceil(Number(nextWidth)/SECTION_WIDTH)*SECTION_WIDTH));
+ if(next===BW){if(scrollToEnd&&canvas?.parentElement)canvas.parentElement.scrollLeft=canvas.parentElement.scrollWidth;return;}
+ BW=next;if(canvas){canvas.width=BW;ctx=canvas.getContext('2d');syncCanvasDisplaySize();render();}
+ if(announce)broadcast('classroom-board',{type:'resize',boardWidth:BW});
+ if(scrollToEnd&&canvas?.parentElement)canvas.parentElement.scrollLeft=canvas.parentElement.scrollWidth;
+ setStatus('Shared board: '+(BW/SECTION_WIDTH)+' side-by-side sections');
+}
 function commit(op){operations.push(op);redo=[];drawOperation(op);broadcast('classroom-board',{type:'operation',operation:op});}
 function setTool(t){activeTool=t;toolbar.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('tool-active',b.dataset.tool===t));canvas.style.cursor=t==='text'?'text':t==='eraser'?'cell':'crosshair';}
 function button(label,action,extra){return '<button type="button" class="btn '+(extra||'')+'" data-action="'+action+'">'+label+'</button>';}
@@ -97,7 +116,7 @@ function buildToolbar(){
  '<label class="small">Size <input id="classroomWidth" type="range" min="1" max="32" value="4"></label>'+
  '<select id="classroomBackground" aria-label="Board background"><option value="plain">Plain</option><option value="grid">Grid</option><option value="graph">Graph paper</option><option value="dots">Dots</option></select>'+
  '<span class="tool-separator"></span>'+button('↶ Undo','undo')+button('↷ Redo','redo')+button('Clear','clear','danger')+button('📈 Plot graph','graph','purple')+
- '<span class="tool-separator"></span>'+button('🗺️ Map','map')+button('📎 Import files','import','success')+button('⬇ Save board','save')+
+ '<span class="tool-separator"></span>'+button('🗺️ Map','map')+button('📎 Import files','import','success')+button('＋ Extend right','extend')+button('⬇ Save board','save')+
  '<input id="classroomFileInput" type="file" hidden multiple accept=".pdf,.ppt,.pptx,.xls,.xlsx,.csv,.doc,.docx,.txt,image/*,audio/*,video/*">';
  toolbar.addEventListener('click',toolbarClick);
  toolbar.addEventListener('input',e=>{if(e.target.id==='classroomColour')colour=e.target.value;if(e.target.id==='classroomWidth')width=Number(e.target.value)||4;});
@@ -111,6 +130,10 @@ async function toolbarClick(e){
  if(a==='clear'&&confirm('Clear the shared whiteboard for everyone?')){operations=[];redo=[];render();sendSnapshot();}
  if(a==='graph')await addGraph();
  if(a==='map')toggleMap();
+ if(a==='extend'){
+  if(BW>=MAX_BOARD_WIDTH){tell('The board has reached this browser canvas maximum.','err');return;}
+  setBoardWidth(BW+SECTION_WIDTH,true,true);
+ }
  if(a==='import')el('classroomFileInput')?.click();
  if(a==='save'){const link=document.createElement('a');link.download='mboineki-classroom-whiteboard.png';link.href=canvas.toDataURL('image/png');link.click();}
 }
@@ -134,8 +157,9 @@ function pointerMove(e){if(!drawing||!draft)return;const p=position(e);if(draft.
 function pointerUp(){if(!drawing)return;drawing=false;if(draft){commit(draft);draft=null;render();}}
 function receiveBoard(message){
  const p=message?.payload;if(!p)return;
+ if(p.type==='resize'&&p.boardWidth){setBoardWidth(p.boardWidth,false,false);}
  if(p.type==='operation'&&p.operation){operations.push(p.operation);redo=[];render();}
- if(p.type==='snapshot'&&Array.isArray(p.operations)){operations=p.operations;redo=[];render();}
+ if(p.type==='snapshot'&&Array.isArray(p.operations)){if(p.boardWidth)setBoardWidth(p.boardWidth,false,false);operations=p.operations;redo=[];render();}
 }
 function initRealtime(){
  channel=state.mediaChannel;if(!channel)return;
@@ -152,8 +176,8 @@ function initRealtime(){
 }
 function initMboinekiClassroomBoard(){
  canvas=el('whiteboardCanvas');if(!canvas)return;ctx=canvas.getContext('2d');stage=el('classroomResourceStage');if(!ctx)return;
- buildToolbar();render();canvas.onpointerdown=pointerDown;canvas.onpointermove=pointerMove;canvas.onpointerup=pointerUp;canvas.onpointercancel=pointerUp;canvas.onlostpointercapture=pointerUp;
- initBoardExpansion();initRealtime();initMapControls();
+ buildToolbar();syncCanvasDisplaySize();render();canvas.onpointerdown=pointerDown;canvas.onpointermove=pointerMove;canvas.onpointerup=pointerUp;canvas.onpointercancel=pointerUp;canvas.onlostpointercapture=pointerUp;
+ window.addEventListener('resize',syncCanvasDisplaySize);initBoardExpansion();initRealtime();initMapControls();
  if(!canTeach())setStatus('Viewing the tutor’s shared board');else setStatus('You can draw and share with everyone in this live room');
 }
 function initBoardExpansion(){
@@ -163,7 +187,7 @@ function initBoardExpansion(){
   button.textContent=expanded?'⤢ Exit full screen':'⛶ Expand board';
   button.setAttribute('aria-pressed',String(expanded));
   button.setAttribute('aria-label',expanded?'Exit full-screen whiteboard':'Expand whiteboard to full screen');
-  setTimeout(()=>{if(mapInstance)mapInstance.invalidateSize();},120);
+  setTimeout(()=>{syncCanvasDisplaySize();if(mapInstance)mapInstance.invalidateSize();},120);
  };
  button.addEventListener('click',async()=>{
   try{
