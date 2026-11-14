@@ -530,7 +530,8 @@ ON storage.objects FOR INSERT TO authenticated
 WITH CHECK (
   bucket_id = 'classroom-assets'
   AND (
-    (storage.foldername(name))[1] = public.current_user_school_id()::text
+    public.is_master_super_admin()
+    OR (storage.foldername(name))[1] = public.current_user_school_id()::text
     OR (
       (storage.foldername(name))[1] = 'global-classroom'
       AND public.current_user_school_id() = (SELECT id FROM public.schools WHERE slug='mboineki-lms-existing')
