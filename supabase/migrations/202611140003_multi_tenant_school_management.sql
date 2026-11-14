@@ -75,6 +75,12 @@ BEGIN
             "whiteboard": true,
             "sharePlatform": true,
             "view_reports": true,
+            "viewDashboard": true,
+            "viewCurriculum": true,
+            "viewLessons": true,
+            "viewPaidLessons": true,
+            "changePassword": true,
+            "viewNotifications": true,
             "manage_school_settings": false
           }'::jsonb
         ELSE permissions
@@ -97,6 +103,9 @@ CREATE INDEX IF NOT EXISTS profiles_platform_role_idx ON public.profiles(platfor
 CREATE INDEX IF NOT EXISTS lessons_school_id_idx ON public.lessons(school_id);
 
 ALTER TABLE public.lessons
+  ALTER COLUMN school_id SET NOT NULL;
+
+ALTER TABLE public.lessons
   ADD CONSTRAINT lessons_school_id_fkey
   FOREIGN KEY (school_id) REFERENCES public.schools(id) ON DELETE RESTRICT;
 
@@ -113,6 +122,7 @@ BEGIN
       EXECUTE format('ALTER TABLE public.%I ADD COLUMN IF NOT EXISTS school_id uuid', table_name);
       EXECUTE format('UPDATE public.%I SET school_id = $1 WHERE school_id IS NULL', table_name)
         USING legacy_school;
+      EXECUTE format('ALTER TABLE public.%I ALTER COLUMN school_id SET NOT NULL', table_name);
       EXECUTE format(
         'ALTER TABLE public.%I ADD CONSTRAINT %I FOREIGN KEY (school_id) REFERENCES public.schools(id) ON DELETE RESTRICT',
         table_name, table_name || '_school_id_fkey'
@@ -447,13 +457,13 @@ WITH CHECK (
     AND public.has_school_permission('grant_content_access')
     AND EXISTS (
       SELECT 1 FROM public.profiles p
-      WHERE p.id = learner_id
-        AND p.school_id = school_id
+      WHERE p.id = learner_lesson_access.learner_id
+        AND p.school_id = learner_lesson_access.school_id
         AND upper(coalesce(p.role,'')) = 'STUDENT'
     )
     AND EXISTS (
       SELECT 1 FROM public.lessons l
-      WHERE l.id = lesson_id AND l.school_id = school_id
+      WHERE l.id = learner_lesson_access.lesson_id AND l.school_id = learner_lesson_access.school_id
     )
   )
 );
@@ -466,7 +476,12 @@ USING (
 )
 WITH CHECK (
   public.is_master_super_admin()
-  OR (school_id = public.current_user_school_id() AND public.has_school_permission('grant_content_access'))
+  OR (
+    school_id = public.current_user_school_id()
+    AND public.has_school_permission('grant_content_access')
+    AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = learner_lesson_access.learner_id AND p.school_id = learner_lesson_access.school_id AND upper(coalesce(p.role,'')) = 'STUDENT')
+    AND EXISTS (SELECT 1 FROM public.lessons l WHERE l.id = learner_lesson_access.lesson_id AND l.school_id = learner_lesson_access.school_id)
+  )
 );
 
 CREATE POLICY learner_lesson_access_delete
