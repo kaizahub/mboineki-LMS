@@ -187,6 +187,111 @@
     await openSubjectHierarchyManager();
   }
 
+
+  // Add subject-level placement controls to the existing lesson form.
+  // Existing lesson editing remains compatible; new lessons must be filed under a subtopic.
+  async function populateLessonTopicOptions(selectedTopicId = "", selectedSubtopicId = "") {
+    const topicSelect = $("LESSON_TOPIC");
+    const subtopicSelect = $("LESSON_SUBTOPIC");
+    if (!topicSelect || !subtopicSelect) return;
+
+    const levelName = $("LESSON_LEVEL")?.value?.trim();
+    const className = $("LESSON_CLASS")?.value?.trim();
+    const subjectName = $("LESSON_SUBJECT")?.value?.trim();
+    const cls = (state.classRows || []).find(row =>
+      row.name?.toLowerCase() === className?.toLowerCase() &&
+      (state.levelRows || []).some(level => level.id === row.level_id && level.name === levelName)
+    );
+    const subject = (state.subjectRows || []).find(row =>
+      row.class_id === cls?.id && row.name?.toLowerCase() === subjectName?.toLowerCase()
+    );
+
+    topicSelect.innerHTML = '<option value="">Select a topic</option>';
+    subtopicSelect.innerHTML = '<option value="">Select a subtopic</option>';
+    subtopicSelect.disabled = true;
+    if (!subject) {
+      topicSelect.disabled = true;
+      topicSelect.innerHTML = '<option value="">Select a valid level, class and subject first</option>';
+      return;
+    }
+
+    const { data, error } = await sb.from("subject_topics")
+      .select("id,title").eq("subject_id", subject.id).order("sort_order").order("title");
+    if (error) {
+      console.error("Load subject topics:", error);
+      topicSelect.innerHTML = '<option value="">Unable to load topics — apply the subject hierarchy migration</option>';
+      topicSelect.disabled = true;
+      return;
+    }
+    topicSelect.disabled = false;
+    topicSelect.innerHTML += (data || []).map(row =>
+      '<option value="' + esc(row.id) + '">' + esc(row.title) + '</option>'
+    ).join("");
+    if (selectedTopicId) topicSelect.value = selectedTopicId;
+
+    const loadSubtopics = async () => {
+      const topicId = topicSelect.value;
+      subtopicSelect.innerHTML = '<option value="">Select a subtopic</option>';
+      subtopicSelect.disabled = !topicId;
+      if (!topicId) return;
+      const result = await sb.from("subject_subtopics")
+        .select("id,title").eq("topic_id", topicId).order("sort_order").order("title");
+      if (result.error) {
+        console.error("Load subject subtopics:", result.error);
+        toast("Could not load subtopics: " + result.error.message, "err");
+        return;
+      }
+      subtopicSelect.innerHTML += (result.data || []).map(row =>
+        '<option value="' + esc(row.id) + '">' + esc(row.title) + '</option>'
+      ).join("");
+      if (selectedSubtopicId) subtopicSelect.value = selectedSubtopicId;
+    };
+    topicSelect.onchange = () => { selectedSubtopicId = ""; loadSubtopics(); };
+    await loadSubtopics();
+  }
+
+  const originalOpenLessonModal = window.openLessonModal;
+  if (typeof originalOpenLessonModal === "function") {
+    window.openLessonModal = function (editId = null) {
+      originalOpenLessonModal(editId);
+      const form = $("lessonForm");
+      const titleInput = $("LESSON_TITLE");
+      if (!form || !titleInput || $("lessonHierarchyFields")) return;
+      const lesson = editId ? (state.lessons || []).find(row => String(row.id) === String(editId)) : null;
+      const wrapper = document.createElement("div");
+      wrapper.id = "lessonHierarchyFields";
+      wrapper.className = "notice";
+      wrapper.style.margin = "12px 0";
+      wrapper.innerHTML = `
+        <strong>📚 Subject content placement</strong>
+        <p class="small" style="margin:5px 0 8px">Choose the topic and subtopic where this lesson belongs. Create these first in Subject Topics & Subtopics.</p>
+        <label for="LESSON_TOPIC">Topic</label>
+        <select id="LESSON_TOPIC"><option value="">Loading topics…</option></select>
+        <label for="LESSON_SUBTOPIC">Subtopic</label>
+        <select id="LESSON_SUBTOPIC"><option value="">Select a subtopic</option></select>
+      `;
+      form.insertBefore(wrapper, titleInput.previousElementSibling || titleInput);
+      const refresh = () => populateLessonTopicOptions(lesson?.topic_id || "", lesson?.subtopic_id || "");
+      ["LESSON_LEVEL", "LESSON_CLASS", "LESSON_SUBJECT"].forEach(id => {
+        const input = $(id);
+        if (input) input.addEventListener("change", () => populateLessonTopicOptions());
+      });
+      refresh();
+    };
+  }
+
+  const originalSaveLesson = window.saveLesson;
+  if (typeof originalSaveLesson === "function") {
+    window.saveLesson = function (event, editId) {
+      if (!editId && (!$("LESSON_TOPIC")?.value || !$("LESSON_SUBTOPIC")?.value)) {
+        event?.preventDefault();
+        toast("Choose a topic and subtopic before creating a new lesson. Add them from Subject Topics & Subtopics if they do not exist yet.", "err");
+        return;
+      }
+      return originalSaveLesson(event, editId);
+    };
+  }
+
   window.openSubjectHierarchyManager = openSubjectHierarchyManager;
   window.addGlobalSubjectTopic = addGlobalSubjectTopic;
   window.addGlobalSubjectSubtopic = addGlobalSubjectSubtopic;
