@@ -89,7 +89,7 @@ Deno.serve(async (req: Request) => {
     if (!isMaster) return json({ error: "Only the Master Super Admin can create schools." }, 403);
     const name = String(body.name || "").trim();
     const contactEmail = String(body.contact_email || "").trim().toLowerCase() || null;
-    if (contactEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactEmail)) return json({ error: "Enter a valid school contact email." }, 400);
+    if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) return json({ error: "Enter a valid school contact email." }, 400);
     const slug = String(body.slug || name).trim().toLowerCase()
       .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
@@ -220,7 +220,7 @@ Deno.serve(async (req: Request) => {
     const name = String(body.name || "").trim();
     const contactEmail = String(body.contact_email || "").trim().toLowerCase() || null;
     if (name.length < 2) return json({ error: "School name must contain at least two characters." }, 400);
-    if (contactEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactEmail)) return json({ error: "Enter a valid school contact email." }, 400);
+    if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) return json({ error: "Enter a valid school contact email." }, 400);
     const { error } = await admin.from("schools")
       .update({ name, contact_email: contactEmail, updated_at: new Date().toISOString() })
       .eq("id", schoolId);
