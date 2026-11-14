@@ -5118,22 +5118,68 @@ async function deleteLevel(id){
 }
 
 
-async function addClass(){if(!isAdmin())return;const level_id=$("targetLevelSelect")?.value,name=$("newClassName")?.value.trim();if(!level_id||!name){toast("Select a level and enter a class name.","err");return;}const {error}=await sb.from("classes").insert({level_id,name});if(error){toast(error.message,"err");return;}toast("Class added.");await loadDataFromCloud();await openManager();}
-async function editClassPrompt(id,oldName,oldLevel){if(!isAdmin())return;const value=prompt("Edit class name:",oldName);if(value===null)return;const name=value.trim();if(!name){toast("Class name cannot be empty.","err");return;}if(name===oldName)return;const {error}=await sb.from("classes").update({name}).eq("id",id);if(error){toast(error.message,"err");return;}const r=await sb.from("lessons").update({class:name}).eq("class",oldName).eq("level",oldLevel);if(r.error)toast("Class renamed, but lesson labels need attention: "+r.error.message,"err");else toast("Class updated.");await loadDataFromCloud();await openManager();}
-async function deleteClass(id){
+function normalizeClassName(value){return String(value||"").trim().replace(/\s+/g," ").toLocaleLowerCase();}
+async function addClass(){
+  if(!isAdmin())return;
+  const level_id=$("targetLevelSelect")?.value,name=$("newClassName")?.value.trim();
+  if(!level_id||!name){toast("Select a level and enter a class name.","err");return;}
+  const duplicate=(state.classRows||[]).find(x=>x.level_id===level_id&&normalizeClassName(x.name)===normalizeClassName(name));
+  if(duplicate){
+    const levelName=state.levelRows.find(x=>x.id===level_id)?.name||"this level";
+    toast("A class named "+duplicate.name+" already exists in "+levelName+". Duplicate classes are not allowed. Use the existing class or delete it first.","err");
+    return;
+  }
+  try{
+    const result=await sb.from("classes").insert({level_id,name}).select("id").maybeSingle();
+    if(result.error)throw result.error;
+    if(!result.data?.id)throw Error("The database did not confirm that the class was created.");
+    toast("Class added successfully.");
+    await loadDataFromCloud();await openManager();
+  }catch(error){console.error("Add class:",error);toast("Could not add class: "+(error.message||"Database error"),"err");}
+}
+async function editClassPrompt(id,oldName,oldLevel){
   if(!isAdmin())return;
   const cls=state.classRows.find(x=>x.id===id);
-  const level=state.levelRows.find(x=>x.id===cls?.level_id)?.name;
-  const [subjectsCheck,lessonsCheck]=await Promise.all([
-    sb.from("subjects").select("id",{count:"exact",head:true}).eq("class_id",id),
-    sb.from("lessons").select("id",{count:"exact",head:true}).eq("class",cls?.name||"").eq("level",level||"")
-  ]);
-  if(subjectsCheck.error||lessonsCheck.error){toast(subjectsCheck.error?.message||lessonsCheck.error?.message,"err");return;}
-  if((subjectsCheck.count||0)>0||(lessonsCheck.count||0)>0){toast("This class is still used by subjects or lessons. Move or remove those records first.","err");return;}
-  if(!confirm("Delete this class?"))return;
-  const r=await sb.from("classes").delete().eq("id",id);
-  if(r.error){toast(r.error.message,"err");return;}
-  toast("Class deleted.");await loadDataFromCloud();await openManager();
+  if(!cls){toast("This class could not be found. Refresh the list and try again.","err");return;}
+  const value=prompt("Edit class name:",oldName);if(value===null)return;
+  const name=value.trim();if(!name){toast("Class name cannot be empty.","err");return;}
+  if(name===oldName)return;
+  const duplicate=(state.classRows||[]).find(x=>x.id!==id&&x.level_id===cls.level_id&&normalizeClassName(x.name)===normalizeClassName(name));
+  if(duplicate){toast("Another class named "+duplicate.name+" already exists in this education level. Duplicate classes are not allowed.","err");return;}
+  try{
+    const result=await sb.from("classes").update({name}).eq("id",id).select("id").maybeSingle();
+    if(result.error)throw result.error;
+    if(!result.data?.id)throw Error("No class was updated. Check administrator permissions and that the class still exists.");
+    const lessonUpdate=await sb.from("lessons").update({class:name}).eq("class",oldName).eq("level",oldLevel);
+    if(lessonUpdate.error)toast("Class renamed, but lesson labels need attention: "+lessonUpdate.error.message,"err");
+    else toast("Class updated successfully.");
+    await loadDataFromCloud();await openManager();
+  }catch(error){console.error("Edit class:",error);toast("Could not update class: "+(error.message||"Database error"),"err");}
+}
+async function deleteClass(id){
+  if(!isAdmin())return;
+  try{
+    const cls=state.classRows.find(x=>x.id===id);
+    if(!cls)throw Error("This class is no longer in the list. Refresh and try again.");
+    const level=state.levelRows.find(x=>x.id===cls.level_id)?.name;
+    const [subjectsCheck,lessonsCheck]=await Promise.all([
+      sb.from("subjects").select("id",{count:"exact",head:true}).eq("class_id",id),
+      sb.from("lessons").select("id",{count:"exact",head:true}).eq("class",cls.name).eq("level",level||"")
+    ]);
+    if(subjectsCheck.error)throw subjectsCheck.error;
+    if(lessonsCheck.error)throw lessonsCheck.error;
+    const subjectCount=subjectsCheck.count||0,lessonCount=lessonsCheck.count||0;
+    if(subjectCount||lessonCount){
+      toast("Cannot delete "+cls.name+" yet: it has "+subjectCount+" subject(s) and "+lessonCount+" lesson(s). Move or delete those records first. No data has been removed.","err");
+      return;
+    }
+    if(!confirm("Permanently delete class "+cls.name+"? This cannot be undone."))return;
+    const result=await sb.from("classes").delete().eq("id",id).select("id").maybeSingle();
+    if(result.error)throw result.error;
+    if(!result.data?.id)throw Error("No class was deleted. Check administrator DELETE permissions (RLS) and confirm the class still exists.");
+    toast("Class "+cls.name+" deleted successfully.");
+    await loadDataFromCloud();await openManager();
+  }catch(error){console.error("Delete class:",error);toast("Could not delete class: "+(error.message||"Database error"),"err");}
 }
 async function addSubject(){if(!isAdmin())return;const class_id=$("subClassSelect")?.value,name=$("newSubjectName")?.value.trim();if(!class_id||!name){toast("Select a class and enter a subject name.","err");return;}const {error}=await sb.from("subjects").insert({class_id,name});if(error){toast(error.message,"err");return;}toast("Subject added.");await loadDataFromCloud();await openManager();}
 async function editSubjectPrompt(id,oldName,oldLevel,oldClass){if(!isAdmin())return;const value=prompt("Edit subject name:",oldName);if(value===null)return;const name=value.trim();if(!name){toast("Subject name cannot be empty.","err");return;}if(name===oldName)return;const {error}=await sb.from("subjects").update({name}).eq("id",id);if(error){toast(error.message,"err");return;}const r=await sb.from("lessons").update({subject:name}).eq("subject",oldName).eq("level",oldLevel).eq("class",oldClass);if(r.error)toast("Subject renamed, but lesson labels need attention: "+r.error.message,"err");else toast("Subject updated.");await loadDataFromCloud();await openManager();}
