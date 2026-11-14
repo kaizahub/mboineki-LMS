@@ -213,7 +213,7 @@ AS $$
       AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'
       AND (
         p.platform_role = 'MASTER_SUPER_ADMIN'
-        OR upper(coalesce(s.status,'ACTIVE')) = 'ACTIVE'
+        OR (p.school_id IS NOT NULL AND upper(coalesce(s.status,'SUSPENDED')) = 'ACTIVE')
       )
   );
 $$;
@@ -234,7 +234,8 @@ AS $$
       AND (
         p.platform_role = 'MASTER_SUPER_ADMIN'
         OR (
-          upper(coalesce(s.status,'ACTIVE')) = 'ACTIVE'
+          p.school_id IS NOT NULL
+          AND upper(coalesce(s.status,'SUSPENDED')) = 'ACTIVE'
           AND coalesce((p.permissions ->> permission_key)::boolean, false)
         )
       )
