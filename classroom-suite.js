@@ -169,8 +169,8 @@ function pointerDown(e){
  else draft={type:activeTool,start:p,end:p,colour:colour,width:width,draftId:activeDraftId};
  render();
 }
-function pointerMove(e){if(!drawing||!draft)return;const p=position(e);lastBoardPoint=p;if(draft.points)draft.points.push(p);else draft.end=p;render();if(draft.points&&draft.points.length%4===0)broadcast('classroom-board',{type:'draft',draftId:activeDraftId,operation:draft});}
-function pointerUp(){if(!drawing)return;drawing=false;if(draft){broadcast('classroom-board',{type:'draft-end',draftId:activeDraftId});delete draft.draftId;commit(draft);draft=null;render();}activeDraftId=null;}
+function pointerMove(e){if(!drawing||!draft)return;const p=position(e);lastBoardPoint=p;if(draft.points)draft.points.push(p);else draft.end=p;render();draft.previewCount=(draft.previewCount||0)+1;if(draft.previewCount%4===0){const preview={...draft};delete preview.previewCount;broadcast('classroom-board',{type:'draft',draftId:activeDraftId,operation:preview});}}
+function pointerUp(){if(!drawing)return;drawing=false;if(draft){broadcast('classroom-board',{type:'draft-end',draftId:activeDraftId});delete draft.draftId;delete draft.previewCount;commit(draft);draft=null;render();}activeDraftId=null;}
 function receiveBoard(message){
  const p=message?.payload;if(!p)return;
  if(p.type==='resize'&&p.boardWidth){setBoardWidth(p.boardWidth,false,false);}
@@ -238,7 +238,7 @@ async function handleBoardPaste(e){
 function handleBoardKeys(e){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='c'&&selectedOperationIndex>=0){clipboardOperation=JSON.parse(JSON.stringify(operations[selectedOperationIndex]));}}
 async function pasteBoardImage(file){
  if(!file||!file.type.startsWith('image/'))return;if(file.size>8*1024*1024){tell('Clipboard images must be 8 MB or smaller.','err');return;}
- try{const path=room()+'/'+state.authUser.id+'/clipboard-'+Date.now()+'.'+(file.type.split('/')[1]||'png');const up=await sb.storage.from(BUCKET).upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});if(up.error)throw up.error;const signed=await sb.storage.from(BUCKET).createSignedUrl(path,21600);if(signed.error)throw signed.error;const url=signed.data.signedUrl;const img=new Image();img.crossOrigin='anonymous';img.onload=()=>{const scale=Math.min(1,900/img.width,650/img.height);commit({type:'image',src:url,start:{x:lastBoardPoint.x,y:lastBoardPoint.y},imageWidth:Math.round(img.width*scale),imageHeight:Math.round(img.height*scale),colour:colour,width:width});};img.src=url;
+ try{const path=room()+'/'+currentUserId()+'/clipboard-'+Date.now()+'.'+(file.type.split('/')[1]||'png');const up=await sb.storage.from(BUCKET).upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});if(up.error)throw up.error;const signed=await sb.storage.from(BUCKET).createSignedUrl(path,21600);if(signed.error)throw signed.error;const url=signed.data.signedUrl;const img=new Image();img.crossOrigin='anonymous';img.onload=()=>{const scale=Math.min(1,900/img.width,650/img.height);commit({type:'image',src:url,start:{x:lastBoardPoint.x,y:lastBoardPoint.y},imageWidth:Math.round(img.width*scale),imageHeight:Math.round(img.height*scale),colour:colour,width:width});};img.src=url;
  }catch(error){console.error('Clipboard image paste failed:',error);tell('Could not paste this image. Check classroom storage permissions.','err');}
 }
 function initBoardExpansion(){
