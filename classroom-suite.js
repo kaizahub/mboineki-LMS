@@ -8,7 +8,7 @@ let resources=[],activeResource=null,remoteDrafts=new Map(),imageCache=new Map()
 
 const canTeach=()=>isAdmin()||isTutor()||hasPermission('whiteboard');
 const canCollaborate=()=>!!(state.authUser?.id||state.profile?.id)&&!isDisabled();
-const room=()=>state.liveRoomId||'global-classroom';
+const room=()=>((state.profile?.school_id||'global-classroom')+'/'+(state.liveRoomId||'main'));
 const el=id=>document.getElementById(id);
 const tell=(m,t)=>toast(m,t||'ok');
 const setStatus=m=>{const n=el('classroomBoardStatus');if(n)n.textContent=m;};
