@@ -221,10 +221,11 @@ Deno.serve(async (req: Request) => {
     const contactEmail = String(body.contact_email || "").trim().toLowerCase() || null;
     if (name.length < 2) return json({ error: "School name must contain at least two characters." }, 400);
     if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) return json({ error: "Enter a valid school contact email." }, 400);
-    const { error } = await admin.from("schools")
+    const { data: updatedSchool, error } = await admin.from("schools")
       .update({ name, contact_email: contactEmail, updated_at: new Date().toISOString() })
-      .eq("id", schoolId);
+      .eq("id", schoolId).select("id").maybeSingle();
     if (error) return json({ error: error.message }, 400);
+    if (!updatedSchool) return json({ error: "The selected school was not found." }, 404);
     await audit(schoolId, "school.details_updated", schoolId, { name, contact_email: contactEmail });
     return json({ success: true });
   }
@@ -234,8 +235,11 @@ Deno.serve(async (req: Request) => {
     const schoolId = String(body.school_id || "");
     const status = String(body.status || "").toUpperCase();
     if (!schoolId || !["ACTIVE", "PAUSED", "SUSPENDED"].includes(status)) return json({ error: "A valid school and status are required." }, 400);
-    const { error } = await admin.from("schools").update({ status, updated_at: new Date().toISOString() }).eq("id", schoolId);
+    const { data: updatedSchool, error } = await admin.from("schools")
+      .update({ status, updated_at: new Date().toISOString() })
+      .eq("id", schoolId).select("id").maybeSingle();
     if (error) return json({ error: error.message }, 400);
+    if (!updatedSchool) return json({ error: "The selected school was not found." }, 404);
     await audit(schoolId, "school.status_changed", schoolId, { status });
     return json({ success: true, status });
   }
