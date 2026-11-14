@@ -41,3 +41,25 @@ COMMENT ON COLUMN public.lessons.content IS
   'Lesson introduction and structured lesson content serialized by the LMS.';
 COMMENT ON COLUMN public.lessons.price IS
   'Lesson price in USD; does not itself authorize paid access.';
+
+-- The application exposes lesson authoring to administrators as well as tutors.
+-- Keep the existing tutor policy and grant the separate admin role its own
+-- explicitly restricted policy; do not make lesson writes public.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename = 'lessons'
+      AND policyname = 'lessons_admin_write'
+  ) THEN
+    CREATE POLICY lessons_admin_write
+      ON public.lessons
+      FOR ALL
+      TO authenticated
+      USING (public.is_admin())
+      WITH CHECK (public.is_admin());
+  END IF;
+END
+$$;
