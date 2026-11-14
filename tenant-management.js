@@ -29,7 +29,8 @@
     ["delete_own_content", "Delete own uploaded resources"],
     ["publish_content", "Publish own uploaded resources"],
     ["approve_content", "Approve or reject teacher uploads"],
-    ["manage_school_content", "Manage all school learning resources"]
+    ["manage_school_content", "Manage all school learning resources"],
+    ["manage_account_passwords", "Set or reset temporary passwords for school accounts"]
   ];
 
   const DEFAULT_ADMIN_PERMISSIONS = Object.fromEntries(
@@ -302,7 +303,9 @@
               ${master() || can("manage_teachers") ? '<option value="TUTOR">Teacher / Tutor</option>' : ""}
               ${master() ? '<option value="SCHOOL_ADMIN">School Administrator</option>' : ""}
             </select>
-            <button class="btn success" type="submit">Send account invitation</button>
+            <label>Temporary password (minimum 8 characters)</label>
+            <input id="tenantUserTemporaryPassword" type="password" minlength="8" autocomplete="new-password">
+            <button class="btn success" type="submit">Create account / send invitation</button>
             <p class="small muted">The user receives an invitation email to set their password. School administrators can admit only the account types allowed by their permissions.</p>
           </form>
         </section>`;
@@ -446,11 +449,21 @@
         school_id: schoolId,
         name: document.getElementById("tenantUserName").value.trim(),
         email: document.getElementById("tenantUserEmail").value.trim(),
-        role
+        role,
+        temporary_password: document.getElementById("tenantUserTemporaryPassword")?.value || ""
       });
-      toast("Invitation sent. The new user must accept the email invitation to activate their account.");
+      toast(document.getElementById("tenantUserTemporaryPassword")?.value ? "Account created. The user must change the temporary password at first login." : "Invitation sent. The new user must accept the email invitation to activate their account.");
       await openTenantManagementPortal("users");
     } catch (error) { toast(error.message || "Could not create the account.", "err"); }
+  };
+
+  window.tenantSetTemporaryPassword = async (userId, displayName) => {
+    if (!master() && !(schoolAdmin() && can("manage_account_passwords"))) return toast("The Master Super Admin has not authorised your account to set temporary passwords.", "err");
+    const password = window.prompt("Enter a temporary password of at least 8 characters for " + displayName + ". The user must change it at next login:");
+    if (password === null) return;
+    if (password.length < 8) return toast("Use a password with at least 8 characters.", "err");
+    try { await invokeTenant("set_temporary_password", { user_id: userId, temporary_password: password }); toast("Temporary password set. The user must change it at next login."); }
+    catch (error) { toast(error.message || "Could not set the temporary password.", "err"); }
   };
 
   window.tenantUploadSchoolLogo = async (schoolId, file) => {
