@@ -89,3 +89,40 @@ After the migration and Edge Function are ready:
 - Schools are paused rather than deleted, preserving their records.
 - Existing records are retained in the initial legacy school; no curriculum or lesson rows are deleted.
 - Global curriculum is shared across tenants and remains under central Master Super Admin control.
+
+## 5. School logos and learning resources
+
+After the original multi-tenant migration has been applied, run the additional migration:
+
+`supabase/migrations/202611140004_school_branding_and_content_library.sql`
+
+It adds:
+- Per-school logo storage in the public `school-logos` bucket. Only the Master Super Admin can upload or replace logos.
+- A private `school-content` bucket for school-scoped learning resources.
+- A resource catalogue with uploader, file metadata, review status and audit logging.
+- Storage and row-level security policies that isolate resources by school.
+- Support for PDF, Word, Excel, PowerPoint, common video/audio formats (including MP3/podcasts), images and text/CSV files. The bucket limit is configured to 500 MB per file, subject to your Supabase project's global upload limit.
+
+### Delegating teacher powers
+
+1. Sign in as the Master Super Admin.
+2. Open **Master Management Portal**.
+3. Open **Permissions** for a school administrator.
+4. Grant only the required powers, such as **Manage teachers and tutors**, **Upload learning resources**, **Approve or reject teacher uploads**, **Manage all school learning resources**, and **Publish own uploaded resources**.
+5. The school administrator opens **School Management Portal** → **Teacher powers** beside a teacher account.
+6. The administrator can grant only permissions that the Master Super Admin delegated to that school administrator. A school administrator cannot appoint other administrators or grant themselves new powers.
+7. Teachers with **Upload learning resources** see the **Learning Resources** button. Their uploads are private to the school and start as pending approval unless they also have publishing permission.
+
+School administrators can enable or disable learner and teacher accounts only when the Master Super Admin has granted the corresponding **Manage learner accounts** or **Manage teachers and tutors** authority. They cannot manage accounts in another school or manage another school administrator.
+
+### Deploy the updated Edge Function
+
+After applying both database migrations, redeploy the secure function:
+
+```bash
+npx supabase login
+npx supabase link --project-ref ykeeqriqifuhzhjespro
+npx supabase functions deploy tenant-admin
+```
+
+The updated `tenant-management.js` is already loaded by `index.html`. Once the code is committed to `main`, allow Render to finish its deployment before testing.
