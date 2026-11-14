@@ -380,7 +380,6 @@ USING (
     AND public.is_active_school_member()
     AND (
       upper(coalesce(access,'FREE')) <> 'PAID'
-      OR upper(coalesce((SELECT role FROM public.profiles WHERE id=auth.uid()),'')) = 'ADMIN'
       OR public.has_school_permission('manage_content')
       OR public.has_school_permission('viewPaidLessons')
       OR EXISTS (
