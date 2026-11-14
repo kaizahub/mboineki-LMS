@@ -283,6 +283,8 @@
             </div>
             <label>First school administrator email (optional)</label>
             <input id="tenantFirstAdminEmail" type="email" placeholder="admin@school.com">
+            <label>Temporary password for first administrator</label>
+            <input id="tenantFirstAdminPassword" type="password" minlength="8" autocomplete="new-password">
             <p class="small muted">If an administrator email is supplied, an invitation will be sent after the school is created.</p>
             <button class="btn primary" type="submit">Create school</button>
           </form>
@@ -396,6 +398,8 @@
     const slug = document.getElementById("tenantSchoolSlug").value.trim();
     const adminName = document.getElementById("tenantFirstAdminName").value.trim();
     const adminEmail = document.getElementById("tenantFirstAdminEmail").value.trim();
+    const adminPassword = document.getElementById("tenantFirstAdminPassword").value;
+    if (adminEmail && adminPassword.length < 8) return toast("Provide a temporary password of at least 8 characters for the first administrator.", "err");
     if (adminEmail && !adminName) return toast("Enter the first administrator name or leave the email blank.", "err");
     try {
       const result = await invokeTenant("create_school", { name, slug, contact_email: contactEmail });
@@ -404,7 +408,7 @@
         if (!adminName) throw new Error("The school was created. Enter the first administrator's name and create the administrator separately.");
         await invokeTenant("create_user", {
           school_id: result.school.id, name: adminName, email: adminEmail,
-          role: "SCHOOL_ADMIN", permissions: DEFAULT_ADMIN_PERMISSIONS
+          role: "SCHOOL_ADMIN", permissions: DEFAULT_ADMIN_PERMISSIONS, temporary_password: adminPassword
         });
       }
       toast(adminEmail ? "School created and administrator invitation sent." : "School created successfully.");
@@ -421,6 +425,7 @@
       <form onsubmit="tenantCreateAdminForSchool(event,'${escHtml(schoolId)}')">
         <label>Administrator full name</label><input id="tenantAdminName" required>
         <label>Administrator email</label><input id="tenantAdminEmail" type="email" required>
+        <label>Temporary password (minimum 8 characters)</label><input id="tenantAdminPassword" type="password" minlength="8" required autocomplete="new-password">
         <p class="muted small">The invitation is sent by email. You can regulate the administrator's powers after the account is created.</p>
         <button class="btn primary">Send administrator invitation</button>
       </form>`);
@@ -434,7 +439,8 @@
         name: document.getElementById("tenantAdminName").value.trim(),
         email: document.getElementById("tenantAdminEmail").value.trim(),
         role: "SCHOOL_ADMIN",
-        permissions: DEFAULT_ADMIN_PERMISSIONS
+        permissions: DEFAULT_ADMIN_PERMISSIONS,
+        temporary_password: document.getElementById("tenantAdminPassword").value
       });
       toast("School administrator invitation sent.");
       await openTenantManagementPortal("overview");
