@@ -227,7 +227,7 @@ Deno.serve(async (req: Request) => {
       .select("id,role,school_id").eq("id", learnerId).maybeSingle();
     const { data: lesson } = await admin.from("lessons")
       .select("id,school_id").eq("id", lessonId).maybeSingle();
-    if (!learner || learner.role !== "STUDENT" || !lesson || learner.school_id !== lesson.school_id) {
+    if (!learner || !['STUDENT', 'STUDENT_FREE'].includes(String(learner.role || '').toUpperCase()) || !lesson || learner.school_id !== lesson.school_id) {
       return json({ error: "The learner and lesson must belong to the same school." }, 400);
     }
     if (!isMaster && (learner.school_id !== actor.school_id || !has("grant_content_access"))) {
