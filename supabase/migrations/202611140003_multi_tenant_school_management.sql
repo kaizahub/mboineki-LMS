@@ -309,7 +309,7 @@ DECLARE
   policy_row record;
 BEGIN
   FOREACH table_name IN ARRAY ARRAY[
-    'profiles','schools','lessons','messages','lesson_hands',
+    'profiles','schools','lessons','messages','lesson_hands','platform_config',
     'learner_lesson_access','tenant_audit_logs',
     'education_levels','classes','subjects'
   ] LOOP
@@ -344,6 +344,15 @@ USING (
     )
   )
 );
+
+CREATE POLICY platform_config_public_read
+ON public.platform_config FOR SELECT TO anon, authenticated
+USING (true);
+
+CREATE POLICY platform_config_master_write
+ON public.platform_config FOR ALL TO authenticated
+USING (public.is_master_super_admin())
+WITH CHECK (public.is_master_super_admin());
 
 CREATE POLICY schools_tenant_select
 ON public.schools FOR SELECT TO authenticated
