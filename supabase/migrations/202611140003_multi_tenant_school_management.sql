@@ -124,6 +124,18 @@ AS $$
     AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE');
 $$;
 
+CREATE OR REPLACE FUNCTION public.is_active_school_member()
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+AS $
+  SELECT EXISTS (
+    SELECT 1 FROM public.profiles p
+    LEFT JOIN public.schools s ON s.id = p.school_id
+    WHERE p.id = auth.uid()
+      AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'
+      AND (p.school_id IS NULL OR s.status = 'ACTIVE')
+  );
+$;
+
 CREATE OR REPLACE FUNCTION public.has_school_permission(permission_key text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
@@ -355,6 +367,9 @@ WITH CHECK (
 );
 
 GRANT SELECT ON public.schools, public.profiles, public.platform_super_admins, public.school_audit_logs TO authenticated;
+GRANT SELECT, INSERT ON realtime.messages TO authenticated;
+GRANT SELECT ON public.platform_config TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.platform_config TO authenticated;
 
 COMMENT ON TABLE public.schools IS 'Tenant organizations managed by the Mboineki LMS platform super administrator.';
 COMMENT ON COLUMN public.profiles.school_id IS 'The tenant school that owns this account; NULL is reserved for platform-level accounts.';
