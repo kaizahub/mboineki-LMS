@@ -9575,6 +9575,7 @@ async function joinClassroomRoom(){
   if(room===state.liveRoomId){toast("You are already in this classroom room.");return;}
   await stopLiveStudioResources();
   state.liveRoomId=room;
+  const roomUrl=new URL(window.location.href);roomUrl.searchParams.set("classroom",room);window.history.replaceState({},"",roomUrl.toString());
   state.classroomLocation=null;
   initRealtimeMedia();
   if(isAdmin()||hasPermission("chat"))initRealtimeChat();
