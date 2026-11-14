@@ -148,6 +148,7 @@ Deno.serve(async (req: Request) => {
 
     const temporaryPassword = String(body.temporary_password || "");
     if (temporaryPassword && temporaryPassword.length < 8) return json({ error: "Temporary passwords must contain at least 8 characters." }, 400);
+    if ((isMaster || has("manage_account_passwords")) && !temporaryPassword) return json({ error: "Enter a temporary password. The user must change it at first login." }, 400);
     if (temporaryPassword && !isMaster && !has("manage_account_passwords")) return json({ error: "The Master Super Admin has not authorised your account to set temporary passwords." }, 403);
     const userMetadata = { name, role, school_id: schoolId };
     const created = temporaryPassword
