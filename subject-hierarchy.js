@@ -92,7 +92,7 @@
                       <strong>📚 ${esc(topic.title)}</strong>
                       <div class="row wrap">
                         <button class="btn success" type="button" onclick="addGlobalSubjectSubtopic('${esc(topic.id)}')">+ Add Subtopic</button>
-                        <button class="btn warn" type="button" onclick="renameGlobalSubjectNode('topic','${esc(topic.id)}','${esc(topic.title).replace(/'/g, '&#39;')}')">Edit</button>
+                        <button class="btn warn" type="button" data-node-title="${esc(topic.title)}" onclick="renameGlobalSubjectNode('topic','${esc(topic.id)}',this.dataset.nodeTitle)">Edit</button>
                         <button class="btn danger" type="button" onclick="deleteGlobalSubjectNode('topic','${esc(topic.id)}')">Delete</button>
                       </div>
                     </div>
@@ -105,7 +105,7 @@
                         <div class="item" style="margin:6px 0">
                           <span>📑 ${esc(child.title)}</span>
                           <span class="row">
-                            <button class="btn warn" type="button" onclick="renameGlobalSubjectNode('subtopic','${esc(child.id)}','${esc(child.title).replace(/'/g, '&#39;')}')">Edit</button>
+                            <button class="btn warn" type="button" data-node-title="${esc(child.title)}" onclick="renameGlobalSubjectNode('subtopic','${esc(child.id)}',this.dataset.nodeTitle)">Edit</button>
                             <button class="btn danger" type="button" onclick="deleteGlobalSubjectNode('subtopic','${esc(child.id)}')">Delete</button>
                           </span>
                         </div>
