@@ -115,7 +115,7 @@
     visible("userManagementBtn", window.canManageUsers());
     visible("platformSettingsBtn", master());
     visible("tenantPortalButton", master() || schoolAdmin());
-    visible("schoolContentButton", master() || can("upload_content"));
+    visible("schoolContentButton", master() || can("upload_content") || can("approve_content") || can("manage_school_content"));
     ensureContentLibraryButton();
     const tools = document.getElementById("adminTools");
     if (tools) tools.classList.toggle("hidden", !(master() || schoolAdmin() || can("manage_content") || can("createLessons")));
@@ -620,7 +620,7 @@
   };
 
   window.openSchoolContentLibrary = async () => {
-    if (!master() && !can("upload_content")) return toast("Your Master Super Admin has not granted resource-upload permission.", "err");
+    if (!master() && !can("upload_content") && !can("approve_content") && !can("manage_school_content")) return toast("Your Master Super Admin has not granted content-library permission.", "err");
     try {
       const schoolId = master() ? state.activeSchoolId : state.profile.school_id;
       if (!schoolId) throw new Error("Select a school first.");
