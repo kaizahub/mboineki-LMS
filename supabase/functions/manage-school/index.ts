@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
   ]);
   if (profileError || !callerProfile) return json({ error: "Your LMS profile could not be verified." }, 403);
   const isRoot = !!rootRecord;
-  const isSchoolAdmin = callerProfile.role === "SCHOOL_ADMIN" && callerProfile.status !== "DISABLED";
+  const isSchoolAdmin = callerProfile.role === "ADMIN" && !!callerProfile.school_id && callerProfile.status === "ACTIVE";
   if (!isRoot && !isSchoolAdmin) return json({ error: "You are not authorized to manage schools or accounts." }, 403);
 
   let body: Record<string, unknown>;
