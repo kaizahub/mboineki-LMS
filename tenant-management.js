@@ -326,6 +326,7 @@
     const slug = document.getElementById("tenantSchoolSlug").value.trim();
     const adminName = document.getElementById("tenantFirstAdminName").value.trim();
     const adminEmail = document.getElementById("tenantFirstAdminEmail").value.trim();
+    if (adminEmail && !adminName) return toast("Enter the first administrator name or leave the email blank.", "err");
     try {
       const result = await invokeTenant("create_school", { name, slug, contact_email: contactEmail });
       state.activeSchoolId = result.school.id;
@@ -444,7 +445,7 @@
     try {
       const { data: learner, error: learnerError } = await sb.from("profiles").select("school_id").eq("id", learnerId).single();
       if (learnerError) throw learnerError;
-      let query = sb.from("lessons").select("id,title,level,class,subject,access").eq("school_id", learner.school_id).order("title");
+      let query = sb.from("lessons").select("id,title,level,class,subject,access").eq("school_id", learner.school_id).eq("access", "PAID").order("title");
       const [{ data: lessons, error: lessonError }, { data: grants, error: grantError }] = await Promise.all([
         query,
         sb.from("learner_lesson_access").select("lesson_id,enabled").eq("learner_id", learnerId)
@@ -454,13 +455,13 @@
       const granted = new Map((grants || []).map(g => [g.lesson_id, g.enabled]));
       openModalContent(`
         <h2>Learning content access</h2>
-        <p class="muted">Learner: ${escHtml(learnerName)}. Tick a lesson to grant access; untick it to revoke access.</p>
+        <p class="muted">Learner: ${escHtml(learnerName)}. Tick a paid/restricted lesson to grant access; untick it to revoke access. Free lessons remain available to active learners by default.</p>
         <div class="list" style="max-height:60vh;overflow:auto">
           ${(lessons || []).map(l => `<label class="permission-item">
             <input type="checkbox" ${granted.get(l.id) === true ? "checked" : ""}
               onchange="tenantSetLessonAccess('${escHtml(learnerId)}','${escHtml(l.id)}',this.checked)">
             <span><strong>${escHtml(l.title)}</strong><small class="muted" style="display:block">${escHtml([l.level,l.class,l.subject,l.access].filter(Boolean).join(" · "))}</small></span>
-          </label>`).join("") || '<p class="muted">No lessons are available in this school.</p>'}
+          </label>`).join("") || '<p class="muted">No paid/restricted lessons are configured for this school yet.</p>'}
         </div>
         <div style="text-align:right;margin-top:16px"><button class="btn" onclick="openTenantManagementPortal('users')">Back to accounts</button></div>`);
     } catch (error) { toast(error.message || "Could not load lesson access.", "err"); }
