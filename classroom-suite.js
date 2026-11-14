@@ -228,7 +228,7 @@ function renderParticipants(){
  if(people.length>60){const more=document.createElement('span');more.className='muted small';more.textContent=' + '+(people.length-60)+' more';list.append(more);}
  const btn=participantsPanel.querySelector('[data-location-action]');if(btn){btn.textContent=state.classroomLocation?'Stop sharing location':'Share approximate location';btn.disabled=false;}
 }
-function handleBoardCopy(e){if(selectedOperationIndex<0||!operations[selectedOperationIndex])return;clipboardOperation=JSON.parse(JSON.stringify(operations[selectedOperationIndex]));const op=clipboardOperation;if(op.type==='text'&&e.clipboardData){e.clipboardData.setData('text/plain',op.text||'');e.preventDefault();}}
+function handleBoardCopy(e){if(selectedOperationIndex<0||!operations[selectedOperationIndex])return;clipboardOperation=JSON.parse(JSON.stringify(operations[selectedOperationIndex]));if(e.clipboardData){e.clipboardData.setData('text/plain',clipboardOperation.type==='text'?(clipboardOperation.text||''):'');e.preventDefault();}}
 async function handleBoardPaste(e){
  if(!canCollaborate())return;const items=Array.from(e.clipboardData?.items||[]),imageItem=items.find(item=>item.type?.startsWith('image/'));
  if(imageItem){e.preventDefault();await pasteBoardImage(imageItem.getAsFile());return;}
