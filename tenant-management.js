@@ -34,7 +34,8 @@
 
   const DEFAULT_ADMIN_PERMISSIONS = Object.fromEntries(
     PERMISSIONS.map(([key]) => [key, [
-      "viewDashboard", "viewCurriculum", "viewLessons", "changePassword", "viewNotifications"
+      "viewDashboard", "viewCurriculum", "viewLessons", "admit_learners",
+      "manage_learners", "grant_content_access", "changePassword", "viewNotifications"
     ].includes(key)])
   );
 
@@ -308,21 +309,24 @@
 
       const accountRows = profiles.map(p => {
         const isMasterAccount = p.platform_role === "MASTER_SUPER_ADMIN";
+        const isLearner = ["STUDENT", "STUDENT_FREE"].includes(String(p.role || "").toUpperCase());
         const canToggle = master() ? !isMasterAccount : p.platform_role !== "SCHOOL_ADMIN" &&
-          (p.role === "TUTOR" ? can("manage_teachers") : can("manage_learners"));
-        const canGrant = (master() || can("grant_content_access")) && ["STUDENT", "STUDENT_FREE"].includes(String(p.role || "").toUpperCase());
+          (p.role === "TUTOR" ? can("manage_teachers") : isLearner && can("manage_learners"));
+        const canDelete = master() ? !isMasterAccount : schoolAdmin() && isLearner && can("manage_learners");
+        const canGrant = (master() || can("grant_content_access")) && isLearner;
+        const status = String(p.status || "ACTIVE").toUpperCase();
         return `<div class="item" style="align-items:flex-start">
           <div style="min-width:0;flex:1">
             <strong>${escHtml(p.name || "User")}</strong><br>
             <small class="muted">${escHtml(p.email || "")} · ${escHtml(p.platform_role === "MASTER_SUPER_ADMIN" ? "MASTER SUPER ADMIN" : p.platform_role === "SCHOOL_ADMIN" ? "SCHOOL ADMIN" : (p.role || "STUDENT"))}</small><br>
             <small class="muted">${escHtml(schoolMap.get(p.school_id)?.name || (isMasterAccount ? "Platform owner" : ""))}</small>
-            <span class="status ${p.status === "DISABLED" ? "disabled" : ""}">${escHtml(p.status || "ACTIVE")}</span>
+            <span class="status ${status === "ACTIVE" ? "" : "disabled"}">${escHtml(status)}</span>
           </div>
           <div class="row wrap">
-            ${canToggle ? `<button class="btn ${p.status === "DISABLED" ? "success" : "danger"}" type="button"
-              onclick="tenantSetUserStatus('${escHtml(p.id)}','${p.status === "DISABLED" ? "ACTIVE" : "DISABLED"}')">
-              ${p.status === "DISABLED" ? "Enable" : "Disable"}
-            </button>` : ""}
+            ${canToggle && status !== "ACTIVE" ? `<button class="btn success" type="button" onclick="tenantSetUserStatus('${escHtml(p.id)}','ACTIVE')">Approve / Enable</button>` : ""}
+            ${canToggle && status === "ACTIVE" ? `<button class="btn warn" type="button" onclick="tenantSetUserStatus('${escHtml(p.id)}','SUSPENDED')">Suspend</button>
+              <button class="btn danger" type="button" onclick="tenantSetUserStatus('${escHtml(p.id)}','DISABLED')">Disable</button>` : ""}
+            ${canDelete ? `<button class="btn danger" type="button" onclick="tenantDeleteUser('${escHtml(p.id)}','${escHtml(p.name || p.email || "this learner")}')">Delete</button>` : ""}
             ${master() && p.platform_role === "SCHOOL_ADMIN" ? `<button class="btn purple" type="button" onclick="tenantEditPermissions('${escHtml(p.id)}')">Permissions</button>` : ""}
             ${(master() || (schoolAdmin() && can("manage_teachers"))) && p.role === "TUTOR" ? `<button class="btn purple" type="button" onclick="tenantEditTeacherPermissions('${escHtml(p.id)}')">Teacher powers</button>` : ""}
             ${canGrant ? `<button class="btn primary" type="button" onclick="tenantManageLessonAccess('${escHtml(p.id)}','${escHtml(p.name || p.email || "Learner")}')">Content access</button>` : ""}
@@ -487,6 +491,16 @@
     } catch (error) { toast(error.message || "Could not change account status.", "err"); }
   };
 
+  window.tenantDeleteUser = async (userId, displayName) => {
+    const confirmed = window.confirm("Permanently delete " + displayName + "? This removes their LMS account and cannot be undone.");
+    if (!confirmed) return;
+    try {
+      await invokeTenant("delete_user", { user_id: userId });
+      toast("Account permanently deleted.");
+      await openTenantManagementPortal("users");
+    } catch (error) { toast(error.message || "Could not delete this account.", "err"); }
+  };
+
   window.tenantSetSchoolStatus = async (schoolId, status) => {
     try {
       await invokeTenant("set_school_status", { school_id: schoolId, status });
@@ -586,7 +600,7 @@
     try {
       const { data: learner, error: learnerError } = await sb.from("profiles").select("school_id").eq("id", learnerId).single();
       if (learnerError) throw learnerError;
-      let query = sb.from("lessons").select("id,title,level,class,subject,access").eq("school_id", learner.school_id).eq("access", "PAID").order("title");
+      let query = sb.from("lessons").select("id,title,level,class,subject,access").eq("school_id", learner.school_id).order("title");
       const [{ data: lessons, error: lessonError }, { data: grants, error: grantError }] = await Promise.all([
         query,
         sb.from("learner_lesson_access").select("lesson_id,enabled").eq("learner_id", learnerId)
@@ -596,10 +610,10 @@
       const granted = new Map((grants || []).map(g => [g.lesson_id, g.enabled]));
       openModalContent(`
         <h2>Learning content access</h2>
-        <p class="muted">Learner: ${escHtml(learnerName)}. Tick a paid/restricted lesson to grant access; untick it to revoke access. Free lessons remain available to active learners by default.</p>
+        <p class="muted">Learner: ${escHtml(learnerName)}. Choose exactly which lessons this learner can access. Free lessons are available by default unless you explicitly deny them; paid lessons require an explicit grant.</p>
         <div class="list" style="max-height:60vh;overflow:auto">
           ${(lessons || []).map(l => `<label class="permission-item">
-            <input type="checkbox" ${granted.get(l.id) === true ? "checked" : ""}
+            <input type="checkbox" ${granted.has(l.id) ? (granted.get(l.id) === true ? "checked" : "") : (String(l.access || "FREE").toUpperCase() !== "PAID" ? "checked" : "")}
               onchange="tenantSetLessonAccess('${escHtml(learnerId)}','${escHtml(l.id)}',this.checked)">
             <span><strong>${escHtml(l.title)}</strong><small class="muted" style="display:block">${escHtml([l.level,l.class,l.subject,l.access].filter(Boolean).join(" · "))}</small></span>
           </label>`).join("") || '<p class="muted">No paid/restricted lessons are configured for this school yet.</p>'}
@@ -711,25 +725,21 @@
     if (error) return toast(error.message, "err");
     return window.tenantManageLessonAccess(userId, data?.name || data?.email || "Learner");
   };
-  const originalShowAuth = window.showAuth;
-  window.showAuth = view => {
-    if (view === "signup") {
-      toast("Self-registration is disabled. Ask your school administrator to invite you to Mboineki LMS.", "err");
-      return typeof originalShowAuth === "function" ? originalShowAuth("login") : undefined;
-    }
-    return typeof originalShowAuth === "function" ? originalShowAuth(view) : undefined;
-  };
-  window.signup = async event => {
-    event?.preventDefault?.();
-    toast("Accounts are created by the Master Super Admin or an authorised school administrator. Please request an invitation.", "err");
-    if (typeof originalShowAuth === "function") originalShowAuth("login");
-  };
-
   const originalLoadProfile = window.loadProfile;
   window.loadProfile = async userId => {
     if (typeof originalLoadProfile !== "function") return null;
     const profile = await originalLoadProfile(userId);
     if (!profile) return null;
+    const accountStatus = String(profile.status || "ACTIVE").toUpperCase();
+    if (accountStatus !== "ACTIVE") {
+      const message = accountStatus === "PENDING"
+        ? "Your learner registration is awaiting approval from your school administrator."
+        : accountStatus === "SUSPENDED"
+          ? "Your account has been suspended by your school administrator. Contact the school."
+          : "Your account is disabled. Contact your school administrator.";
+      toast(message, "err");
+      return null;
+    }
     if (profile.platform_role === "MASTER_SUPER_ADMIN") {
       if (!state.activeSchoolId) {
         const { data: legacySchool } = await sb.from("schools").select("id").eq("slug", "mboineki-lms-existing").maybeSingle();
