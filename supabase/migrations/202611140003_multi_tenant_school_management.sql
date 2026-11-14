@@ -581,6 +581,7 @@ USING (
 
 -- Explicit API privileges for the new tenant tables. RLS remains the authority boundary.
 GRANT SELECT ON public.schools TO authenticated;
+GRANT ALL ON public.schools, public.tenant_audit_logs, public.learner_lesson_access, public.profiles TO service_role;
 GRANT SELECT ON public.tenant_audit_logs TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.learner_lesson_access TO authenticated;
 GRANT SELECT ON public.platform_config TO anon, authenticated;
