@@ -1,4 +1,6 @@
 project_id = "mboineki-lms"
 
 [functions.tenant-admin]
-verify_jwt = true
+# The function performs its own auth.getUser(token) validation.
+# Disable gateway JWT verification so unauthenticated OPTIONS preflight requests reach its CORS handler.
+verify_jwt = false
