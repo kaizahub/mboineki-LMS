@@ -664,6 +664,11 @@ Forgot password?
   autocomplete="email"
 >
 
+<label>School</label>
+<select id="signupSchool" required>
+  <option value="">Loading active schools...</option>
+</select>
+
 <label>Password</label>
 
 <input
@@ -674,16 +679,8 @@ Forgot password?
   autocomplete="new-password"
 >
 
-<label>Account type</label>
-
-<select id="signupRole">
-<option value="STUDENT">Learner / Student</option>
-<option value="TUTOR">Teacher / Tutor</option>
-</select>
-
 <p class="small muted">
-Administrator accounts cannot be self-created.
-Administrators control privileged accounts from the administration area.
+Self-registration is for learners only. Your school administrator must approve your account before you can access learning materials. Teacher and administrator accounts are created by authorised management.
 </p>
 
 <button
@@ -1625,6 +1622,7 @@ async function init(){
   */
 
   await loadPublicConfiguration();
+  await loadSignupSchools();
 
   const {
     data:{
@@ -1699,6 +1697,26 @@ window.addEventListener(
 /* =========================================================
    PUBLIC CONFIGURATION
 ========================================================= */
+
+async function loadSignupSchools(){
+  const select = $("signupSchool");
+  if(!select) return;
+  select.innerHTML = '<option value="">Loading active schools...</option>';
+  try{
+    const {data, error} = await sb.from("schools")
+      .select("id,name,status").eq("status","ACTIVE").order("name");
+    if(error) throw error;
+    const schools = data || [];
+    select.innerHTML = '<option value="">Choose your school</option>' +
+      schools.map(s => '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>').join("");
+    if(!schools.length){
+      select.innerHTML = '<option value="">No schools are accepting registrations</option>';
+    }
+  }catch(error){
+    console.warn("Could not load registration schools:", error);
+    select.innerHTML = '<option value="">School list unavailable. Please try again.</option>';
+  }
+}
 
 async function loadPublicConfiguration(){
   try{
@@ -1983,121 +2001,62 @@ async function signup(event){
 
   event.preventDefault();
 
-
-  if(
-    state.config.allowSignups === false
-  ){
-
-    toast(
-      "New user registrations are currently disabled by the administrator.",
-      "err"
-    );
-
+  if(state.config.allowSignups === false){
+    toast("New learner registrations are currently disabled by the Master Super Admin.", "err");
     return;
-
   }
 
+  const name = $("signupName").value.trim();
+  const email = $("signupEmail").value.trim().toLowerCase();
+  const password = $("signupPassword").value;
+  const schoolId = $("signupSchool")?.value || "";
 
-  const name =
-    $("signupName")
-      .value
-      .trim();
-
-  const email =
-    $("signupEmail")
-      .value
-      .trim()
-      .toLowerCase();
-
-  const password =
-    $("signupPassword")
-      .value;
-
-  const requestedRole =
-    $("signupRole")
-      .value;
-
-
-  /*
-    Self-signup can NEVER create ADMIN.
-  */
-
-  const safeRole =
-    requestedRole === "TUTOR"
-      ? "TUTOR"
-      : "STUDENT";
-
-
-  if(
-    email ===
-    CONFIG.MASTER_ADMIN_EMAIL
-      .toLowerCase()
-  ){
-
-    toast(
-      "The master administrator account already exists. Sign in with the administrator account.",
-      "err"
-    );
-
+  if(name.length < 2 || !schoolId){
+    toast("Enter your name and select your school.", "err");
     return;
-
   }
 
+  if(email === CONFIG.MASTER_ADMIN_EMAIL.toLowerCase()){
+    toast("The Master Super Admin account already exists. Sign in with the administrator account.", "err");
+    return;
+  }
 
-  const {
-    data,
-    error
-  } =
-    await sb.auth.signUp({
+  const {data: school, error: schoolError} = await sb.from("schools")
+    .select("id,name,status").eq("id", schoolId).eq("status", "ACTIVE").maybeSingle();
 
-      email,
+  if(schoolError || !school){
+    toast("That school is not currently accepting learner registrations. Select an active school.", "err");
+    return;
+  }
 
-      password,
-
-      options:{
-        data:{
-          name,
-          role:safeRole
-        }
-      }
-
-    });
-
+  const {data, error} = await sb.auth.signUp({
+    email,
+    password,
+    options:{
+      data:{
+        name,
+        role:"STUDENT",
+        school_id:schoolId,
+        registration_source:"self"
+      },
+      emailRedirectTo: window.location.origin + window.location.pathname
+    }
+  });
 
   if(error){
-
-    toast(
-      error.message,
-      "err"
-    );
-
+    toast(error.message, "err");
     return;
-
   }
 
+  $("signupForm")?.reset();
+  showAuth("login");
+  $("loginEmail").value = email;
 
-  if(
-    data.user &&
-    data.session
-  ){
-
-    await completeSignIn(
-      data.user
-    );
-
+  if(data.user && data.session){
+    await completeSignIn(data.user);
   }else{
-
-    showAuth("login");
-
-    $("loginEmail").value =
-      email;
-
-    toast(
-      "Account created. Check your email if email confirmation is enabled."
-    );
-
+    toast("Registration received for " + school.name + ". Check your email to confirm your address. Your school administrator must approve your learner account before you can sign in.");
   }
-
 }
 
 
