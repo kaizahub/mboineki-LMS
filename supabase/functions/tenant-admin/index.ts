@@ -132,6 +132,13 @@ Deno.serve(async (req: Request) => {
     } else if (requestedRole === "TUTOR") {
       if (!isMaster && !has("manage_teachers")) return json({ error: "Your administrator account is not permitted to admit teachers." }, 403);
       role = "TUTOR";
+      grantedPermissions = {
+        viewCurriculum: true, viewLessons: true, viewPaidLessons: true,
+        createLessons: true, editLessons: true, deleteLessons: true,
+        liveStudio: true, camera: true, microphone: true, screen: true,
+        chat: true, whiteboard: true, sharePlatform: true,
+        changePassword: true, viewNotifications: true
+      };
     } else if (requestedRole === "STUDENT") {
       if (!isMaster && !has("admit_learners")) return json({ error: "Your administrator account is not permitted to admit learners." }, 403);
       role = "STUDENT";
