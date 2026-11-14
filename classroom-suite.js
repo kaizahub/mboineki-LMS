@@ -201,7 +201,8 @@ async function presentResource(payload){
   else if(mime.startsWith('audio/')){const audio=document.createElement('audio');audio.src=payload.url;audio.controls=true;view.append(audio);}
   else if(/\.(xlsx|xls|csv)$/i.test(name))await renderSpreadsheet(payload.url,view);
   else if(/\.pptx?$/i.test(name)){const frame=document.createElement('iframe');frame.src='https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(payload.url);frame.title=name;view.append(frame);}
-  else if(/\.docx?$/i.test(name))await renderDocument(payload.url,view);
+  else if(/\.docx$/i.test(name))await renderDocument(payload.url,view);
+  else if(/\.doc$/i.test(name)){const frame=document.createElement('iframe');frame.src='https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(payload.url);frame.title=name;view.append(frame);}
   else if(/\.txt$/i.test(name)){const response=await fetch(payload.url),pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.style.textAlign='left';pre.textContent=await response.text();view.append(pre);}
   else{const p=document.createElement('p');p.textContent='This file is available to download and open in a compatible application.';view.append(p);}
   if(!resources.some(r=>r.path===payload.path))resources.push(payload);addResourceChip(payload);
@@ -210,8 +211,11 @@ async function presentResource(payload){
 async function renderPdf(url,view){
  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
- const pdf=await pdfjsLib.getDocument({url:url}).promise,info=document.createElement('p');info.className='muted';info.textContent=pdf.numPages+' PDF page(s)';view.append(info);
- for(let n=1;n<=pdf.numPages;n++){const page=await pdf.getPage(n),viewport=page.getViewport({scale:1.15}),c=document.createElement('canvas');c.className='classroom-pdf-page';c.width=viewport.width;c.height=viewport.height;await page.render({canvasContext:c.getContext('2d'),viewport:viewport}).promise;view.append(c);}
+ const pdf=await pdfjsLib.getDocument({url:url}).promise,controls=document.createElement('div'),label=document.createElement('span'),prev=document.createElement('button'),next=document.createElement('button'),pageCanvas=document.createElement('canvas');
+ let current=1;controls.className='row wrap';prev.className='btn';next.className='btn';prev.type='button';next.type='button';prev.textContent='Previous page';next.textContent='Next page';label.className='muted';pageCanvas.className='classroom-pdf-page';
+ controls.append(prev,label,next);view.append(controls,pageCanvas);
+ const renderPage=async n=>{current=Math.max(1,Math.min(pdf.numPages,n));const page=await pdf.getPage(current),viewport=page.getViewport({scale:1.2});pageCanvas.width=viewport.width;pageCanvas.height=viewport.height;label.textContent='Page '+current+' of '+pdf.numPages;prev.disabled=current===1;next.disabled=current===pdf.numPages;await page.render({canvasContext:pageCanvas.getContext('2d'),viewport:viewport}).promise;};
+ prev.onclick=()=>renderPage(current-1);next.onclick=()=>renderPage(current+1);await renderPage(1);
 }
 async function renderSpreadsheet(url,view){
  await loadScript('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js');
@@ -221,7 +225,10 @@ async function renderSpreadsheet(url,view){
 }
 async function renderDocument(url,view){
  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js');
- const response=await fetch(url),result=await mammoth.convertToHtml({arrayBuffer:await response.arrayBuffer()}),article=document.createElement('article');article.style.textAlign='left';article.style.background='white';article.style.color='#111';article.style.padding='18px';article.innerHTML=result.value;view.append(article);
+ const response=await fetch(url),result=await mammoth.convertToHtml({arrayBuffer:await response.arrayBuffer()}),article=document.createElement('article');article.style.textAlign='left';article.style.background='white';article.style.color='#111';article.style.padding='18px';
+ const parsed=new DOMParser().parseFromString(result.value,'text/html'),allowed=new Set(['P','H1','H2','H3','H4','UL','OL','LI','STRONG','EM','B','I','U','TABLE','THEAD','TBODY','TR','TD','TH','BR','A','BLOCKQUOTE']);
+ const copyNode=(node,parent)=>{if(node.nodeType===Node.TEXT_NODE){parent.appendChild(document.createTextNode(node.nodeValue||''));return;}if(node.nodeType!==Node.ELEMENT_NODE)return;const tag=node.tagName.toUpperCase(),target=allowed.has(tag)?document.createElement(tag):parent;if(target!==parent)parent.appendChild(target);if(tag==='A'&&target!==parent){const href=node.getAttribute('href')||'';if(/^https?:\\/\\//i.test(href)){target.href=href;target.rel='noopener noreferrer';target.target='_blank';}}Array.from(node.childNodes).forEach(child=>copyNode(child,target));};
+ Array.from(parsed.body.childNodes).forEach(node=>copyNode(node,article));view.append(article);
 }
 async function handleFiles(fileList){
  const files=Array.from(fileList||[]);if(!files.length)return;
