@@ -23,8 +23,11 @@ create policy "Authenticated users can read classroom assets"
 on storage.objects for select to authenticated
 using (
   bucket_id = 'classroom-assets'
-  and (storage.foldername(name))[1] = 'global-classroom'
+  and (
+    public.is_platform_super_admin()
+    or (storage.foldername(name))[1] = public.current_school_id()::text
+  )
 );
 
 -- The bucket is private. No anonymous access or public file URLs are enabled.
--- Add tenant/classroom membership policies before using tenant-specific room IDs.
+-- Storage paths are school-id / room-id / user-id / filename. Root admins can access all school folders.
