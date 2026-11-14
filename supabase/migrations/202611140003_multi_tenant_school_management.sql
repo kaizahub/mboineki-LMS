@@ -542,82 +542,11 @@ USING (
   OR (school_id = public.current_user_school_id() AND public.has_school_permission('view_reports'))
 );
 
--- Private Realtime topics are tenant-scoped. The permissive policy grants
--- the channel operations; the restrictive guard prevents any older broad
--- permissive policy from crossing school boundaries.
-CREATE OR REPLACE FUNCTION public.can_access_mboineki_realtime_topic()
-RETURNS boolean
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = public, pg_temp
-AS $$
-  SELECT (
-    (
-      realtime.topic() LIKE 'lms-chat-%'
-      OR realtime.topic() LIKE 'lms-media-%'
-    )
-    AND (
-      public.is_master_super_admin()
-      OR EXISTS (
-        SELECT 1
-        FROM public.profiles p
-        JOIN public.schools s ON s.id = p.school_id
-        WHERE p.id = auth.uid()
-          AND p.school_id IS NOT NULL
-          AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'
-          AND upper(coalesce(s.status,'SUSPENDED')) = 'ACTIVE'
-          AND (
-            realtime.topic() LIKE ('lms-chat-' || p.school_id::text || '-%')
-            OR realtime.topic() LIKE ('lms-media-' || p.school_id::text || '-%')
-          )
-      )
-    )
-  );
-$$;
+-- Realtime schema ownership belongs to Supabase's managed supabase_realtime_admin role.
+-- This migration intentionally does not alter realtime.messages. Tenant-specific
+-- Realtime authorization must be configured separately through the supported
+-- Supabase Realtime policy workflow, without changing managed table ownership.
 
-ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
-
-DROP POLICY IF EXISTS mboineki_realtime_tenant_allow ON realtime.messages;
-DROP POLICY IF EXISTS mboineki_realtime_tenant_guard ON realtime.messages;
-DROP POLICY IF EXISTS mboineki_realtime_deny_anon ON realtime.messages;
-
-CREATE POLICY mboineki_realtime_tenant_allow
-ON realtime.messages AS PERMISSIVE
-FOR ALL TO authenticated
-USING (public.can_access_mboineki_realtime_topic())
-WITH CHECK (public.can_access_mboineki_realtime_topic());
-
-CREATE POLICY mboineki_realtime_tenant_guard
-ON realtime.messages AS RESTRICTIVE
-FOR ALL TO authenticated
-USING (
-  CASE
-    WHEN realtime.topic() LIKE 'lms-chat-%' OR realtime.topic() LIKE 'lms-media-%'
-      THEN public.can_access_mboineki_realtime_topic()
-    ELSE true
-  END
-)
-WITH CHECK (
-  CASE
-    WHEN realtime.topic() LIKE 'lms-chat-%' OR realtime.topic() LIKE 'lms-media-%'
-      THEN public.can_access_mboineki_realtime_topic()
-    ELSE true
-  END
-);
-
-CREATE POLICY mboineki_realtime_deny_anon
-ON realtime.messages AS RESTRICTIVE
-FOR ALL TO anon
-USING (
-  NOT (realtime.topic() LIKE 'lms-chat-%' OR realtime.topic() LIKE 'lms-media-%')
-)
-WITH CHECK (
-  NOT (realtime.topic() LIKE 'lms-chat-%' OR realtime.topic() LIKE 'lms-media-%')
-);
-
-GRANT SELECT, INSERT ON realtime.messages TO authenticated;
-GRANT EXECUTE ON FUNCTION public.can_access_mboineki_realtime_topic() TO authenticated;
 
 -- Storage files use the school UUID as their first folder. The old global folder
 -- remains accessible only to the original tenant to preserve existing assets.
