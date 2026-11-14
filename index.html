@@ -432,6 +432,23 @@ main{overflow:auto}
   font-size:11px;
 }
 
+/* Local screen preview is intentionally not rendered while sharing.
+   This prevents the LMS from capturing its own screen-share preview. */
+.local-share-status{
+  position:absolute;
+  inset:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  text-align:center;
+  color:#dbeafe;
+  background:linear-gradient(135deg,#101b2d,#07101d);
+  font-weight:650;
+}
+.local-share-status.hidden{display:none!important}
+
+
 .notification{
   position:fixed;
   right:18px;
@@ -9349,6 +9366,10 @@ function openLiveStudio(){
           playsinline
         ></video>
 
+        <div id="localShareStatus" class="local-share-status hidden" role="status">
+          Screen sharing is active. Local preview is hidden to prevent recursive screen reflections.
+        </div>
+
         <div class="peer-label">
 
           You
@@ -9614,6 +9635,10 @@ async function startCameraStream(){
 
     if(localVideo){
 
+      localVideo.hidden = false;
+      const shareStatus = $("localShareStatus");
+      if(shareStatus) shareStatus.classList.add("hidden");
+
       localVideo.srcObject =
         stream;
 
@@ -9756,29 +9781,27 @@ async function startScreenShare(){
       screenStream;
 
 
+    /*
+      Do not render the captured screen inside the page being captured.
+      Doing so creates an infinite mirror/feedback effect when the user
+      shares this browser tab or the entire monitor containing this LMS.
+      Keep the MediaStream alive in state.screenStream for future
+      publishing to remote participants; hide only the local preview.
+    */
     const localVideo =
       $("localVideo");
 
-
     if(localVideo){
+      localVideo.pause();
+      localVideo.srcObject = null;
+      localVideo.hidden = true;
+    }
 
-      localVideo.srcObject =
-        screenStream;
-
-
-      try{
-
-        await localVideo.play();
-
-      }catch(error){
-
-        console.warn(
-          "Screen share autoplay warning:",
-          error
-        );
-
-      }
-
+    const shareStatus = $("localShareStatus");
+    if(shareStatus){
+      shareStatus.classList.remove("hidden");
+      shareStatus.textContent =
+        "Screen sharing is active. Local preview is hidden to prevent recursive reflections.";
     }
 
 
@@ -9862,6 +9885,13 @@ function stopScreenShare(){
 
   const localVideo =
     $("localVideo");
+
+  if(localVideo){
+    localVideo.hidden = false;
+  }
+
+  const shareStatus = $("localShareStatus");
+  if(shareStatus) shareStatus.classList.add("hidden");
 
   if(localVideo && localVideo.srcObject && !state.activeStream){
 
@@ -10003,11 +10033,14 @@ async function stopLiveStudioResources(){
 
     }catch(error){}
 
-
+    localVideo.hidden = false;
     localVideo.srcObject =
       null;
 
   }
+
+  const shareStatus = $("localShareStatus");
+  if(shareStatus) shareStatus.classList.add("hidden");
 
 }
 
