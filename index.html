@@ -4994,10 +4994,37 @@ function updateManagerClassesDropdown(levelId){
 }
 async function addLevel(){if(!isAdmin()){toast("Only administrators can manage curriculum.","err");return;}const name=$("newLevelName")?.value.trim();if(!name){toast("Enter a level name.","err");return;}const {error}=await sb.from("education_levels").insert({name});if(error){toast(error.message,"err");return;}toast("Education level added.");await loadDataFromCloud();await openManager();}
 async function editLevelPrompt(id,oldName){if(!isAdmin())return;const value=prompt("Edit education level:",oldName);if(value===null)return;const name=value.trim();if(!name){toast("Level name cannot be empty.","err");return;}if(name===oldName)return;const {error}=await sb.from("education_levels").update({name}).eq("id",id);if(error){toast(error.message,"err");return;}const r=await sb.from("lessons").update({level:name}).eq("level",oldName);if(r.error)toast("Level renamed, but lesson labels need attention: "+r.error.message,"err");else toast("Education level updated.");await loadDataFromCloud();await openManager();}
-async function deleteLevel(id){if(!isAdmin())return;const {count,error}=await sb.from("classes").select("id",{count:"exact",head:true}).eq("level_id",id);if(error){toast(error.message,"err");return;}if(count>0){toast("This level still contains classes. Delete or move its classes first.","err");return;}if(!confirm("Delete this education level?"))return;const r=await sb.from("education_levels").delete().eq("id",id);if(r.error){toast(r.error.message,"err");return;}toast("Level deleted.");await loadDataFromCloud();await openManager();}
+async function deleteLevel(id){
+  if(!isAdmin())return;
+  const level=state.levelRows.find(x=>x.id===id);
+  const [classesCheck,lessonsCheck]=await Promise.all([
+    sb.from("classes").select("id",{count:"exact",head:true}).eq("level_id",id),
+    sb.from("lessons").select("id",{count:"exact",head:true}).eq("level",level?.name||"")
+  ]);
+  if(classesCheck.error||lessonsCheck.error){toast(classesCheck.error?.message||lessonsCheck.error?.message,"err");return;}
+  if((classesCheck.count||0)>0||(lessonsCheck.count||0)>0){toast("This level is still used by classes or lessons. Move or remove those records first.","err");return;}
+  if(!confirm("Delete this education level?"))return;
+  const r=await sb.from("education_levels").delete().eq("id",id);
+  if(r.error){toast(r.error.message,"err");return;}
+  toast("Level deleted.");await loadDataFromCloud();await openManager();
+}
 async function addClass(){if(!isAdmin())return;const level_id=$("targetLevelSelect")?.value,name=$("newClassName")?.value.trim();if(!level_id||!name){toast("Select a level and enter a class name.","err");return;}const {error}=await sb.from("classes").insert({level_id,name});if(error){toast(error.message,"err");return;}toast("Class added.");await loadDataFromCloud();await openManager();}
 async function editClassPrompt(id,oldName,oldLevel){if(!isAdmin())return;const value=prompt("Edit class name:",oldName);if(value===null)return;const name=value.trim();if(!name){toast("Class name cannot be empty.","err");return;}if(name===oldName)return;const {error}=await sb.from("classes").update({name}).eq("id",id);if(error){toast(error.message,"err");return;}const r=await sb.from("lessons").update({class:name}).eq("class",oldName).eq("level",oldLevel);if(r.error)toast("Class renamed, but lesson labels need attention: "+r.error.message,"err");else toast("Class updated.");await loadDataFromCloud();await openManager();}
-async function deleteClass(id){if(!isAdmin())return;const {count,error}=await sb.from("subjects").select("id",{count:"exact",head:true}).eq("class_id",id);if(error){toast(error.message,"err");return;}if(count>0){toast("This class still contains subjects. Delete or move its subjects first.","err");return;}if(!confirm("Delete this class?"))return;const r=await sb.from("classes").delete().eq("id",id);if(r.error){toast(r.error.message,"err");return;}toast("Class deleted.");await loadDataFromCloud();await openManager();}
+async function deleteClass(id){
+  if(!isAdmin())return;
+  const cls=state.classRows.find(x=>x.id===id);
+  const level=state.levelRows.find(x=>x.id===cls?.level_id)?.name;
+  const [subjectsCheck,lessonsCheck]=await Promise.all([
+    sb.from("subjects").select("id",{count:"exact",head:true}).eq("class_id",id),
+    sb.from("lessons").select("id",{count:"exact",head:true}).eq("class",cls?.name||"").eq("level",level||"")
+  ]);
+  if(subjectsCheck.error||lessonsCheck.error){toast(subjectsCheck.error?.message||lessonsCheck.error?.message,"err");return;}
+  if((subjectsCheck.count||0)>0||(lessonsCheck.count||0)>0){toast("This class is still used by subjects or lessons. Move or remove those records first.","err");return;}
+  if(!confirm("Delete this class?"))return;
+  const r=await sb.from("classes").delete().eq("id",id);
+  if(r.error){toast(r.error.message,"err");return;}
+  toast("Class deleted.");await loadDataFromCloud();await openManager();
+}
 async function addSubject(){if(!isAdmin())return;const class_id=$("subClassSelect")?.value,name=$("newSubjectName")?.value.trim();if(!class_id||!name){toast("Select a class and enter a subject name.","err");return;}const {error}=await sb.from("subjects").insert({class_id,name});if(error){toast(error.message,"err");return;}toast("Subject added.");await loadDataFromCloud();await openManager();}
 async function editSubjectPrompt(id,oldName,oldLevel,oldClass){if(!isAdmin())return;const value=prompt("Edit subject name:",oldName);if(value===null)return;const name=value.trim();if(!name){toast("Subject name cannot be empty.","err");return;}if(name===oldName)return;const {error}=await sb.from("subjects").update({name}).eq("id",id);if(error){toast(error.message,"err");return;}const r=await sb.from("lessons").update({subject:name}).eq("subject",oldName).eq("level",oldLevel).eq("class",oldClass);if(r.error)toast("Subject renamed, but lesson labels need attention: "+r.error.message,"err");else toast("Subject updated.");await loadDataFromCloud();await openManager();}
 async function deleteSubject(id){if(!isAdmin())return;const {data,error}=await sb.from("subjects").select("name,class_id,classes(name,level_id)").eq("id",id).maybeSingle();if(error){toast(error.message,"err");return;}const c=data?.classes;const level=state.levelRows.find(x=>x.id===c?.level_id)?.name;if(data&&c){const q=await sb.from("lessons").select("id",{count:"exact",head:true}).eq("subject",data.name).eq("class",c.name).eq("level",level);if(q.error){toast(q.error.message,"err");return;}if(q.count>0){toast("Lessons still use this subject. Move or delete those lessons first.","err");return;}}if(!confirm("Delete this subject?"))return;const r=await sb.from("subjects").delete().eq("id",id);if(r.error){toast(r.error.message,"err");return;}toast("Subject deleted.");await loadDataFromCloud();await openManager();}
