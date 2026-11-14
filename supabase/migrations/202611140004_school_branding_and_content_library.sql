@@ -233,7 +233,7 @@ USING (
 
 -- Public logos contain no private data. Only the platform master may upload or replace them.
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-VALUES ('school-logos','school-logos',true,5242880,ARRAY['image/png','image/jpeg','image/webp','image/svg+xml'])
+VALUES ('school-logos','school-logos',true,5242880,ARRAY['image/png','image/jpeg','image/webp'])
 ON CONFLICT (id) DO UPDATE SET public=true,file_size_limit=EXCLUDED.file_size_limit,allowed_mime_types=EXCLUDED.allowed_mime_types;
 
 DROP POLICY IF EXISTS school_logo_master_upload ON storage.objects;
@@ -264,6 +264,54 @@ USING (bucket_id='school-logos');
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.content_resources TO authenticated;
 GRANT ALL ON public.content_resources TO service_role;
 GRANT SELECT ON public.content_resources TO authenticated;
+
+
+-- Record upload, review and deletion activity without relying on browser-side audit calls.
+CREATE OR REPLACE FUNCTION public.log_school_content_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
+DECLARE
+  action_name text;
+  school uuid;
+  target uuid;
+  actor uuid;
+  details_json jsonb;
+BEGIN
+  actor := auth.uid();
+  IF TG_OP = 'INSERT' THEN
+    action_name := 'content.uploaded';
+    school := NEW.school_id;
+    target := NEW.id;
+    details_json := jsonb_build_object('title', NEW.title, 'file_name', NEW.file_name, 'status', NEW.status);
+    INSERT INTO public.tenant_audit_logs(school_id, actor_id, action, target_id, details)
+    VALUES (school, coalesce(actor, NEW.uploaded_by), action_name, target, details_json);
+    RETURN NEW;
+  ELSIF TG_OP = 'UPDATE' THEN
+    action_name := CASE WHEN OLD.status IS DISTINCT FROM NEW.status THEN 'content.reviewed' ELSE 'content.updated' END;
+    school := NEW.school_id;
+    target := NEW.id;
+    details_json := jsonb_build_object('title', NEW.title, 'old_status', OLD.status, 'new_status', NEW.status);
+    INSERT INTO public.tenant_audit_logs(school_id, actor_id, action, target_id, details)
+    VALUES (school, actor, action_name, target, details_json);
+    RETURN NEW;
+  ELSE
+    school := OLD.school_id;
+    target := OLD.id;
+    details_json := jsonb_build_object('title', OLD.title, 'file_name', OLD.file_name);
+    INSERT INTO public.tenant_audit_logs(school_id, actor_id, action, target_id, details)
+    VALUES (school, actor, 'content.deleted', target, details_json);
+    RETURN OLD;
+  END IF;
+END;
+$;
+
+DROP TRIGGER IF EXISTS content_resources_audit_trigger ON public.content_resources;
+CREATE TRIGGER content_resources_audit_trigger
+AFTER INSERT OR UPDATE OR DELETE ON public.content_resources
+FOR EACH ROW EXECUTE FUNCTION public.log_school_content_change();
 
 COMMENT ON TABLE public.content_resources IS 'School-scoped learning resources uploaded by authorised teachers and managed by delegated school administrators.';
 COMMENT ON COLUMN public.schools.logo_path IS 'Object path in the public school-logos bucket; only Master Super Admin may change it.';
