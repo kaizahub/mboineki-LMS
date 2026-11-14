@@ -11,7 +11,10 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const permissionDefaults = {
   can_invite_learners: true, can_invite_teachers: false, can_manage_learners: true,
   can_manage_content_access: true, can_manage_lessons: true, can_manage_curriculum: false,
-  can_view_reports: true,
+  can_view_reports: true, can_view_curriculum: true, can_view_lessons: true,
+  can_view_paid_lessons: true, can_change_password: true, can_use_live_studio: false,
+  can_use_camera: false, can_use_microphone: false, can_share_screen: false,
+  can_use_whiteboard: false, can_use_chat: false, can_share_platform: false,
 };
 
 Deno.serve(async (req) => {
