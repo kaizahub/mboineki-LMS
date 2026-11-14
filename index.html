@@ -6982,8 +6982,8 @@ async function savePlatformSettings(
 function tenantRoomCode(value){
   const raw=String(value||"main").trim().toLowerCase().replace(/[^a-z0-9-]/g,"").replace(/-+/g,"-").replace(/^-|-$/g,"").slice(0,48);
   if(!state.profile?.school_id) return raw || "platform-main";
-  const prefix="s"+String(state.profile.school_id).replace(/-/g,"").slice(0,8)+"-";
-  return raw.startsWith(prefix) ? raw : prefix+(raw||"main").slice(0,38);
+  const prefix="s"+String(state.profile.school_id).replace(/-/g,"")+"-";
+  return raw.startsWith(prefix) ? raw : prefix+(raw||"main").slice(0,14);
 }
 
 
@@ -7991,6 +7991,7 @@ function initRealtimeMedia(){
 
   const channel = sb.channel("lms-media-" + (state.liveRoomId || "global-classroom"),{
     config:{
+      private:true,
       broadcast:{self:false,ack:true},
       presence:{key:state.mediaSessionId}
     }
@@ -8129,7 +8130,8 @@ function initRealtimeChat(){
 
   const channel =
     sb.channel(
-      `lms-chat-${room}`
+      `lms-chat-${room}`,
+      {config:{private:true}}
     );
 
 
