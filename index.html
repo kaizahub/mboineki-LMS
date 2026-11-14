@@ -1079,6 +1079,7 @@ const state = {
 
   profile:null,
   school:null,
+  isSuperAdmin:false,
 
   levels:[],
   levelRows:[],
@@ -1287,7 +1288,7 @@ function currentRole(){
 
 
 function isAdmin(){
-  return currentRole() === "ADMIN" && !state.profile?.school_id;
+  return state.isSuperAdmin === true;
 }
 
 
@@ -1543,6 +1544,7 @@ async function init(){
         state.authUser = null;
         state.profile = null;
         state.school = null;
+        state.isSuperAdmin = false;
 
         $("app")
           ?.classList.add("hidden");
@@ -1605,9 +1607,10 @@ async function completeSignIn(
     return;
   }
 
-  state.authUser =
-    authUser;
-
+  state.authUser = authUser;
+  const {data:rootMembership,error:rootMembershipError}=await sb.from("platform_super_admins").select("user_id").eq("user_id",authUser.id).maybeSingle();
+  state.isSuperAdmin=!!rootMembership;
+  if(rootMembershipError) console.warn("Platform administrator membership check:",rootMembershipError.message);
 
   let profile =
     await loadProfile(
