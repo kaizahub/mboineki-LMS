@@ -75,7 +75,7 @@ async function load(){
  const [{data:p,error:pe},{data:root}]=await Promise.all([sb.from("profiles").select("*").eq("id",s.user.id).maybeSingle(),sb.from("platform_super_admins").select("user_id").eq("user_id",s.user.id).maybeSingle()]);
  if(pe||!p){notify(pe?.message||"No LMS profile was found.",true);await sb.auth.signOut();return}
  profile=p;isRoot=!!root||s.user.email?.toLowerCase()===CONFIG.rootEmail;
- if(!isRoot&&p.role!=="SCHOOL_ADMIN"){notify("This account does not have management access.",true);await sb.auth.signOut();return}
+ if(!isRoot&&(p.role!=="ADMIN"||!p.school_id)){notify("This account does not have management access.",true);await sb.auth.signOut();return}
  $("identity").textContent=(p.name||s.user.email)+" · "+(isRoot?"PLATFORM SUPER ADMIN":"SCHOOL ADMIN");
  $("auth").classList.add("hidden");$("app").classList.remove("hidden");
  $("createSchoolBox").classList.toggle("hidden",!isRoot);$("permissionPanel").classList.toggle("hidden",!isRoot);
@@ -105,14 +105,14 @@ async function selectSchool(id){
 async function loadUsers(){
  const {data,error}=await sb.from("profiles").select("id,name,email,role,status,content_access_enabled,school_id").eq("school_id",selected.id).order("name");
  if(error){notify(error.message,true);return}users=data||[];
- $("statUsers").textContent=users.length;$("statAdmins").textContent=users.filter(x=>x.role==="SCHOOL_ADMIN").length;$("statLearners").textContent=users.filter(x=>x.role==="STUDENT").length;
+ $("statUsers").textContent=users.length;$("statAdmins").textContent=users.filter(x=>x.role==="ADMIN").length;$("statLearners").textContent=users.filter(x=>x.role==="STUDENT").length;
  renderUsers();
 }
 function renderUsers(){
  const q=$("userSearch").value.toLowerCase().trim();
  const rows=users.filter(u=>(u.name+" "+u.email+" "+u.role).toLowerCase().includes(q));
  $("userList").innerHTML=rows.map(u=>{
- const admin=u.role==="SCHOOL_ADMIN"||u.role==="ADMIN",disabled=u.status==="DISABLED",access=u.content_access_enabled!==false;
+ const admin=u.role==="SCHOOL_ADMIN"||u.role==="ADMIN",disabled=u.status==="DISABLED",access=u.content_access_enabled!==false,roleLabel=u.role==="ADMIN"?"SCHOOL ADMIN":u.role;
  return '<div class="user"><div class="meta"><strong>'+esc(u.name||"Unnamed account")+'</strong><div class="muted small">'+esc(u.email||"")+'</div><div style="margin-top:6px"><span class="tag">'+esc(u.role)+'</span> <span class="tag '+(disabled?"off":"")+'">'+(disabled?"DISABLED":"ACTIVE")+'</span> <span class="tag '+(!access?"off":"")+'">'+(access?"CONTENT ON":"CONTENT OFF")+'</span></div></div><div class="actions">'+(!admin?'<button class="'+(disabled?"good":"bad")+'" data-status="'+esc(u.id)+'">'+(disabled?"Enable account":"Disable account")+'</button><button class="'+(access?"warn":"good")+'" data-access="'+esc(u.id)+'">'+(access?"Block content":"Allow content")+'</button>':(isRoot?'<span class="muted small">Protected administrator</span>':""))+'</div></div>';
  }).join("")||'<p class="muted">No matching accounts.</p>';
  $("userList").querySelectorAll("[data-status]").forEach(b=>b.onclick=()=>changeUser("set_user_status",b.dataset.status,{status:users.find(u=>u.id===b.dataset.status).status==="DISABLED"?"ACTIVE":"DISABLED"}));
