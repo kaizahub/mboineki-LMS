@@ -212,12 +212,13 @@
 
   function fillSelect(select, placeholder, rows, valueOf, labelOf, selected = "") {
     if (!select) return;
+    const availableRows = Array.isArray(rows) ? rows : [];
     const fragment = document.createDocumentFragment();
     const first = document.createElement("option");
     first.value = "";
     first.textContent = placeholder;
     fragment.appendChild(first);
-    (rows || []).forEach(row => {
+    availableRows.forEach(row => {
       const option = document.createElement("option");
       option.value = String(valueOf(row) ?? "");
       option.textContent = String(labelOf(row) ?? "");
@@ -226,7 +227,29 @@
     select.replaceChildren(fragment);
     select.value = selected && Array.from(select.options).some(o => o.value === String(selected))
       ? String(selected) : "";
-    select.disabled = !(rows || []).length;
+    // Keep populated native selects interactive. Empty dependent selects remain
+    // disabled until their parent has a valid selection.
+    select.disabled = availableRows.length === 0;
+  }
+
+  async function ensureLessonCurriculumData() {
+    const hasCompleteCache = Array.isArray(state.levelRows) && state.levelRows.length &&
+      Array.isArray(state.classRows) && state.classRows.length &&
+      Array.isArray(state.subjectRows) && state.subjectRows.length;
+    if (hasCompleteCache) return;
+
+    const [levelsResult, classesResult, subjectsResult] = await Promise.all([
+      sb.from("education_levels").select("id,name").order("name"),
+      sb.from("classes").select("id,level_id,name").order("name"),
+      sb.from("subjects").select("id,class_id,name").order("name")
+    ]);
+    for (const result of [levelsResult, classesResult, subjectsResult]) {
+      if (result.error) throw result.error;
+    }
+    state.levelRows = levelsResult.data || [];
+    state.classRows = classesResult.data || [];
+    state.subjectRows = subjectsResult.data || [];
+    state.levels = state.levelRows.map(row => row.name).filter(Boolean);
   }
 
   function findByName(rows, name) {
@@ -320,7 +343,7 @@
     }
   }
 
-  function setupLessonCurriculumForm(lesson) {
+  async function setupLessonCurriculumForm(lesson) {
     const form = $("lessonForm");
     const titleInput = $("LESSON_TITLE");
     if (!form || !titleInput) return;
@@ -330,79 +353,103 @@
     const subjectSelect = replaceInputWithSelect("LESSON_SUBJECT", "Subject");
     if (!levelSelect || !classSelect || !subjectSelect) return;
 
-    lessonFormSequence += 1;
-    const levels = state.levelRows || [];
-    const classes = state.classRows || [];
-    const subjects = state.subjectRows || [];
-    const oldLevel = lesson?.level || "";
-    const oldClass = lesson?.class || "";
-    const oldSubject = lesson?.subject || "";
+    const sequence = ++lessonFormSequence;
+    levelSelect.disabled = true;
+    classSelect.disabled = true;
+    subjectSelect.disabled = true;
+    fillSelect(levelSelect, "Loading education levels…", [], row => row.name, row => row.name);
+    fillSelect(classSelect, "Choose a level first", [], row => row.name, row => row.name);
+    fillSelect(subjectSelect, "Choose a class first", [], row => row.id, row => row.name);
 
-    fillSelect(levelSelect, "Choose education level", levels,
-      row => row.name, row => row.name, oldLevel);
+    try {
+      await ensureLessonCurriculumData();
+      if (sequence !== lessonFormSequence || !form.isConnected) return;
 
-    const populateClasses = (selectedClass = "") => {
-      const level = levels.find(row => row.name === levelSelect.value);
-      const rows = level ? classes.filter(row => row.level_id === level.id) : [];
-      fillSelect(classSelect, level ? "Choose class" : "Choose a level first",
-        rows, row => row.name, row => row.name, selectedClass);
-      populateSubjects(oldSubject);
-    };
+      const levels = state.levelRows || [];
+      const classes = state.classRows || [];
+      const subjects = state.subjectRows || [];
+      const oldLevel = lesson?.level || "";
+      const oldClass = lesson?.class || "";
+      const oldSubject = lesson?.subject || "";
 
-    const populateSubjects = (selectedSubject = "") => {
-      const cls = classes.find(row => row.name === classSelect.value &&
-        row.level_id === levels.find(level => level.name === levelSelect.value)?.id);
-      const rows = cls ? subjects.filter(row => row.class_id === cls.id) : [];
-      fillSelect(subjectSelect, cls ? "Choose subject" : "Choose a class first",
-        rows, row => row.id, row => row.name,
-        rows.find(row => row.name === selectedSubject)?.id || "");
-      subjectSelect.dataset.subjectId = subjectSelect.value || "";
-      lessonFormSequence += 1;
-      populateLessonTopicOptions(lesson?.topic_id || "", lesson?.subtopic_id || "");
-    };
+      fillSelect(levelSelect,
+        levels.length ? "Choose education level" : "No education levels found",
+        levels, row => row.name, row => row.name, oldLevel);
 
-    levelSelect.onchange = () => {
-      classSelect.value = "";
-      subjectSelect.value = "";
-      subjectSelect.dataset.subjectId = "";
-      lessonFormSequence += 1;
-      populateClasses("");
-    };
-    classSelect.onchange = () => {
-      subjectSelect.value = "";
-      subjectSelect.dataset.subjectId = "";
-      lessonFormSequence += 1;
-      populateSubjects("");
-    };
-    subjectSelect.onchange = () => {
-      subjectSelect.dataset.subjectId = subjectSelect.value || "";
-      lessonFormSequence += 1;
-      populateLessonTopicOptions();
-    };
+      const populateSubjects = (selectedSubject = "") => {
+        const selectedLevel = levels.find(row => row.name === levelSelect.value);
+        const cls = classes.find(row => row.name === classSelect.value &&
+          row.level_id === selectedLevel?.id);
+        const rows = cls ? subjects.filter(row => row.class_id === cls.id) : [];
+        fillSelect(subjectSelect, cls ? "Choose subject" : "Choose a class first",
+          rows, row => row.id, row => row.name,
+          rows.find(row => row.name === selectedSubject)?.id || "");
+        subjectSelect.dataset.subjectId = subjectSelect.value || "";
+        lessonFormSequence += 1;
+        populateLessonTopicOptions(lesson?.topic_id || "", lesson?.subtopic_id || "");
+      };
 
-    const hierarchy = document.createElement("div");
-    hierarchy.id = "lessonHierarchyFields";
-    hierarchy.className = "notice";
-    hierarchy.style.margin = "12px 0";
-    hierarchy.innerHTML = `
-      <strong>📚 Topic and subtopic</strong>
-      <p class="small" style="margin:5px 0 8px">Choose from the selected subject's curriculum. Topics and subtopics are managed in Subject Topics & Subtopics.</p>
-      <label for="LESSON_TOPIC">Topic</label>
-      <select id="LESSON_TOPIC" disabled><option value="">Choose a subject first</option></select>
-      <label for="LESSON_SUBTOPIC">Subtopic</label>
-      <select id="LESSON_SUBTOPIC" disabled><option value="">Choose a topic first</option></select>
-    `;
-    form.insertBefore(hierarchy, titleInput.previousElementSibling || titleInput);
+      const populateClasses = (selectedClass = "", selectedSubject = "") => {
+        const level = levels.find(row => row.name === levelSelect.value);
+        const rows = level ? classes.filter(row => row.level_id === level.id) : [];
+        fillSelect(classSelect, level ? "Choose class" : "Choose a level first",
+          rows, row => row.name, row => row.name, selectedClass);
+        populateSubjects(selectedSubject);
+      };
 
-    const topicSelect = $("LESSON_TOPIC");
-    const subtopicSelect = $("LESSON_SUBTOPIC");
-    topicSelect.onchange = () => {
-      lessonFormSequence += 1;
-      loadLessonSubtopics();
-    };
-    // Populate the cached level/class/subject data only after all dependent
-    // dropdowns exist, then fetch topics/subtopics for the selected path.
-    populateClasses(oldClass);
+      levelSelect.onchange = () => {
+        classSelect.value = "";
+        subjectSelect.value = "";
+        subjectSelect.dataset.subjectId = "";
+        lessonFormSequence += 1;
+        populateClasses("", "");
+      };
+      classSelect.onchange = () => {
+        subjectSelect.value = "";
+        subjectSelect.dataset.subjectId = "";
+        lessonFormSequence += 1;
+        populateSubjects("");
+      };
+      subjectSelect.onchange = () => {
+        subjectSelect.dataset.subjectId = subjectSelect.value || "";
+        lessonFormSequence += 1;
+        populateLessonTopicOptions();
+      };
+
+      const hierarchy = document.createElement("div");
+      hierarchy.id = "lessonHierarchyFields";
+      hierarchy.className = "notice";
+      hierarchy.style.margin = "12px 0";
+      hierarchy.innerHTML = `
+        <strong>📚 Topic and subtopic</strong>
+        <p class="small" style="margin:5px 0 8px">Choose from the selected subject's curriculum. Topics and subtopics are managed in Subject Topics & Subtopics.</p>
+        <label for="LESSON_TOPIC">Topic</label>
+        <select id="LESSON_TOPIC" disabled><option value="">Choose a subject first</option></select>
+        <label for="LESSON_SUBTOPIC">Subtopic</label>
+        <select id="LESSON_SUBTOPIC" disabled><option value="">Choose a topic first</option></select>
+      `;
+      form.insertBefore(hierarchy, titleInput.previousElementSibling || titleInput);
+
+      const topicSelect = $("LESSON_TOPIC");
+      const subtopicSelect = $("LESSON_SUBTOPIC");
+      topicSelect.onchange = () => {
+        lessonFormSequence += 1;
+        loadLessonSubtopics();
+      };
+
+      if (levels.length) {
+        populateClasses(oldClass, oldSubject);
+      } else {
+        fillSelect(levelSelect, "No education levels available", [], row => row.name, row => row.name);
+        toast("No education levels are available. Add education levels in Curriculum Management first.", "err");
+      }
+    } catch (error) {
+      console.error("Initialize lesson curriculum selectors:", error);
+      if (sequence === lessonFormSequence && form.isConnected) {
+        fillSelect(levelSelect, "Could not load education levels", [], row => row.name, row => row.name);
+        toast("Could not load lesson curriculum: " + (error.message || "Database error"), "err");
+      }
+    }
   }
 
   const originalOpenLessonModal = window.openLessonModal;
