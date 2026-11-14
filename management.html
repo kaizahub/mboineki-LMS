@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mboineki LMS · Management Portal</title>
+<script src="/runtime-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:dark;--bg:#09111f;--panel:#111d30;--panel2:#17263d;--line:#2b3d58;--text:#f5f8fc;--muted:#a8b6c9;--blue:#397cf6;--green:#10b981;--red:#ef4444;--amber:#f59e0b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,Segoe UI,sans-serif}button,input,select,textarea{font:inherit}input,select,textarea{width:100%;padding:10px 12px;background:#091321;color:var(--text);border:1px solid var(--line);border-radius:9px}label{display:block;color:var(--muted);font-size:12px;margin:12px 0 5px}button{border:0;border-radius:9px;padding:10px 14px;background:var(--panel2);color:white;font-weight:650;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.primary{background:var(--blue)}.good{background:var(--green)}.bad{background:var(--red)}.warn{background:var(--amber);color:#111}.muted{color:var(--muted)}.small{font-size:12px}.hidden{display:none!important}.shell{max-width:1450px;margin:auto;padding:22px}.top{display:flex;justify-content:space-between;gap:15px;align-items:center;margin-bottom:20px}.brand{font-weight:800;color:#8bb7ff;font-size:20px}.layout{display:grid;grid-template-columns:300px 1fr;gap:18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:18px;margin-bottom:16px}.side{min-height:70vh}.school{padding:12px;border:1px solid var(--line);border-radius:10px;margin:8px 0;cursor:pointer}.school.active{border-color:var(--blue);background:#19345a}.school small{display:block;color:var(--muted);margin-top:3px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.row button{flex:0 0 auto}.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.stat{background:#0b1728;border:1px solid var(--line);border-radius:11px;padding:13px}.stat strong{font-size:24px;display:block}.list{display:grid;gap:9px}.user{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:#0b1728;border:1px solid var(--line);border-radius:10px}.user .meta{min-width:0}.user .actions{display:flex;gap:7px;flex-wrap:wrap}.tag{display:inline-block;padding:3px 8px;border-radius:20px;background:#18345a;color:#bcd7ff;font-size:11px}.tag.off{background:#4a2028;color:#ffc3c3}.permissions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.permission{display:flex;gap:9px;align-items:flex-start;padding:10px;background:#0b1728;border:1px solid var(--line);border-radius:9px}.permission input{width:auto;margin-top:2px}.notice{padding:12px;border:1px solid #397cf655;background:#397cf611;border-radius:9px;color:#c5dcff}.auth{max-width:430px;margin:10vh auto;padding:25px;background:var(--panel);border:1px solid var(--line);border-radius:16px}.toast{position:fixed;right:18px;bottom:18px;background:var(--panel2);border:1px solid var(--line);padding:12px 16px;border-radius:10px;max-width:420px;z-index:5}.toast.error{border-color:var(--red)}@media(max-width:850px){.layout{grid-template-columns:1fr}.side{min-height:0}.stats{grid-template-columns:1fr 1fr}.user{align-items:flex-start;flex-direction:column}}@media(max-width:520px){.shell{padding:12px}.permissions{grid-template-columns:1fr}.top{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<section id="auth" class="auth">
+  <div class="brand">Mboineki LMS</div><h2>Management portal</h2>
+  <p class="muted">Sign in using your platform super administrator or school administrator account.</p>
+  <form id="loginForm"><label>Email address</label><input id="email" type="email" required autocomplete="username"><label>Password</label><input id="password" type="password" required autocomplete="current-password"><button class="primary" style="width:100%;margin-top:16px">Sign in</button></form>
+  <p class="small muted">Access is verified by Supabase policies and the secure management function. A normal learner or teacher account cannot administer a school.</p>
+</section>
+<div id="app" class="shell hidden">
+  <header class="top"><div><div class="brand">Mboineki LMS · Management</div><div id="identity" class="muted small">Loading account…</div></div><div class="row" style="flex:0 0 auto"><a href="/" style="color:#9ec5ff">Back to LMS</a><button id="logout" class="bad">Sign out</button></div></header>
+  <div class="layout">
+    <aside class="panel side">
+      <div class="row"><h3 style="flex:1">Schools</h3><span id="schoolCount" class="tag">0</span></div>
+      <div id="schoolList" class="list"></div>
+      <div id="createSchoolBox" class="hidden" style="border-top:1px solid var(--line);margin-top:18px;padding-top:14px">
+        <h3>Create a school</h3>
+        <form id="createSchoolForm"><label>School name</label><input id="newSchoolName" required maxlength="140"><label>Contact email</label><input id="newSchoolEmail" type="email"><label>Telephone</label><input id="newSchoolPhone"><label>Address</label><input id="newSchoolAddress"><button class="primary" style="width:100%;margin-top:12px">Create school</button></form>
+      </div>
+    </aside>
+    <main>
+      <section class="panel">
+        <div class="row"><div style="flex:1"><div class="muted small">SELECTED SCHOOL</div><h2 id="selectedSchoolName" style="margin:4px 0">Select a school</h2><div id="selectedSchoolMeta" class="muted small"></div></div><div id="schoolStatusActions" class="row" style="flex:0 0 auto"></div></div>
+        <div class="stats" style="margin-top:16px"><div class="stat"><span class="muted small">Accounts</span><strong id="statUsers">0</strong></div><div class="stat"><span class="muted small">School admins</span><strong id="statAdmins">0</strong></div><div class="stat"><span class="muted small">Learners</span><strong id="statLearners">0</strong></div></div>
+      </section>
+      <section id="invitePanel" class="panel hidden">
+        <h3 id="inviteTitle">Create account / send invitation</h3>
+        <p class="muted small">An invitation email is sent. The person creates their own password using the secure link.</p>
+        <form id="inviteForm" class="row">
+          <div><label>Full name</label><input id="inviteName" required></div>
+          <div><label>Email</label><input id="inviteEmail" type="email" required></div>
+          <div><label>Account type</label><select id="inviteRole"><option value="STUDENT">Learner</option><option value="TUTOR">Teacher / Tutor</option><option value="SCHOOL_ADMIN" class="root-only">School administrator</option></select></div>
+          <button class="primary" style="align-self:end">Send invitation</button>
+        </form>
+      </section>
+      <section id="permissionPanel" class="panel hidden">
+        <h3>School administrator powers</h3>
+        <p class="muted small">Only the platform super administrator can grant or withdraw these permissions.</p>
+        <div id="permissionGrid" class="permissions"></div><div style="text-align:right;margin-top:12px"><button id="savePermissions" class="primary">Save administrator powers</button></div>
+      </section>
+      <section class="panel">
+        <div class="row"><h3 style="flex:1">School accounts</h3><input id="userSearch" placeholder="Search name or email" style="max-width:260px"></div>
+        <div id="userList" class="list"><div class="muted">Select a school to view accounts.</div></div>
+      </section>
+      <section class="panel"><h3>Management rules</h3><div class="notice">The platform super administrator controls school creation, administrator appointments, school status and administrator permissions. School administrators can only manage users and content belonging to their own school, and only within the powers granted to them. Learners cannot administer accounts.</div></section>
+    </main>
+  </div>
+</div>
+<div id="toastRoot"></div>
+<script>
+"use strict";
+const CONFIG={url:window.APP_CONFIG?.SUPABASE_URL||"",key:window.APP_CONFIG?.SUPABASE_ANON_KEY||"",rootEmail:"julius.kaiza@gmail.com"};
+if(!CONFIG.url||!CONFIG.key){document.querySelector("#auth p").textContent="Supabase runtime configuration was not found. Check runtime-config.js.";throw new Error("Missing Supabase runtime configuration");}
+const sb=window.supabase.createClient(CONFIG.url,CONFIG.key);
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const defaults={can_invite_learners:true,can_invite_teachers:false,can_manage_learners:true,can_manage_content_access:true,can_manage_lessons:true,can_manage_curriculum:false,can_view_reports:true};
+const labels={can_invite_learners:"Invite learners",can_invite_teachers:"Invite teachers / tutors",can_manage_learners:"Enable and disable learner accounts",can_manage_content_access:"Grant or withdraw learner content access",can_manage_lessons:"Create and manage school lessons",can_manage_curriculum:"Manage curriculum",can_view_reports:"View school reports"};
+let session=null,profile=null,isRoot=false,schools=[],selected=null,users=[],permissions={...defaults};
+function notify(message,error=false){const n=document.createElement("div");n.className="toast"+(error?" error":"");n.textContent=message;$("toastRoot").append(n);setTimeout(()=>n.remove(),5000)}
+async function call(action,payload={}){const {data,error}=await sb.functions.invoke("manage-school",{body:{action,...payload}});if(error)throw new Error(error.message||"Management request failed.");if(data?.error)throw new Error(data.error);return data}
+async function load(){
+ const {data:{session:s}}=await sb.auth.getSession();session=s;if(!s){$("auth").classList.remove("hidden");$("app").classList.add("hidden");return}
+ const [{data:p,error:pe},{data:root}]=await Promise.all([sb.from("profiles").select("*").eq("id",s.user.id).maybeSingle(),sb.from("platform_super_admins").select("user_id").eq("user_id",s.user.id).maybeSingle()]);
+ if(pe||!p){notify(pe?.message||"No LMS profile was found.",true);await sb.auth.signOut();return}
+ profile=p;isRoot=!!root||s.user.email?.toLowerCase()===CONFIG.rootEmail;
+ if(!isRoot&&p.role!=="SCHOOL_ADMIN"){notify("This account does not have management access.",true);await sb.auth.signOut();return}
+ $("identity").textContent=(p.name||s.user.email)+" · "+(isRoot?"PLATFORM SUPER ADMIN":"SCHOOL ADMIN");
+ $("auth").classList.add("hidden");$("app").classList.remove("hidden");
+ $("createSchoolBox").classList.toggle("hidden",!isRoot);$("permissionPanel").classList.toggle("hidden",!isRoot);
+ $("invitePanel").classList.remove("hidden");
+ document.querySelectorAll(".root-only").forEach(x=>x.classList.toggle("hidden",!isRoot));
+ await loadSchools();
+}
+async function loadSchools(){
+ const {data,error}=await sb.from("schools").select("*").order("name");if(error)throw error;
+ schools=data||[];$("schoolCount").textContent=schools.length;
+ $("schoolList").innerHTML=schools.map(s=>'<div class="school '+(selected?.id===s.id?"active":"")+'" data-id="'+esc(s.id)+'"><strong>'+esc(s.name)+'</strong><small>'+esc(s.status)+' · '+esc(s.slug)+'</small></div>').join("")||'<p class="muted small">No schools yet.</p>';
+ $("schoolList").querySelectorAll("[data-id]").forEach(n=>n.addEventListener("click",()=>selectSchool(n.dataset.id)));
+ if(!selected&&schools.length)await selectSchool(schools[0].id);else if(selected){const fresh=schools.find(s=>s.id===selected.id);if(fresh)await selectSchool(fresh.id)}
+}
+async function selectSchool(id){
+ selected=schools.find(s=>s.id===id)||null;if(!selected)return;
+ $("schoolList").querySelectorAll(".school").forEach(n=>n.classList.toggle("active",n.dataset.id===id));
+ $("selectedSchoolName").textContent=selected.name;$("selectedSchoolMeta").textContent=selected.slug+" · "+(selected.contact_email||"No contact email")+" · "+selected.status;
+ $("schoolStatusActions").innerHTML=isRoot?'<button id="toggleSchool" class="'+(selected.status==="ACTIVE"?"bad":"good")+'">'+(selected.status==="ACTIVE"?"Suspend school":"Activate school")+'</button>':"";
+ $("toggleSchool")?.addEventListener("click",async()=>{try{await call("set_school_status",{school_id:id,status:selected.status==="ACTIVE"?"SUSPENDED":"ACTIVE"});notify("School status updated.");await loadSchools()}catch(e){notify(e.message,true)}});
+ $("inviteTitle").textContent=isRoot?"Invite a school administrator, teacher or learner":"Invite a learner or teacher";
+ $("inviteRole").value="STUDENT";
+ $("permissionGrid").innerHTML=Object.entries(labels).map(([k,v])=>'<label class="permission"><input type="checkbox" data-perm="'+k+'" '+((selected.admin_permissions||defaults)[k]!==false?"checked":"")+'><span>'+esc(v)+'</span></label>').join("");
+ $("savePermissions").onclick=savePermissions;
+ await loadUsers();
+}
+async function loadUsers(){
+ const {data,error}=await sb.from("profiles").select("id,name,email,role,status,content_access_enabled,school_id").eq("school_id",selected.id).order("name");
+ if(error){notify(error.message,true);return}users=data||[];
+ $("statUsers").textContent=users.length;$("statAdmins").textContent=users.filter(x=>x.role==="SCHOOL_ADMIN").length;$("statLearners").textContent=users.filter(x=>x.role==="STUDENT").length;
+ renderUsers();
+}
+function renderUsers(){
+ const q=$("userSearch").value.toLowerCase().trim();
+ const rows=users.filter(u=>(u.name+" "+u.email+" "+u.role).toLowerCase().includes(q));
+ $("userList").innerHTML=rows.map(u=>{
+ const admin=u.role==="SCHOOL_ADMIN"||u.role==="ADMIN",disabled=u.status==="DISABLED",access=u.content_access_enabled!==false;
+ return '<div class="user"><div class="meta"><strong>'+esc(u.name||"Unnamed account")+'</strong><div class="muted small">'+esc(u.email||"")+'</div><div style="margin-top:6px"><span class="tag">'+esc(u.role)+'</span> <span class="tag '+(disabled?"off":"")+'">'+(disabled?"DISABLED":"ACTIVE")+'</span> <span class="tag '+(!access?"off":"")+'">'+(access?"CONTENT ON":"CONTENT OFF")+'</span></div></div><div class="actions">'+(!admin?'<button class="'+(disabled?"good":"bad")+'" data-status="'+esc(u.id)+'">'+(disabled?"Enable account":"Disable account")+'</button><button class="'+(access?"warn":"good")+'" data-access="'+esc(u.id)+'">'+(access?"Block content":"Allow content")+'</button>':(isRoot?'<span class="muted small">Protected administrator</span>':""))+'</div></div>';
+ }).join("")||'<p class="muted">No matching accounts.</p>';
+ $("userList").querySelectorAll("[data-status]").forEach(b=>b.onclick=()=>changeUser("set_user_status",b.dataset.status,{status:users.find(u=>u.id===b.dataset.status).status==="DISABLED"?"ACTIVE":"DISABLED"}));
+ $("userList").querySelectorAll("[data-access]").forEach(b=>b.onclick=()=>changeUser("set_content_access",b.dataset.access,{enabled:users.find(u=>u.id===b.dataset.access).content_access_enabled===false}));
+}
+async function changeUser(action,user_id,extra){try{await call(action,{school_id:selected.id,user_id,...extra});notify("Learner account updated.");await loadUsers()}catch(e){notify(e.message,true)}}
+async function savePermissions(){
+ const next={};document.querySelectorAll("[data-perm]").forEach(c=>next[c.dataset.perm]=c.checked);
+ try{await call("set_school_permissions",{school_id:selected.id,admin_permissions:next});notify("School administrator permissions saved.");await loadSchools()}catch(e){notify(e.message,true)}
+}
+$("loginForm").addEventListener("submit",async e=>{e.preventDefault();const {error}=await sb.auth.signInWithPassword({email:$("email").value.trim(),password:$("password").value});if(error){notify(error.message,true);return}try{await load()}catch(err){notify(err.message,true)}});
+$("logout").onclick=async()=>{await sb.auth.signOut();session=null;profile=null;selected=null;users=[];$("app").classList.add("hidden");$("auth").classList.remove("hidden")};
+$("createSchoolForm").addEventListener("submit",async e=>{e.preventDefault();try{const result=await call("create_school",{name:$("newSchoolName").value.trim(),contact_email:$("newSchoolEmail").value.trim(),contact_phone:$("newSchoolPhone").value.trim(),address:$("newSchoolAddress").value.trim()});notify("School created. Now appoint its school administrator.");$("createSchoolForm").reset();await loadSchools();if(result.school)await selectSchool(result.school.id)}catch(err){notify(err.message,true)}});
+$("inviteForm").addEventListener("submit",async e=>{e.preventDefault();if(!selected){notify("Select a school first.",true);return}try{const result=await call("invite_user",{school_id:selected.id,name:$("inviteName").value.trim(),email:$("inviteEmail").value.trim(),role:$("inviteRole").value});notify(result.message||"Invitation sent.");$("inviteForm").reset();await loadUsers()}catch(err){notify(err.message,true)}});
+$("userSearch").addEventListener("input",renderUsers);
+sb.auth.onAuthStateChange((event,s)=>{if(event==="SIGNED_OUT"){$("app").classList.add("hidden");$("auth").classList.remove("hidden")}});
+load().catch(e=>notify(e.message,true));
+</script>
+</body>
+</html>
