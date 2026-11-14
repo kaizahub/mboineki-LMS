@@ -130,6 +130,8 @@ CREATE POLICY content_resources_insert
 ON public.content_resources FOR INSERT TO authenticated
 WITH CHECK (
   uploaded_by = auth.uid()
+  AND (storage.foldername(storage_path))[1] = school_id::text
+  AND (storage.foldername(storage_path))[2] = uploaded_by::text
   AND (
     status = 'PENDING'
     OR public.is_master_super_admin()
