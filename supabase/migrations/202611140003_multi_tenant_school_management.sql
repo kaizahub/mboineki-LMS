@@ -55,7 +55,14 @@ VALUES ('00000000-0000-4000-8000-000000000001','Mboineki LMS - Existing Accounts
 ON CONFLICT (id) DO NOTHING;
 
 UPDATE public.schools
-SET admin_permissions = admin_permissions || '{
+SET admin_permissions = '{
+  "can_invite_learners": true,
+  "can_invite_teachers": false,
+  "can_manage_learners": true,
+  "can_manage_content_access": true,
+  "can_manage_lessons": true,
+  "can_manage_curriculum": false,
+  "can_view_reports": true,
   "can_view_curriculum": true,
   "can_view_lessons": true,
   "can_view_paid_lessons": true,
@@ -67,7 +74,7 @@ SET admin_permissions = admin_permissions || '{
   "can_use_whiteboard": false,
   "can_use_chat": false,
   "can_share_platform": false
-}'::jsonb;
+}'::jsonb || admin_permissions;
 
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS school_id uuid REFERENCES public.schools(id),
