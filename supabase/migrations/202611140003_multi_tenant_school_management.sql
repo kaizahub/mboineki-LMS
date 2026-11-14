@@ -25,7 +25,18 @@ CREATE TABLE IF NOT EXISTS public.schools (
     "can_manage_content_access": true,
     "can_manage_lessons": true,
     "can_manage_curriculum": false,
-    "can_view_reports": true
+    "can_view_reports": true,
+    "can_view_curriculum": true,
+    "can_view_lessons": true,
+    "can_view_paid_lessons": true,
+    "can_change_password": true,
+    "can_use_live_studio": false,
+    "can_use_camera": false,
+    "can_use_microphone": false,
+    "can_share_screen": false,
+    "can_use_whiteboard": false,
+    "can_use_chat": false,
+    "can_share_platform": false
   }'::jsonb,
   created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -35,6 +46,21 @@ CREATE TABLE IF NOT EXISTS public.schools (
 INSERT INTO public.schools (id,name,slug,status)
 VALUES ('00000000-0000-4000-8000-000000000001','Mboineki LMS - Existing Accounts','mboineki-existing-accounts','ACTIVE')
 ON CONFLICT (id) DO NOTHING;
+
+UPDATE public.schools
+SET admin_permissions = admin_permissions || '{
+  "can_view_curriculum": true,
+  "can_view_lessons": true,
+  "can_view_paid_lessons": true,
+  "can_change_password": true,
+  "can_use_live_studio": false,
+  "can_use_camera": false,
+  "can_use_microphone": false,
+  "can_share_screen": false,
+  "can_use_whiteboard": false,
+  "can_use_chat": false,
+  "can_share_platform": false
+}'::jsonb;
 
 ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS school_id uuid REFERENCES public.schools(id),
@@ -200,8 +226,12 @@ WITH CHECK (public.is_platform_super_admin() OR (
 ));
 
 CREATE POLICY lessons_delete_tenant ON public.lessons FOR DELETE TO authenticated
-USING (public.is_platform_super_admin() OR (school_id = public.current_school_id()
-  AND public.has_school_permission('can_manage_lessons')));
+USING (public.is_platform_super_admin() OR (
+  school_id = public.current_school_id()
+  AND (public.has_school_permission('can_manage_lessons')
+    OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid()
+      AND upper(coalesce(p.role,'')) = 'TUTOR' AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'))
+));
 
 DO $$
 DECLARE pol record;
