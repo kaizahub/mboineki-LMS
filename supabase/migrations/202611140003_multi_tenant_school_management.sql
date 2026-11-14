@@ -47,6 +47,8 @@ WHERE p.school_id IS NULL
 
 ALTER TABLE public.lessons
   ADD COLUMN IF NOT EXISTS school_id uuid REFERENCES public.schools(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS profiles_school_id_idx ON public.profiles(school_id);
+CREATE INDEX IF NOT EXISTS lessons_school_id_idx ON public.lessons(school_id);
 -- Existing lessons remain global/shared learning resources. New lessons can be school-owned.
 
 CREATE TABLE IF NOT EXISTS public.school_audit_logs (
@@ -97,7 +99,9 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
 AS $$
   SELECT public.is_platform_super_admin() OR EXISTS (
     SELECT 1 FROM public.lessons l JOIN public.profiles p ON p.id = auth.uid()
+    LEFT JOIN public.schools s ON s.id = p.school_id
     WHERE l.id = target_lesson_id AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'
+      AND (p.school_id IS NULL OR s.status = 'ACTIVE')
       AND (l.school_id IS NULL OR l.school_id = p.school_id)
       AND (upper(coalesce(p.role,'')) <> 'STUDENT' OR p.content_access_enabled = true)
   );
@@ -163,8 +167,10 @@ USING (public.is_platform_super_admin()) WITH CHECK (public.is_platform_super_ad
 CREATE POLICY lessons_read_tenant ON public.lessons FOR SELECT TO authenticated
 USING (public.is_platform_super_admin() OR (
   (school_id IS NULL OR school_id = public.current_school_id())
-  AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid()
+  AND EXISTS (SELECT 1 FROM public.profiles p LEFT JOIN public.schools s ON s.id = p.school_id
+    WHERE p.id = auth.uid()
     AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'
+    AND (p.school_id IS NULL OR s.status = 'ACTIVE')
     AND (upper(coalesce(p.role,'')) <> 'STUDENT' OR p.content_access_enabled = true)
   )
 ));
