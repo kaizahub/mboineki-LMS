@@ -48,15 +48,15 @@ The function creates school invitations and privileged accounts. It uses the Sup
 From the repository folder, run:
 
 ```bash
-supabase login
-supabase link --project-ref YOUR_SUPABASE_PROJECT_REF
-supabase functions deploy tenant-admin
+npx supabase login
+npx supabase link --project-ref YOUR_SUPABASE_PROJECT_REF
+npx supabase functions deploy tenant-admin
 ```
 
 Supabase supplies `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` to hosted Edge Functions. If your project requires a custom invitation redirect, set:
 
 ```bash
-supabase secrets set APP_SITE_URL=https://YOUR-LMS-DOMAIN
+npx supabase secrets set APP_SITE_URL=https://YOUR-LMS-DOMAIN
 ```
 
 Make sure the LMS domain is listed in Supabase Authentication → URL Configuration → Redirect URLs. The function sends invitations using Supabase Auth email delivery, so configure SMTP/email delivery in Supabase if invitations are not arriving.
