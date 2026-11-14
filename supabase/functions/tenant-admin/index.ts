@@ -178,7 +178,10 @@ Deno.serve(async (req: Request) => {
     if (!isMaster) {
       if (target.school_id !== actor.school_id) return json({ error: "You cannot manage accounts belonging to another school." }, 403);
       if (target.platform_role === "SCHOOL_ADMIN") return json({ error: "Only the Master Super Admin can manage a school administrator account." }, 403);
-      const allowed = target.role === "TUTOR" ? has("manage_teachers") : has("manage_learners");
+      const targetRole = String(target.role || "").toUpperCase();
+      const allowed = targetRole === "TUTOR"
+        ? has("manage_teachers")
+        : ["STUDENT", "STUDENT_FREE"].includes(targetRole) && has("manage_learners");
       if (!allowed) return json({ error: "Your permissions do not allow you to change this account's status." }, 403);
     }
     const banDuration = status === "DISABLED" ? "876000h" : "none";
