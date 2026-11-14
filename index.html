@@ -5030,6 +5030,20 @@ async function editSubjectPrompt(id,oldName,oldLevel,oldClass){if(!isAdmin())ret
 async function deleteSubject(id){if(!isAdmin())return;const {data,error}=await sb.from("subjects").select("name,class_id,classes(name,level_id)").eq("id",id).maybeSingle();if(error){toast(error.message,"err");return;}const c=data?.classes;const level=state.levelRows.find(x=>x.id===c?.level_id)?.name;if(data&&c){const q=await sb.from("lessons").select("id",{count:"exact",head:true}).eq("subject",data.name).eq("class",c.name).eq("level",level);if(q.error){toast(q.error.message,"err");return;}if(q.count>0){toast("Lessons still use this subject. Move or delete those lessons first.","err");return;}}if(!confirm("Delete this subject?"))return;const r=await sb.from("subjects").delete().eq("id",id);if(r.error){toast(r.error.message,"err");return;}toast("Subject deleted.");await loadDataFromCloud();await openManager();}
 
 
+function viewLevelItem(levelName){
+  closeModal();
+  if(typeof filterByLevel==="function")filterByLevel(levelName);
+}
+function viewClassItem(level,className){
+  closeModal();
+  if(typeof filterByClass==="function")filterByClass(level,className);
+}
+function viewSubjectItem(level,className,subjectName){
+  closeModal();
+  if(typeof filterBySubject==="function")filterBySubject(level,className,subjectName);
+}
+
+
 /* =========================================================
    LESSON MANAGEMENT
 /* =========================================================
