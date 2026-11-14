@@ -8226,6 +8226,7 @@ function initRealtimeMedia(){
 
   const channel = sb.channel("lms-media-" + (state.profile?.school_id || state.activeSchoolId || "platform") + "-" + (state.liveRoomId || "global-classroom"),{
     config:{
+      private:true,
       broadcast:{self:false,ack:true},
       presence:{key:state.mediaSessionId}
     }
@@ -8364,7 +8365,8 @@ function initRealtimeChat(){
 
   const channel =
     sb.channel(
-      `lms-chat-${state.profile?.school_id || "platform"}-${room}`
+      `lms-chat-${state.profile?.school_id || state.activeSchoolId || "platform"}-${room}`,
+      { config: { private: true } }
     );
 
 
