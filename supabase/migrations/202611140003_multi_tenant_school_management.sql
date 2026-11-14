@@ -10,6 +10,13 @@ INSERT INTO public.platform_super_admins (user_id)
 SELECT id FROM auth.users WHERE lower(email) = 'julius.kaiza@gmail.com'
 ON CONFLICT (user_id) DO NOTHING;
 
+DO $
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.platform_super_admins) THEN
+    RAISE EXCEPTION 'The configured master administrator julius.kaiza@gmail.com was not found in Supabase Auth. Create or verify that account before applying this migration.';
+  END IF;
+END $;
+
 CREATE TABLE IF NOT EXISTS public.schools (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text NOT NULL,
@@ -276,6 +283,7 @@ BEGIN
   END LOOP;
 END $$;
 
+DROP POLICY IF EXISTS school_audit_read_scoped ON public.school_audit_logs;
 CREATE POLICY school_audit_read_scoped ON public.school_audit_logs FOR SELECT TO authenticated
 USING (public.is_platform_super_admin() OR school_id = public.current_school_id());
 
