@@ -46,7 +46,16 @@
     const { data, error } = await sb.functions.invoke("tenant-admin", {
       body: { action, ...payload }
     });
-    if (error) throw new Error(error.message || "The secure management service could not be reached.");
+    if (error) {
+      let message = error.message || "The secure management service could not be reached.";
+      try {
+        if (error.context && typeof error.context.clone === "function") {
+          const detail = await error.context.clone().json();
+          if (detail?.error) message = detail.error;
+        }
+      } catch (_) {}
+      throw new Error(message);
+    }
     if (data?.error) throw new Error(data.error);
     return data || {};
   }
