@@ -15,7 +15,8 @@ const permissionKeys = new Set([
   "viewPaidLessons", "createLessons", "editLessons",
   "deleteLessons", "changePassword", "viewNotifications",
   "upload_content", "edit_own_content", "delete_own_content",
-  "publish_content", "approve_content", "manage_school_content"
+  "publish_content", "approve_content", "manage_school_content",
+  "manage_account_passwords"
 ]);
 
 const json = (body: unknown, status = 200) =>
@@ -145,27 +146,43 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Choose Learner, Teacher or School Administrator." }, 400);
     }
 
-    const { data: inviteData, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
-      data: { name, role, school_id: schoolId },
-      redirectTo: Deno.env.get("APP_SITE_URL") || undefined
-    });
-    if (inviteError || !inviteData.user) return json({ error: inviteError?.message || "The invitation could not be created." }, 400);
-
+    const temporaryPassword = String(body.temporary_password || "");
+    if (temporaryPassword && temporaryPassword.length < 8) return json({ error: "Temporary passwords must contain at least 8 characters." }, 400);
+    if (temporaryPassword && !isMaster && !has("manage_account_passwords")) return json({ error: "The Master Super Admin has not authorised your account to set temporary passwords." }, 403);
+    const userMetadata = { name, role, school_id: schoolId };
+    const created = temporaryPassword
+      ? await admin.auth.admin.createUser({ email, password: temporaryPassword, email_confirm: true, user_metadata: { ...userMetadata, must_change_password: true } })
+      : await admin.auth.admin.inviteUserByEmail(email, { data: userMetadata, redirectTo: Deno.env.get("APP_SITE_URL") || undefined });
+    if (created.error || !created.data.user) return json({ error: created.error?.message || "The account could not be created." }, 400);
+    const newUser = created.data.user;
     const { error: profileError } = await admin.from("profiles").upsert({
-      id: inviteData.user.id, email, name, role,
-      platform_role: platformRole, school_id: schoolId,
+      id: newUser.id, email, name, role, platform_role: platformRole, school_id: schoolId,
       permissions: grantedPermissions, status: "ACTIVE"
     }, { onConflict: "id" });
-
     if (profileError) {
-      await admin.auth.admin.deleteUser(inviteData.user.id);
-      return json({ error: "The invitation was created but the LMS profile could not be saved: " + profileError.message }, 500);
+      await admin.auth.admin.deleteUser(newUser.id);
+      return json({ error: "The account was created but the LMS profile could not be saved: " + profileError.message }, 500);
     }
-
-    await audit(schoolId, "account.invited", inviteData.user.id, { email, role: platformRole === "SCHOOL_ADMIN" ? "SCHOOL_ADMIN" : role });
-    return json({ user: { id: inviteData.user.id, email, name, role, platform_role: platformRole }, message: "Invitation email sent. The user must accept the invitation and set a password." });
+    await audit(schoolId, temporaryPassword ? "account.created_with_temporary_password" : "account.invited", newUser.id, { email, role: platformRole === "SCHOOL_ADMIN" ? "SCHOOL_ADMIN" : role });
+    return json({ user: { id: newUser.id, email, name, role, platform_role: platformRole }, message: temporaryPassword ? "Account created. The user must change the temporary password at first login." : "Invitation email sent. The user must accept the invitation and set a password." });
   }
 
+  if (action === "set_temporary_password") {
+    const targetId = String(body.user_id || "");
+    const temporaryPassword = String(body.temporary_password || "");
+    if (!targetId || temporaryPassword.length < 8) return json({ error: "Select an account and provide a temporary password of at least 8 characters." }, 400);
+    if (!isMaster && !has("manage_account_passwords")) return json({ error: "The Master Super Admin has not authorised your account to set temporary passwords." }, 403);
+    const { data: target, error: targetError } = await admin.from("profiles").select("id,role,platform_role,school_id,email").eq("id", targetId).maybeSingle();
+    if (targetError || !target) return json({ error: "The selected account was not found." }, 404);
+    if (target.platform_role === "MASTER_SUPER_ADMIN") return json({ error: "The Master Super Admin password cannot be reset through school account management." }, 403);
+    if (!isMaster && (target.school_id !== actor.school_id || target.platform_role === "SCHOOL_ADMIN")) return json({ error: "You may only set temporary passwords for eligible accounts in your own school. School administrator accounts are controlled by the Master Super Admin." }, 403);
+    const { data: authTarget, error: lookupError } = await admin.auth.admin.getUserById(targetId);
+    if (lookupError || !authTarget.user) return json({ error: "The authentication account could not be found." }, 404);
+    const { error: passwordError } = await admin.auth.admin.updateUserById(targetId, { password: temporaryPassword, user_metadata: { ...(authTarget.user.user_metadata || {}), must_change_password: true } });
+    if (passwordError) return json({ error: passwordError.message }, 400);
+    await audit(target.school_id, "account.temporary_password_reset", targetId, { email: target.email });
+    return json({ success: true, message: "Temporary password set. The user must change it at next login." });
+  }
   if (action === "set_user_status") {
     const targetId = String(body.user_id || "");
     const status = String(body.status || "").toUpperCase();
