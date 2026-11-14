@@ -1703,7 +1703,15 @@ window.addEventListener(
 async function loadPublicConfiguration(){
   try{
     const {data,error}=await sb.from("platform_config").select("settings").eq("id",1).maybeSingle();
-    if(error){console.warn("Platform configuration:",error.message);return;}
+    if(error){
+      // Older production schemas may not have the optional JSON settings column.
+      if(error.code==="42703" || /column .*settings.* does not exist/i.test(error.message||"")){
+        console.warn("platform_config.settings is not installed yet; using built-in defaults. Apply the LMS schema migration to enable saved portal settings.");
+        return;
+      }
+      console.warn("Platform configuration:",error.message);
+      return;
+    }
     if(data?.settings&&typeof data.settings==="object"){
       state.config={...state.config,...data.settings};normalisePermissions();applyPortalBranding();
     }
@@ -1711,6 +1719,8 @@ async function loadPublicConfiguration(){
 }
 
 
+/* =========================================================
+   AUTHENTICATION
 /* =========================================================
    AUTHENTICATION
 /* =========================================================
@@ -2286,25 +2296,74 @@ async function safeSelect(
 
 async function loadDataFromCloud(){
   try{
-    const [cfg,lev,cls,sub,les]=await Promise.all([
+    // Load core LMS tables independently so an optional configuration column
+    // cannot prevent curriculum and lesson data from appearing.
+    const [cfg,lev,cls,sub]=await Promise.all([
       sb.from("platform_config").select("settings").eq("id",1).maybeSingle(),
       sb.from("education_levels").select("id,name").order("name"),
       sb.from("classes").select("id,level_id,name").order("name"),
-      sb.from("subjects").select("id,class_id,name").order("name"),
-      sb.from("lessons").select("id,level,class,subject,title,access,price,video_url,meet_url,zoom_url,notes,paste_content,content,created_at,updated_at").order("created_at",{ascending:true})
+      sb.from("subjects").select("id,class_id,name").order("name")
     ]);
-    for(const [n,r] of [["platform_config",cfg],["education_levels",lev],["classes",cls],["subjects",sub],["lessons",les]])if(r.error)throw Error(n+": "+r.error.message);
-    if(cfg.data?.settings&&typeof cfg.data.settings==="object"){state.config={...state.config,...cfg.data.settings};normalisePermissions();}
-    state.levelRows=lev.data||[];state.classRows=cls.data||[];state.subjectRows=sub.data||[];
-    const levels=new Map(state.levelRows.map(x=>[x.id,x.name])), classes=new Map(state.classRows.map(x=>[x.id,x]));
-    state.levels=state.levelRows.map(x=>x.name).filter(Boolean);state.classes={};state.subjects={};
-    for(const c of state.classRows){const level=levels.get(c.level_id);if(!level||!c.name)continue;(state.classes[level]??=[]).push(c.name);}
-    for(const sub of state.subjectRows){const c=classes.get(sub.class_id),level=c&&levels.get(c.level_id);if(!level||!c?.name||!sub.name)continue;const key=level+"__"+c.name;(state.subjects[key]??=[]).push(sub.name);}
-    state.lessons=(les.data||[]).map(x=>({...x,videoUrl:x.video_url||"",accessType:String(x.access||"FREE").toUpperCase(),price:Number(x.price||0),content:x.content||x.paste_content||x.notes||"",meetUrl:x.meet_url||"",zoomUrl:x.zoom_url||""}));
-    // No client-writable purchase table exists; paid content stays locked until payment verification is implemented.
+    if(lev.error)throw Error("education_levels: "+lev.error.message);
+    if(cls.error)throw Error("classes: "+cls.error.message);
+    if(sub.error)throw Error("subjects: "+sub.error.message);
+    if(cfg.error){
+      if(cfg.error.code==="42703" || /column .*settings.* does not exist/i.test(cfg.error.message||"")){
+        console.warn("platform_config.settings is missing. The LMS will use default settings until the database migration is applied.");
+      }else{
+        console.warn("platform_config could not be loaded:",cfg.error.message);
+      }
+    }else if(cfg.data?.settings&&typeof cfg.data.settings==="object"){
+      state.config={...state.config,...cfg.data.settings};normalisePermissions();
+    }
+
+    // First try the expanded lesson schema. If the additive migration has not
+    // been applied, retry against the original columns already in production.
+    let les=await sb.from("lessons")
+      .select("id,level,class,subject,title,access,price,video_url,meet_url,zoom_url,notes,paste_content,content,created_at,updated_at")
+      .order("created_at",{ascending:true});
+    if(les.error && (les.error.code==="42703" || /column .* does not exist/i.test(les.error.message||""))){
+      console.warn("Optional lesson columns are not installed yet; loading the existing lesson schema.");
+      les=await sb.from("lessons")
+        .select("id,level,class,subject,title,access,video_url,meet_url,zoom_url,notes,paste_content,created_at,updated_at")
+        .order("created_at",{ascending:true});
+    }
+    if(les.error)throw Error("lessons: "+les.error.message);
+
+    state.levelRows=lev.data||[];
+    state.classRows=cls.data||[];
+    state.subjectRows=sub.data||[];
+    const levels=new Map(state.levelRows.map(x=>[x.id,x.name]));
+    const classes=new Map(state.classRows.map(x=>[x.id,x]));
+    state.levels=state.levelRows.map(x=>x.name).filter(Boolean);
+    state.classes={};state.subjects={};
+    for(const c of state.classRows){
+      const level=levels.get(c.level_id);
+      if(!level||!c.name)continue;
+      (state.classes[level]??=[]).push(c.name);
+    }
+    for(const item of state.subjectRows){
+      const c=classes.get(item.class_id),level=c&&levels.get(c.level_id);
+      if(!level||!c?.name||!item.name)continue;
+      const key=level+"__"+c.name;
+      (state.subjects[key]??=[]).push(item.name);
+    }
+    state.lessons=(les.data||[]).map(x=>({
+      ...x,
+      videoUrl:x.video_url||"",
+      accessType:String(x.access||"FREE").toUpperCase(),
+      price:Number(x.price||0),
+      content:x.content||x.paste_content||x.notes||"",
+      meetUrl:x.meet_url||"",
+      zoomUrl:x.zoom_url||""
+    }));
+    // No client-writable purchase table exists; paid content remains locked.
     state.purchases=[];
     applyPortalBranding();
-  }catch(error){console.error("Cloud loading error:",error);toast("LMS data could not be loaded: "+(error?.message||"Check Supabase schema and RLS."),"err");}
+  }catch(error){
+    console.error("Cloud loading error:",error);
+    toast("LMS data could not be loaded: "+(error?.message||"Check Supabase schema and RLS."),"err");
+  }
 }
 
 
@@ -3153,12 +3212,16 @@ async function saveLessonStructure(lessonId,structure){
   if(!lessonId||!structure)return false;
   if(!canEditLessons()){toast("You do not have permission to edit lesson content.","err");return false;}
   const content=serializeLessonStructure(structure);
-  const result=await sb.from("lessons").update({content}).eq("id",lessonId);
-  if(result.error){toast(result.error.message,"err");return false;}
+  let result=await sb.from("lessons").update({content}).eq("id",lessonId);
+  if(result.error && (result.error.code==="42703" || /column .*content.* does not exist/i.test(result.error.message||""))){
+    result=await sb.from("lessons").update({paste_content:content}).eq("id",lessonId);
+  }
+  if(result.error){toast("Saving lesson content failed: "+result.error.message,"err");return false;}
   const index=state.lessons.findIndex(x=>x.id===lessonId);
   if(index>=0)state.lessons[index]={...state.lessons[index],content};
   return true;
 }
+
 
 function promptContentNodeDetails(
   type,
@@ -4992,22 +5055,69 @@ function updateManagerClassesDropdown(levelId){
   const rows=(state.classRows||[]).filter(x=>x.level_id===levelId);
   select.innerHTML=rows.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")||'<option value="">No classes available</option>';
 }
-async function addLevel(){if(!isAdmin()){toast("Only administrators can manage curriculum.","err");return;}const name=$("newLevelName")?.value.trim();if(!name){toast("Enter a level name.","err");return;}const {error}=await sb.from("education_levels").insert({name});if(error){toast(error.message,"err");return;}toast("Education level added.");await loadDataFromCloud();await openManager();}
-async function editLevelPrompt(id,oldName){if(!isAdmin())return;const value=prompt("Edit education level:",oldName);if(value===null)return;const name=value.trim();if(!name){toast("Level name cannot be empty.","err");return;}if(name===oldName)return;const {error}=await sb.from("education_levels").update({name}).eq("id",id);if(error){toast(error.message,"err");return;}const r=await sb.from("lessons").update({level:name}).eq("level",oldName);if(r.error)toast("Level renamed, but lesson labels need attention: "+r.error.message,"err");else toast("Education level updated.");await loadDataFromCloud();await openManager();}
-async function deleteLevel(id){
-  if(!isAdmin())return;
-  const level=state.levelRows.find(x=>x.id===id);
-  const [classesCheck,lessonsCheck]=await Promise.all([
-    sb.from("classes").select("id",{count:"exact",head:true}).eq("level_id",id),
-    sb.from("lessons").select("id",{count:"exact",head:true}).eq("level",level?.name||"")
-  ]);
-  if(classesCheck.error||lessonsCheck.error){toast(classesCheck.error?.message||lessonsCheck.error?.message,"err");return;}
-  if((classesCheck.count||0)>0||(lessonsCheck.count||0)>0){toast("This level is still used by classes or lessons. Move or remove those records first.","err");return;}
-  if(!confirm("Delete this education level?"))return;
-  const r=await sb.from("education_levels").delete().eq("id",id);
-  if(r.error){toast(r.error.message,"err");return;}
-  toast("Level deleted.");await loadDataFromCloud();await openManager();
+async function addLevel(){
+  if(!isAdmin()){toast("Only administrators can manage education levels.","err");return;}
+  const name=$("newLevelName")?.value.trim();
+  if(!name){toast("Enter an education level name.","err");return;}
+  try{
+    const result=await sb.from("education_levels").insert({name}).select("id,name").single();
+    if(result.error)throw result.error;
+    if(!result.data?.id)throw Error("Supabase did not confirm that the level was created.");
+    toast("Education level added successfully.");
+    await loadDataFromCloud();
+    await openManager();
+  }catch(error){console.error("Add education level:",error);toast("Could not add education level: "+(error.message||"Unknown database error"),"err");}
 }
+
+async function editLevelPrompt(id,oldName){
+  if(!isAdmin()){toast("Only administrators can edit education levels.","err");return;}
+  const value=prompt("Edit education level name:",oldName);
+  if(value===null)return;
+  const name=value.trim();
+  if(!name){toast("Level name cannot be empty.","err");return;}
+  if(name===oldName)return;
+  try{
+    const result=await sb.from("education_levels").update({name}).eq("id",id).select("id,name").maybeSingle();
+    if(result.error)throw result.error;
+    if(!result.data){throw Error("No education level was updated. Check that the record still exists and your Supabase admin policy permits UPDATE.");}
+    // Lessons store curriculum names as text, so keep their labels in sync.
+    const lessonUpdate=await sb.from("lessons").update({level:name}).eq("level",oldName);
+    if(lessonUpdate.error){
+      toast("Level renamed, but some lesson labels were not updated: "+lessonUpdate.error.message,"err");
+    }else{
+      toast("Education level renamed successfully.");
+    }
+    await loadDataFromCloud();
+    await openManager();
+  }catch(error){console.error("Edit education level:",error);toast("Could not edit education level: "+(error.message||"Unknown database error"),"err");}
+}
+
+async function deleteLevel(id){
+  if(!isAdmin()){toast("Only administrators can delete education levels.","err");return;}
+  try{
+    const level=state.levelRows.find(x=>x.id===id);
+    if(!level){toast("This education level is no longer in the current list. Refresh the curriculum and try again.","err");return;}
+    const [classesCheck,lessonsCheck]=await Promise.all([
+      sb.from("classes").select("id",{count:"exact",head:true}).eq("level_id",id),
+      sb.from("lessons").select("id",{count:"exact",head:true}).eq("level",level.name)
+    ]);
+    if(classesCheck.error)throw classesCheck.error;
+    if(lessonsCheck.error)throw lessonsCheck.error;
+    if((classesCheck.count||0)>0 || (lessonsCheck.count||0)>0){
+      toast("Cannot delete this level: it is still used by one or more classes or lessons. Remove or move those records first.","err");
+      return;
+    }
+    if(!confirm("Permanently delete the education level '"+level.name+"'?"))return;
+    const result=await sb.from("education_levels").delete().eq("id",id).select("id").maybeSingle();
+    if(result.error)throw result.error;
+    if(!result.data){throw Error("No education level was deleted. Check that the record still exists and your Supabase admin policy permits DELETE.");}
+    toast("Education level deleted successfully.");
+    await loadDataFromCloud();
+    await openManager();
+  }catch(error){console.error("Delete education level:",error);toast("Could not delete education level: "+(error.message||"Unknown database error"),"err");}
+}
+
+
 async function addClass(){if(!isAdmin())return;const level_id=$("targetLevelSelect")?.value,name=$("newClassName")?.value.trim();if(!level_id||!name){toast("Select a level and enter a class name.","err");return;}const {error}=await sb.from("classes").insert({level_id,name});if(error){toast(error.message,"err");return;}toast("Class added.");await loadDataFromCloud();await openManager();}
 async function editClassPrompt(id,oldName,oldLevel){if(!isAdmin())return;const value=prompt("Edit class name:",oldName);if(value===null)return;const name=value.trim();if(!name){toast("Class name cannot be empty.","err");return;}if(name===oldName)return;const {error}=await sb.from("classes").update({name}).eq("id",id);if(error){toast(error.message,"err");return;}const r=await sb.from("lessons").update({class:name}).eq("class",oldName).eq("level",oldLevel);if(r.error)toast("Class renamed, but lesson labels need attention: "+r.error.message,"err");else toast("Class updated.");await loadDataFromCloud();await openManager();}
 async function deleteClass(id){
