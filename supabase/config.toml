@@ -1,0 +1,4 @@
+project_id = "mboineki-lms"
+
+[functions.tenant-admin]
+verify_jwt = true

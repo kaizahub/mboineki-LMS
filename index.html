@@ -2319,14 +2319,22 @@ async function loadDataFromCloud(){
 
     // First try the expanded lesson schema. If the additive migration has not
     // been applied, retry against the original columns already in production.
-    let les=await sb.from("lessons")
-      .select("id,level,class,subject,title,access,price,video_url,meet_url,zoom_url,notes,paste_content,content,created_at,updated_at")
+    let lessonQuery=sb.from("lessons")
+      .select("id,school_id,level,class,subject,title,access,price,video_url,meet_url,zoom_url,notes,paste_content,content,created_at,updated_at")
       .order("created_at",{ascending:true});
+    if(state.profile?.platform_role === "MASTER_SUPER_ADMIN" && state.activeSchoolId){
+      lessonQuery=lessonQuery.eq("school_id",state.activeSchoolId);
+    }
+    let les=await lessonQuery;
     if(les.error && (les.error.code==="42703" || /column .* does not exist/i.test(les.error.message||""))){
       console.warn("Optional lesson columns are not installed yet; loading the existing lesson schema.");
-      les=await sb.from("lessons")
-        .select("id,level,class,subject,title,access,video_url,meet_url,zoom_url,notes,paste_content,created_at,updated_at")
+      let legacyLessonQuery=sb.from("lessons")
+        .select("id,school_id,level,class,subject,title,access,video_url,meet_url,zoom_url,notes,paste_content,created_at,updated_at")
         .order("created_at",{ascending:true});
+      if(state.profile?.platform_role === "MASTER_SUPER_ADMIN" && state.activeSchoolId){
+        legacyLessonQuery=legacyLessonQuery.eq("school_id",state.activeSchoolId);
+      }
+      les=await legacyLessonQuery;
     }
     if(les.error)throw Error("lessons: "+les.error.message);
 
@@ -2357,8 +2365,20 @@ async function loadDataFromCloud(){
       meetUrl:x.meet_url||"",
       zoomUrl:x.zoom_url||""
     }));
-    // No client-writable purchase table exists; paid content remains locked.
-    state.purchases=[];
+    // Paid lesson visibility is backed by tenant-scoped grants. School administrators
+    // and the platform master can manage/view all paid content in their authorised scope.
+    if(String(state.profile?.role || "").toUpperCase() === "ADMIN"){
+      state.purchases = state.lessons
+        .filter(x => String(x.accessType || "").toUpperCase() === "PAID")
+        .map(x => ({lesson_id:x.id,status:"PAID"}));
+    }else{
+      const grants = await sb.from("learner_lesson_access")
+        .select("lesson_id")
+        .eq("learner_id", currentUserId())
+        .eq("enabled", true);
+      state.purchases = grants.error ? [] : (grants.data || [])
+        .map(x => ({lesson_id:x.lesson_id,status:"PAID"}));
+    }
     applyPortalBranding();
   }catch(error){
     console.error("Cloud loading error:",error);
@@ -5729,7 +5749,11 @@ async function saveLesson(
     access:accessType,
     price:accessType === "PAID" ? price : 0,
     content,
-    notes:entered
+    notes:entered,
+    school_id: existingLesson?.school_id ||
+      (state.profile?.platform_role === "MASTER_SUPER_ADMIN"
+        ? (state.activeSchoolId || null)
+        : (state.profile?.school_id || null))
   };
 
 
@@ -5742,6 +5766,7 @@ async function saveLesson(
       const legacyPayload={...payload,paste_content:content,notes:entered};
       delete legacyPayload.content;
       delete legacyPayload.price;
+      delete legacyPayload.school_id;
       saveResult=await sb.from("lessons").upsert(legacyPayload).select();
     }
     if(saveResult.error){
@@ -8207,8 +8232,9 @@ function initRealtimeMedia(){
   state.mediaReady = false;
   state.mediaPresence = new Map();
 
-  const channel = sb.channel("lms-media-" + (state.liveRoomId || "global-classroom"),{
+  const channel = sb.channel("lms-media-" + (state.profile?.school_id || state.activeSchoolId || "platform") + "-" + (state.liveRoomId || "global-classroom"),{
     config:{
+      private:true,
       broadcast:{self:false,ack:true},
       presence:{key:state.mediaSessionId}
     }
@@ -8347,7 +8373,8 @@ function initRealtimeChat(){
 
   const channel =
     sb.channel(
-      `lms-chat-${room}`
+      `lms-chat-${state.profile?.school_id || state.activeSchoolId || "platform"}-${room}`,
+      { config: { private: true } }
     );
 
 
@@ -8962,6 +8989,7 @@ window.updateManagerClassesDropdown =
 
   
 </script>
+<script src="tenant-management.js" defer></script>
 <script src="classroom-suite.js" defer></script>
 </body>
 </html>
