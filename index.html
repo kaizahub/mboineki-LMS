@@ -1364,7 +1364,7 @@ function hasPermission(permission){
 
 
 function canManageUsers(){
-  return isAdmin() || (isSchoolAdmin() && hasPermission("manageLearners"));
+  return isAdmin() || (isSchoolAdmin() && (hasPermission("manageLearners") || hasPermission("inviteLearners") || hasPermission("inviteTeachers")));
 }
 
 
@@ -1744,7 +1744,7 @@ async function completeSignIn(
   state.profile = profile;
   state.school = null;
 
-  if(String(profile.role || "").toUpperCase() === "ADMIN" && profile.school_id){
+  if(profile.school_id){
     if(!profile.school_id){
       await sb.auth.signOut();
       toast("This school administrator account is not assigned to a school. Contact the platform super administrator.","err");
@@ -1757,6 +1757,10 @@ async function completeSignIn(
       return;
     }
     state.school=school;
+  }else if(!isMasterAdmin && String(profile.role || "").toUpperCase() === "ADMIN"){
+    await sb.auth.signOut();
+    toast("Administrator account is not assigned to a school. Contact the platform super administrator.","err");
+    return;
   }
 
   await loadDataFromCloud();
@@ -1860,124 +1864,8 @@ async function login(event){
 
 
 async function signup(event){
-
-  event.preventDefault();
-
-
-  if(
-    state.config.allowSignups === false
-  ){
-
-    toast(
-      "New user registrations are currently disabled by the administrator.",
-      "err"
-    );
-
-    return;
-
-  }
-
-
-  const name =
-    $("signupName")
-      .value
-      .trim();
-
-  const email =
-    $("signupEmail")
-      .value
-      .trim()
-      .toLowerCase();
-
-  const password =
-    $("signupPassword")
-      .value;
-
-  const requestedRole =
-    $("signupRole")
-      .value;
-
-
-  /*
-    Self-signup can NEVER create ADMIN.
-  */
-
-  const safeRole =
-    requestedRole === "TUTOR"
-      ? "TUTOR"
-      : "STUDENT";
-
-
-  if(
-    email ===
-    CONFIG.MASTER_ADMIN_EMAIL
-      .toLowerCase()
-  ){
-
-    toast(
-      "The master administrator account already exists. Sign in with the administrator account.",
-      "err"
-    );
-
-    return;
-
-  }
-
-
-  const {
-    data,
-    error
-  } =
-    await sb.auth.signUp({
-
-      email,
-
-      password,
-
-      options:{
-        data:{
-          name,
-          role:safeRole
-        }
-      }
-
-    });
-
-
-  if(error){
-
-    toast(
-      error.message,
-      "err"
-    );
-
-    return;
-
-  }
-
-
-  if(
-    data.user &&
-    data.session
-  ){
-
-    await completeSignIn(
-      data.user
-    );
-
-  }else{
-
-    showAuth("login");
-
-    $("loginEmail").value =
-      email;
-
-    toast(
-      "Account created. Check your email if email confirmation is enabled."
-    );
-
-  }
-
+  if(event) event.preventDefault();
+  toast("Learner and teacher accounts are created by an authorized school administrator. Ask your school for an invitation link.", "err");
 }
 
 
@@ -2416,13 +2304,9 @@ function bootUI(){
 
   if($("profileRole")){
 
-    $("profileRole")
-      .textContent =
-        `${currentRole()} · ${
-          isDisabled()
-            ? "DISABLED"
-            : "ACTIVE"
-        }`;
+    $("profileRole").textContent =
+      (isAdmin() ? "PLATFORM SUPER ADMIN" : isSchoolAdmin() ? "SCHOOL ADMIN" : currentRole()) +
+      " · " + (isDisabled() ? "DISABLED" : "ACTIVE");
 
   }
 
@@ -5610,7 +5494,7 @@ async function saveLesson(
     price:accessType === "PAID" ? price : 0,
     content,
     notes:entered,
-    school_id: isSchoolAdmin() ? state.profile?.school_id : null
+    school_id: isAdmin() ? null : (state.profile?.school_id || null)
   };
 
 
