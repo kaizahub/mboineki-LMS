@@ -234,18 +234,16 @@ Deno.serve(async (req: Request) => {
     const requested = (body.permissions && typeof body.permissions === "object") ? body.permissions as Record<string, unknown> : {};
     const teacherKeys = new Set(["viewCurriculum","viewLessons","viewPaidLessons","createLessons","editLessons","deleteLessons","upload_content","edit_own_content","delete_own_content","publish_content","liveStudio","camera","microphone","screen","chat","whiteboard","sharePlatform","changePassword","viewNotifications"]);
     const { data: target, error: lookupError } = await admin.from("profiles")
-      .select("id,school_id,role,platform_role").eq("id", targetId).maybeSingle();
+      .select("id,school_id,role,platform_role,permissions").eq("id", targetId).maybeSingle();
     if (lookupError || !target || target.platform_role === "SCHOOL_ADMIN" || String(target.role).toUpperCase() !== "TUTOR") {
       return json({ error: "The selected teacher account was not found." }, 404);
     }
+    if (!isMaster && !has("manage_teachers")) return json({ error: "Your Master Super Admin has not granted teacher-management authority." }, 403);
     if (!isMaster && target.school_id !== actor.school_id) return json({ error: "You cannot manage a teacher from another school." }, 403);
-    const next: Record<string, boolean> = {};
-    for (const [key, value] of Object.entries(requested)) {
-      if (!teacherKeys.has(key) || typeof value !== "boolean") continue;
-      if (!isMaster && value === true && !has(key)) {
-        return json({ error: "Your Master Super Admin has not delegated permission: " + key }, 403);
-      }
-      next[key] = value;
+    const next: Record<string, boolean> = { ...((target.permissions && typeof target.permissions === "object") ? target.permissions : {}) };
+    for (const key of teacherKeys) {
+      if (!isMaster && !has(key)) continue; // Preserve powers this administrator was not delegated.
+      if (typeof requested[key] === "boolean") next[key] = requested[key];
     }
     const { error } = await admin.from("profiles").update({ permissions: next }).eq("id", targetId);
     if (error) return json({ error: error.message }, 400);
