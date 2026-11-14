@@ -79,7 +79,7 @@ Deno.serve(async (req) => {
         name, slug, contact_email: String(body.contact_email || "").trim() || null,
         contact_phone: String(body.contact_phone || "").trim() || null,
         address: String(body.address || "").trim() || null,
-        admin_permissions: { ...permissionDefaults, ...(body.admin_permissions || {}) },
+        admin_permissions: { ...permissionDefaults, ...((body.admin_permissions && typeof body.admin_permissions === "object") ? body.admin_permissions as Record<string, boolean> : {}) },
         created_by: callerId,
       }).select("*").single();
       if (error) return json({ error: error.message }, 400);
@@ -140,6 +140,7 @@ Deno.serve(async (req) => {
       const { data: target, error: targetError } = await adminClient.from("profiles").select("id,role,school_id,email").eq("id", targetId).maybeSingle();
       if (targetError || !target) return json({ error: "User not found." }, 404);
       if (target.role === "ADMIN" || target.role === "SCHOOL_ADMIN") return json({ error: "School administrators and platform administrators cannot be changed through learner controls." }, 403);
+      if (action === "set_content_access" && target.role !== "STUDENT") return json({ error: "Content access controls apply to learner accounts only." }, 403);
       if (!isRoot && target.school_id !== callerProfile.school_id) return json({ error: "You cannot manage a learner from another school." }, 403);
       const school = await getSchool(target.school_id || schoolId);
       if (action === "set_user_status") {
