@@ -910,7 +910,7 @@ Select an item from the curriculum tree.
 <button
   id="userManagementBtn"
   class="btn warn"
-  onclick="openUserManagementModal()"
+  onclick="window.location.href='/management.html'"
 >
 👥 Manage Accounts
 </button>
@@ -1078,6 +1078,7 @@ const state = {
   authUser:null,
 
   profile:null,
+  school:null,
 
   levels:[],
   levelRows:[],
@@ -1292,6 +1293,11 @@ function isAdmin(){
 }
 
 
+function isSchoolAdmin(){
+  return currentRole() === "SCHOOL_ADMIN";
+}
+
+
 function isTutor(){
 
   return currentRole() === "TUTOR";
@@ -1334,88 +1340,58 @@ function currentUserId(){
    PERMISSION ENGINE
 ========================================================= */
 function permissionRole(){
-
-  if(isAdmin()){
-    return "ADMIN";
-  }
-
-  if(isTutor()){
-    return "TUTOR";
-  }
-
+  if(isAdmin()) return "ADMIN";
+  if(isTutor()) return "TUTOR";
   return "STUDENT";
-
 }
 
 
-function hasPermission(
-  permission
-){
-
-  if(isAdmin()){
-    return true;
+function hasPermission(permission){
+  if(isAdmin()) return true;
+  if(isSchoolAdmin()){
+    const map={
+      createLessons:"can_manage_lessons",editLessons:"can_manage_lessons",
+      deleteLessons:"can_manage_lessons",manageCurriculum:"can_manage_curriculum",
+      manageLearners:"can_manage_learners",manageContentAccess:"can_manage_content_access",
+      inviteLearners:"can_invite_learners",inviteTeachers:"can_invite_teachers",
+      viewReports:"can_view_reports"
+    };
+    const key=map[permission]||permission;
+    return state.school?.status==="ACTIVE" && state.school?.admin_permissions?.[key]===true;
   }
-
-  const role =
-    permissionRole();
-
+  const role=permissionRole();
   normalisePermissions();
-
-  return (
-    state.config
-      .permissions?.[role]?.[permission]
-    === true
-  );
-
+  return state.config.permissions?.[role]?.[permission]===true;
 }
 
 
 function canManageUsers(){
-
-  return isAdmin();
-
+  return isAdmin() || (isSchoolAdmin() && hasPermission("manageLearners"));
 }
 
 
 function canManageSettings(){
-
   return isAdmin();
-
 }
 
 
 function canManageCurriculum(){
-  return isAdmin();
+  return isAdmin() || (isSchoolAdmin() && hasPermission("manageCurriculum"));
 }
 
 
 function canCreateLessons(){
-
-  return (
-    isAdmin() ||
-    hasPermission("createLessons")
-  );
-
+  return isAdmin() || (isSchoolAdmin() && hasPermission("createLessons")) || (isTutor() && hasPermission("createLessons"));
 }
 
 
 function canEditLessons(){
-
-  return (
-    isAdmin() ||
-    hasPermission("editLessons")
-  );
-
+  return isAdmin() || (isSchoolAdmin() && hasPermission("editLessons")) || (isTutor() && hasPermission("editLessons"));
 }
 
 
 function canDeleteLessons(){
-
-  return (
-    isAdmin() ||
-    hasPermission("deleteLessons")
-  );
-
+  return isAdmin() || (isSchoolAdmin() && hasPermission("deleteLessons")) || (isTutor() && hasPermission("deleteLessons"));
 }
 
 
@@ -1434,138 +1410,29 @@ function canOpenLiveStudio(){
 ========================================================= */
 
 function applyPermissionsToUI(){
-
   normalisePermissions();
-
-  const role =
-    currentRole();
-
-  const student =
-    role === "STUDENT";
-
-  const tutor =
-    role === "TUTOR";
-
-  const admin =
-    role === "ADMIN";
-
-
-  const setVisible =
-    (id, visible) => {
-
-      const element = $(id);
-
-      if(element){
-        element.classList.toggle(
-          "hidden",
-          !visible
-        );
-      }
-
-    };
-
-
-  setVisible(
-    "liveStudioButton",
-    admin ||
-    hasPermission("liveStudio")
-  );
-
-
-  setVisible(
-    "mainShareButton",
-    admin ||
-    hasPermission("sharePlatform")
-  );
-
-
-  setVisible(
-    "sidebarShareButton",
-    admin ||
-    hasPermission("sharePlatform")
-  );
-
-
-  setVisible(
-    "passwordButton",
-    admin ||
-    hasPermission("changePassword")
-  );
-
-
-  setVisible(
-    "curriculumManagerButton",
-    admin ||
-    hasPermission("manageCurriculum")
-  );
-
-
-  setVisible(
-    "addLessonButton",
-    admin ||
-    hasPermission("createLessons")
-  );
-
-
-  setVisible(
-    "userManagementBtn",
-    admin
-  );
-
-
-  setVisible(
-    "platformSettingsBtn",
-    admin
-  );
-
-
-  const tools =
-    $("adminTools");
-
-  if(tools){
-
-    const hasAny =
-      admin ||
-      canManageCurriculum() ||
-      canCreateLessons();
-
-    tools.classList.toggle(
-      "hidden",
-      !hasAny
-    );
-
-  }
-
-
-  /*
-    Students are learners even if the
-    database contains STUDENT_FREE.
-  */
-
-  if(student){
-
-    document.body
-      .dataset.portalRole =
-      "learner";
-
-  }
-
-  if(tutor){
-
-    document.body
-      .dataset.portalRole =
-      "tutor";
-
-  }
-
-  if(admin){
-
-    document.body
-      .dataset.portalRole =
-      "admin";
-
-  }
-
+  const role=currentRole();
+  const student=role==="STUDENT";
+  const tutor=role==="TUTOR";
+  const schoolAdmin=role==="SCHOOL_ADMIN";
+  const admin=role==="ADMIN";
+  const setVisible=(id,visible)=>{const el=$(id);if(el)el.classList.toggle("hidden",!visible);};
+  setVisible("liveStudioButton",admin||hasPermission("liveStudio"));
+  setVisible("mainShareButton",admin||hasPermission("sharePlatform"));
+  setVisible("sidebarShareButton",admin||hasPermission("sharePlatform"));
+  setVisible("passwordButton",admin||hasPermission("changePassword"));
+  setVisible("curriculumManagerButton",admin||canManageCurriculum());
+  setVisible("addLessonButton",admin||canCreateLessons());
+  setVisible("userManagementBtn",canManageUsers());
+  setVisible("platformSettingsBtn",admin);
+  const tools=$("adminTools");
+  if(tools)tools.classList.toggle("hidden",!(admin||canManageCurriculum()||canCreateLessons()||canManageUsers()));
+  if(student)document.body.dataset.portalRole="learner";
+  if(tutor)document.body.dataset.portalRole="tutor";
+  if(schoolAdmin)document.body.dataset.portalRole="school-admin";
+  if(admin)document.body.dataset.portalRole="admin";
+  const badge=$("roleBadge");
+  if(badge)badge.textContent=admin?"SUPER ADMIN":schoolAdmin?"SCHOOL ADMIN":tutor?"TUTOR":"LEARNER";
 }
 
 
@@ -1673,6 +1540,7 @@ async function init(){
 
         state.authUser = null;
         state.profile = null;
+        state.school = null;
 
         $("app")
           ?.classList.add("hidden");
@@ -1875,9 +1743,23 @@ async function completeSignIn(
   }
 
 
-  state.profile =
-    profile;
+  state.profile = profile;
+  state.school = null;
 
+  if(String(profile.role || "").toUpperCase() === "SCHOOL_ADMIN"){
+    if(!profile.school_id){
+      await sb.auth.signOut();
+      toast("This school administrator account is not assigned to a school. Contact the platform super administrator.","err");
+      return;
+    }
+    const {data:school,error:schoolError}=await sb.from("schools").select("*").eq("id",profile.school_id).maybeSingle();
+    if(schoolError || !school || school.status!=="ACTIVE"){
+      await sb.auth.signOut();
+      toast(schoolError?.message || "This school is not active. Contact the platform super administrator.","err");
+      return;
+    }
+    state.school=school;
+  }
 
   await loadDataFromCloud();
 
@@ -5027,7 +4909,7 @@ async function simulateSuccessfulPurchase(){toast("No payment was verified; no p
 ========================================================= */
 
 async function openManager(){
-  if(!isAdmin()){toast("Only administrators can manage education levels, classes and subjects.","err");return;}
+  if(!canManageCurriculum()){toast("Your account does not have curriculum management permission.","err");return;}
   try{
     const [lr,cr,sr]=await Promise.all([
       sb.from("education_levels").select("id,name").order("name"),
@@ -5056,7 +4938,7 @@ function updateManagerClassesDropdown(levelId){
   select.innerHTML=rows.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")||'<option value="">No classes available</option>';
 }
 async function addLevel(){
-  if(!isAdmin()){toast("Only administrators can manage education levels.","err");return;}
+  if(!canManageCurriculum()){toast("Curriculum management is not enabled for this account.","err");return;}
   const name=$("newLevelName")?.value.trim();
   if(!name){toast("Enter an education level name.","err");return;}
   try{
@@ -5070,7 +4952,7 @@ async function addLevel(){
 }
 
 async function editLevelPrompt(id,oldName){
-  if(!isAdmin()){toast("Only administrators can edit education levels.","err");return;}
+  if(!canManageCurriculum()){toast("Curriculum management is not enabled for this account.","err");return;}
   const value=prompt("Edit education level name:",oldName);
   if(value===null)return;
   const name=value.trim();
@@ -5093,7 +4975,7 @@ async function editLevelPrompt(id,oldName){
 }
 
 async function deleteLevel(id){
-  if(!isAdmin()){toast("Only administrators can delete education levels.","err");return;}
+  if(!canManageCurriculum()){toast("Curriculum management is not enabled for this account.","err");return;}
   try{
     const level=state.levelRows.find(x=>x.id===id);
     if(!level){toast("This education level is no longer in the current list. Refresh the curriculum and try again.","err");return;}
@@ -5120,7 +5002,7 @@ async function deleteLevel(id){
 
 function normalizeClassName(value){return String(value||"").trim().replace(/\s+/g," ").toLocaleLowerCase();}
 async function addClass(){
-  if(!isAdmin())return;
+  if(!canManageCurriculum())return;
   const level_id=$("targetLevelSelect")?.value,name=$("newClassName")?.value.trim();
   if(!level_id||!name){toast("Select a level and enter a class name.","err");return;}
   const duplicate=(state.classRows||[]).find(x=>normalizeClassName(x.name)===normalizeClassName(name));
@@ -5138,7 +5020,7 @@ async function addClass(){
   }catch(error){console.error("Add class:",error);toast("Could not add class: "+(error.message||"Database error"),"err");}
 }
 async function editClassPrompt(id,oldName,oldLevel){
-  if(!isAdmin())return;
+  if(!canManageCurriculum())return;
   const cls=state.classRows.find(x=>x.id===id);
   if(!cls){toast("This class could not be found. Refresh the list and try again.","err");return;}
   const value=prompt("Edit class name:",oldName);if(value===null)return;
@@ -5157,7 +5039,7 @@ async function editClassPrompt(id,oldName,oldLevel){
   }catch(error){console.error("Edit class:",error);toast("Could not update class: "+(error.message||"Database error"),"err");}
 }
 async function deleteClass(id){
-  if(!isAdmin())return;
+  if(!canManageCurriculum())return;
   try{
     const cls=state.classRows.find(x=>x.id===id);
     if(!cls)throw Error("This class is no longer in the list. Refresh and try again.");
@@ -5181,9 +5063,9 @@ async function deleteClass(id){
     await loadDataFromCloud();await openManager();
   }catch(error){console.error("Delete class:",error);toast("Could not delete class: "+(error.message||"Database error"),"err");}
 }
-async function addSubject(){if(!isAdmin())return;const class_id=$("subClassSelect")?.value,name=$("newSubjectName")?.value.trim();if(!class_id||!name){toast("Select a class and enter a subject name.","err");return;}const {error}=await sb.from("subjects").insert({class_id,name});if(error){toast(error.message,"err");return;}toast("Subject added.");await loadDataFromCloud();await openManager();}
-async function editSubjectPrompt(id,oldName,oldLevel,oldClass){if(!isAdmin())return;const value=prompt("Edit subject name:",oldName);if(value===null)return;const name=value.trim();if(!name){toast("Subject name cannot be empty.","err");return;}if(name===oldName)return;const {error}=await sb.from("subjects").update({name}).eq("id",id);if(error){toast(error.message,"err");return;}const r=await sb.from("lessons").update({subject:name}).eq("subject",oldName).eq("level",oldLevel).eq("class",oldClass);if(r.error)toast("Subject renamed, but lesson labels need attention: "+r.error.message,"err");else toast("Subject updated.");await loadDataFromCloud();await openManager();}
-async function deleteSubject(id){if(!isAdmin())return;const {data,error}=await sb.from("subjects").select("name,class_id,classes(name,level_id)").eq("id",id).maybeSingle();if(error){toast(error.message,"err");return;}const c=data?.classes;const level=state.levelRows.find(x=>x.id===c?.level_id)?.name;if(data&&c){const q=await sb.from("lessons").select("id",{count:"exact",head:true}).eq("subject",data.name).eq("class",c.name).eq("level",level);if(q.error){toast(q.error.message,"err");return;}if(q.count>0){toast("Lessons still use this subject. Move or delete those lessons first.","err");return;}}if(!confirm("Delete this subject?"))return;const r=await sb.from("subjects").delete().eq("id",id);if(r.error){toast(r.error.message,"err");return;}toast("Subject deleted.");await loadDataFromCloud();await openManager();}
+async function addSubject(){if(!canManageCurriculum())return;const class_id=$("subClassSelect")?.value,name=$("newSubjectName")?.value.trim();if(!class_id||!name){toast("Select a class and enter a subject name.","err");return;}const {error}=await sb.from("subjects").insert({class_id,name});if(error){toast(error.message,"err");return;}toast("Subject added.");await loadDataFromCloud();await openManager();}
+async function editSubjectPrompt(id,oldName,oldLevel,oldClass){if(!canManageCurriculum())return;const value=prompt("Edit subject name:",oldName);if(value===null)return;const name=value.trim();if(!name){toast("Subject name cannot be empty.","err");return;}if(name===oldName)return;const {error}=await sb.from("subjects").update({name}).eq("id",id);if(error){toast(error.message,"err");return;}const r=await sb.from("lessons").update({subject:name}).eq("subject",oldName).eq("level",oldLevel).eq("class",oldClass);if(r.error)toast("Subject renamed, but lesson labels need attention: "+r.error.message,"err");else toast("Subject updated.");await loadDataFromCloud();await openManager();}
+async function deleteSubject(id){if(!canManageCurriculum())return;const {data,error}=await sb.from("subjects").select("name,class_id,classes(name,level_id)").eq("id",id).maybeSingle();if(error){toast(error.message,"err");return;}const c=data?.classes;const level=state.levelRows.find(x=>x.id===c?.level_id)?.name;if(data&&c){const q=await sb.from("lessons").select("id",{count:"exact",head:true}).eq("subject",data.name).eq("class",c.name).eq("level",level);if(q.error){toast(q.error.message,"err");return;}if(q.count>0){toast("Lessons still use this subject. Move or delete those lessons first.","err");return;}}if(!confirm("Delete this subject?"))return;const r=await sb.from("subjects").delete().eq("id",id);if(r.error){toast(r.error.message,"err");return;}toast("Subject deleted.");await loadDataFromCloud();await openManager();}
 
 
 function viewLevelItem(levelName){
@@ -5729,7 +5611,8 @@ async function saveLesson(
     access:accessType,
     price:accessType === "PAID" ? price : 0,
     content,
-    notes:entered
+    notes:entered,
+    school_id: isSchoolAdmin() ? state.profile?.school_id : null
   };
 
 
@@ -7350,7 +7233,7 @@ function openLiveStudio(){
               ? "(Tutor)"
               : isAdmin()
                 ? "(Administrator)"
-                : "(Learner)"
+                : isSchoolAdmin() ? "(School Administrator)" : "(Learner)"
           }
 
         </div>
