@@ -59,15 +59,19 @@ CREATE POLICY content_resources_insert
 ON public.content_resources FOR INSERT TO authenticated
 WITH CHECK (
   uploaded_by = auth.uid()
-  AND school_id = public.current_user_school_id()
-  AND public.is_active_school_member()
-  AND EXISTS (
-    SELECT 1 FROM public.profiles p
-    WHERE p.id = auth.uid()
-      AND (
-        p.platform_role = 'MASTER_SUPER_ADMIN'
-        OR coalesce((p.permissions ->> 'upload_content')::boolean,false)
+  AND (
+    (public.is_master_super_admin() AND EXISTS (
+      SELECT 1 FROM public.schools s WHERE s.id = (storage.foldername(name))[1]::uuid
+    ))
+    OR (
+      school_id = public.current_user_school_id()
+      AND public.is_active_school_member()
+      AND EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id = auth.uid()
+          AND coalesce((p.permissions ->> 'upload_content')::boolean,false)
       )
+    )
   )
 );
 
@@ -152,13 +156,19 @@ CREATE POLICY school_content_upload
 ON storage.objects FOR INSERT TO authenticated
 WITH CHECK (
   bucket_id = 'school-content'
-  AND (storage.foldername(name))[1] = public.current_user_school_id()::text
-  AND (storage.foldername(name))[2] = auth.uid()::text
-  AND public.is_active_school_member()
-  AND EXISTS (
-    SELECT 1 FROM public.profiles p WHERE p.id=auth.uid()
-      AND (p.platform_role='MASTER_SUPER_ADMIN'
-        OR coalesce((p.permissions ->> 'upload_content')::boolean,false))
+  AND (
+    (public.is_master_super_admin() AND EXISTS (
+      SELECT 1 FROM public.schools s WHERE s.id = (storage.foldername(name))[1]::uuid
+    ))
+    OR (
+      (storage.foldername(name))[1] = public.current_user_school_id()::text
+      AND (storage.foldername(name))[2] = auth.uid()::text
+      AND public.is_active_school_member()
+      AND EXISTS (
+        SELECT 1 FROM public.profiles p WHERE p.id=auth.uid()
+          AND coalesce((p.permissions ->> 'upload_content')::boolean,false)
+      )
+    )
   )
 );
 
