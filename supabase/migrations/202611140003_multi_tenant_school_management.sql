@@ -228,7 +228,7 @@ END $$;
 -- Curriculum remains shared across tenants. School administrators can modify it
 -- only when the platform super administrator explicitly grants that permission.
 DO $$
-DECLARE t text;
+DECLARE t text; pol record;
 BEGIN
   FOREACH t IN ARRAY ARRAY['education_levels','classes','subjects'] LOOP
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t);
