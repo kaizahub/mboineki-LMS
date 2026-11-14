@@ -453,7 +453,7 @@ USING (
   )
 );
 
-DO $
+DO $$
 DECLARE
   table_name text;
 BEGIN
