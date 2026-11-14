@@ -169,7 +169,7 @@ Deno.serve(async (req: Request) => {
   if (action === "set_user_status") {
     const targetId = String(body.user_id || "");
     const status = String(body.status || "").toUpperCase();
-    if (!targetId || !["ACTIVE", "DISABLED"].includes(status)) return json({ error: "A valid account and status are required." }, 400);
+    if (!targetId || !["ACTIVE", "DISABLED", "SUSPENDED"].includes(status)) return json({ error: "A valid account and status are required." }, 400);
     const { data: target, error } = await admin.from("profiles")
       .select("id,role,platform_role,school_id,email")
       .eq("id", targetId).maybeSingle();
@@ -184,13 +184,35 @@ Deno.serve(async (req: Request) => {
         : ["STUDENT", "STUDENT_FREE"].includes(targetRole) && has("manage_learners");
       if (!allowed) return json({ error: "Your permissions do not allow you to change this account's status." }, 403);
     }
-    const banDuration = status === "DISABLED" ? "876000h" : "none";
+    const banDuration = status === "ACTIVE" ? "none" : "876000h";
     const { error: authUpdateError } = await admin.auth.admin.updateUserById(targetId, { ban_duration: banDuration });
     if (authUpdateError) return json({ error: authUpdateError.message }, 400);
     const { error: profileUpdateError } = await admin.from("profiles").update({ status }).eq("id", targetId);
     if (profileUpdateError) return json({ error: profileUpdateError.message }, 400);
     await audit(target.school_id, "account.status_changed", targetId, { status });
     return json({ success: true, status });
+  }
+
+  if (action === "delete_user") {
+    const targetId = String(body.user_id || "");
+    if (!targetId) return json({ error: "Select an account to delete." }, 400);
+    const { data: target, error: lookupError } = await admin.from("profiles")
+      .select("id,role,platform_role,school_id,email")
+      .eq("id", targetId).maybeSingle();
+    if (lookupError || !target) return json({ error: "The selected account was not found." }, 404);
+    if (target.platform_role === "MASTER_SUPER_ADMIN") {
+      return json({ error: "The Master Super Admin account is protected and cannot be deleted here." }, 403);
+    }
+    if (!isMaster) {
+      const isLearner = ["STUDENT", "STUDENT_FREE"].includes(String(target.role || "").toUpperCase());
+      if (!isLearner || target.platform_role === "SCHOOL_ADMIN" || target.school_id !== actor.school_id || !has("manage_learners")) {
+        return json({ error: "You may delete only learner accounts in your own school when learner-management permission has been granted." }, 403);
+      }
+    }
+    await audit(target.school_id, "account.deleted", targetId, { email: target.email, role: target.role });
+    const { error: deleteError } = await admin.auth.admin.deleteUser(targetId);
+    if (deleteError) return json({ error: "The account could not be deleted: " + deleteError.message }, 400);
+    return json({ success: true, deleted_user_id: targetId });
   }
 
   if (action === "set_school_admin_permissions") {
