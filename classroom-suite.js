@@ -153,8 +153,29 @@ function initRealtime(){
 function initMboinekiClassroomBoard(){
  canvas=el('whiteboardCanvas');if(!canvas)return;ctx=canvas.getContext('2d');stage=el('classroomResourceStage');if(!ctx)return;
  buildToolbar();render();canvas.onpointerdown=pointerDown;canvas.onpointermove=pointerMove;canvas.onpointerup=pointerUp;canvas.onpointercancel=pointerUp;canvas.onlostpointercapture=pointerUp;
- initRealtime();initMapControls();
+ initBoardExpansion();initRealtime();initMapControls();
  if(!canTeach())setStatus('Viewing the tutor’s shared board');else setStatus('You can draw and share with everyone in this live room');
+}
+function initBoardExpansion(){
+ const card=canvas.closest('.classroom-board-card'),button=el('classroomExpandBtn');if(!card||!button)return;
+ const sync=()=>{
+  const expanded=document.fullscreenElement===card||card.classList.contains('classroom-expanded');
+  button.textContent=expanded?'⤢ Exit full screen':'⛶ Expand board';
+  button.setAttribute('aria-pressed',String(expanded));
+  button.setAttribute('aria-label',expanded?'Exit full-screen whiteboard':'Expand whiteboard to full screen');
+  setTimeout(()=>{if(mapInstance)mapInstance.invalidateSize();},120);
+ };
+ button.addEventListener('click',async()=>{
+  try{
+   if(document.fullscreenElement===card){await document.exitFullscreen();}
+   else if(document.fullscreenElement){await document.exitFullscreen();if(card.requestFullscreen)await card.requestFullscreen();else card.classList.add('classroom-expanded');}
+   else if(card.requestFullscreen){await card.requestFullscreen();}
+   else card.classList.toggle('classroom-expanded');
+  }catch(error){console.warn('Fullscreen API unavailable; using expanded layout:',error);card.classList.toggle('classroom-expanded');}
+  sync();
+ });
+ document.addEventListener('fullscreenchange',sync);
+ sync();
 }
 function initMapControls(){
  const panel=el('classroomMapPanel');
