@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+# Public platform description and sign-in page may be indexed.
+# Learner records, uploaded materials and school workspaces remain behind authentication.

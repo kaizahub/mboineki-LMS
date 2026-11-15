@@ -299,11 +299,16 @@
   window.openLearningResource=async resourceId=>{
     try{
       const r=await sb().from("content_resources").select("storage_path,file_name,mime_type,title").eq("id",resourceId).single();if(r.error)throw r.error;
-      const signed=await sb().storage.from("school-content").createSignedUrl(r.data.storage_path,600);if(signed.error)throw signed.error;
-      const url=signed.data.signedUrl,mime=r.data.mime_type||"";
-      if(mime.startsWith("audio/"))modal('<h3>'+esc(r.data.title)+'</h3><audio controls autoplay src="'+esc(url)+'" style="width:100%"></audio><p><a href="'+esc(url)+'" target="_blank" rel="noopener">Open / download file</a></p>');
-      else if(mime.startsWith("video/"))modal('<h3>'+esc(r.data.title)+'</h3><video controls autoplay src="'+esc(url)+'" style="width:100%;max-height:65vh"></video><p><a href="'+esc(url)+'" target="_blank" rel="noopener">Open / download file</a></p>');
-      else window.open(url,"_blank","noopener,noreferrer");
+      const mime=r.data.mime_type||"";
+      const [signed,downloadSigned]=await Promise.all([
+        sb().storage.from("school-content").createSignedUrl(r.data.storage_path,600),
+        sb().storage.from("school-content").createSignedUrl(r.data.storage_path,600,{download:r.data.file_name||true})
+      ]);
+      if(signed.error)throw signed.error;if(downloadSigned.error)throw downloadSigned.error;
+      const url=signed.data.signedUrl,downloadUrl=downloadSigned.data.signedUrl;
+      if(mime.startsWith("audio/"))modal('<h3>'+esc(r.data.title)+'</h3><audio controls autoplay src="'+esc(url)+'" style="width:100%"></audio><p><a href="'+esc(downloadUrl)+'" target="_blank" rel="noopener" download>Download file</a></p>');
+      else if(mime.startsWith("video/"))modal('<h3>'+esc(r.data.title)+'</h3><video controls autoplay src="'+esc(url)+'" style="width:100%;max-height:65vh"></video><p><a href="'+esc(downloadUrl)+'" target="_blank" rel="noopener" download>Download file</a></p>');
+      else modal('<h3>'+esc(r.data.title||r.data.file_name)+'</h3><p>Download the original uploaded file.</p><p><a class="btn primary" href="'+esc(downloadUrl)+'" download="'+esc(r.data.file_name||"learning-resource")+'" target="_blank" rel="noopener noreferrer">Download file</a> <a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Open in new tab</a></p>');
     }catch(error){notify(error.message||"Could not open the resource.","err");}
   };
   window.reviewLearningResource=async(id,status,school,space)=>{

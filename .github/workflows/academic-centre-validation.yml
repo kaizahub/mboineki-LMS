@@ -2,7 +2,7 @@ name: Academic Centre Validation
 
 on:
   push:
-    branches: [feature/academic-terms-assessments-results, fix/academic-centre-weekly-and-assessment-authoring, fix/academic-centre-optional-assessment-and-weekly-repair, feat/consolidated-subject-reports, feat/global-local-content-retention-controls, feat/master-cross-tenant-dashboard-oversight]
+    branches: [feature/academic-terms-assessments-results, fix/academic-centre-weekly-and-assessment-authoring, fix/academic-centre-optional-assessment-and-weekly-repair, feat/consolidated-subject-reports, feat/global-local-content-retention-controls, feat/master-cross-tenant-dashboard-oversight, feat/global-learner-registration-exports-purple-seo-security]
     paths:
       - "academic-centre.js"
       - "school-learning-hubs.js"
@@ -13,11 +13,15 @@ on:
       - "supabase/migrations/202611150009_optional_assessment_marking_and_weekly_repair.sql"
       - "supabase/migrations/202611150010_consolidated_learner_subject_records.sql"
       - "supabase/migrations/202611150011_global_local_resource_retention_and_ownership.sql"
+      - "supabase/migrations/202611150012_learner_self_subject_registration.sql"
       - "tenant-management.js"
       - "supabase/functions/tenant-admin/index.ts"
       - "platform-management.js"
       - "school-dashboard.js"
       - "index.html"
+      - "nginx.conf"
+      - "portal.html"
+      - "robots.txt"
       - "ACADEMIC_CENTRE_SETUP.md"
       - ".github/workflows/academic-centre-validation.yml"
   pull_request:
@@ -78,6 +82,26 @@ jobs:
           if (targetDeclaration < 0 || accountRows < 0 || targetDeclaration > accountRows) throw new Error('Selected account must be declared before account rows are rendered.');
           console.log('Master account selector scope checks passed.');
           NODE
+      - name: Check learner self-registration, exports and security headers
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const academic = fs.readFileSync('academic-centre.js', 'utf8');
+          const sql = fs.readFileSync('supabase/migrations/202611150012_learner_self_subject_registration.sql', 'utf8');
+          const hubs = fs.readFileSync('school-learning-hubs.js', 'utf8');
+          const nginx = fs.readFileSync('nginx.conf', 'utf8');
+          for (const token of ['Register your subjects', 'academicExportSavedDocument', 'academicExportSnapshot', 'Print / Save PDF']) {
+            if (!academic.includes(token)) throw new Error('Missing Academic Centre feature: ' + token);
+          }
+          for (const token of ['learner_id = auth.uid()', 'registered_by = auth.uid()', "IN ('STUDENT', 'STUDENT_FREE')", "registration_type = 'NORMAL'"]) {
+            if (!sql.includes(token)) throw new Error('Missing learner registration security condition: ' + token);
+          }
+          if (!hubs.includes('download:r.data.file_name||true')) throw new Error('Learning resource downloads must use a signed download URL.');
+          for (const header of ['X-Content-Type-Options', 'Referrer-Policy', 'X-Frame-Options', 'Permissions-Policy', 'Strict-Transport-Security']) {
+            if (!nginx.includes(header)) throw new Error('Missing Nginx security header: ' + header);
+          }
+          console.log('Learner registration, exports, downloads and security-header checks passed.');
+          NODE
       - name: Check patch whitespace
         run: git diff --check origin/main...HEAD
       - name: Check SQL dollar-quote delimiters
@@ -90,7 +114,8 @@ jobs:
             'supabase/migrations/202611150008_assessment_documents_google_forms_and_rubrics.sql',
             'supabase/migrations/202611150009_optional_assessment_marking_and_weekly_repair.sql',
             'supabase/migrations/202611150010_consolidated_learner_subject_records.sql',
-            'supabase/migrations/202611150011_global_local_resource_retention_and_ownership.sql'
+            'supabase/migrations/202611150011_global_local_resource_retention_and_ownership.sql',
+            'supabase/migrations/202611150012_learner_self_subject_registration.sql'
           ]) {
             if (!fs.existsSync(file)) continue;
             const sql = fs.readFileSync(file, 'utf8');
