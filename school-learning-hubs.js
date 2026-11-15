@@ -217,7 +217,7 @@
   window.openLearningSpace=openSpace;
 
   window.uploadLearningSpaceFile=async(event,id,spaceId)=>{
-    event.preventDefault();const file=$("hubFile")?.files?.[0];if(!file)return notify("Choose a file to upload.","err");const title=$("hubFileTitle").value.trim()||file.name.replace(/\\.[^.]+$/,"").replace(/[_-]+/g," ");
+    event.preventDefault();const file=$("hubFile")?.files?.[0];if(!file)return notify("Choose a file to upload.","err");const title=$("hubFileTitle").value.trim()||file.name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ");
     if(file.size>500*1048576)return notify("The maximum file size is 500 MB.","err");
     const space=await sb().from("global_learning_spaces").select("slug").eq("id",spaceId).single();if(space.error)return notify(space.error.message,"err");
     if(!has("upload_content")||(!has("manage_learning_spaces")&&!has("manage_school_content")&&!has(spacePermission(space.data.slug))))return notify("Your Master Super Admin has not authorised uploads to this learning space.","err");
