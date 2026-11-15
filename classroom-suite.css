@@ -78,3 +78,33 @@
 
 /* Separate live classroom rooms with shareable invite codes. */
 .classroom-room-control{padding:10px;margin:12px 0;background:#09111e;border:1px solid var(--line);border-radius:10px}.classroom-room-control label{margin:0;min-width:min(260px,100%);flex:1}.classroom-room-control input{margin-top:5px}
+
+
+/* Rich document editing, full two-axis board navigation and graph controls. */
+.classroom-canvas-wrap{overflow:auto!important;max-height:min(72vh,900px);touch-action:pan-x pan-y;overscroll-behavior:contain}
+.classroom-canvas-wrap canvas{touch-action:none;max-width:none!important}
+.classroom-board-card:fullscreen .classroom-canvas-wrap,
+.classroom-board-card.classroom-expanded .classroom-canvas-wrap{overflow:auto!important;max-height:none!important}
+.classroom-document-workspace{margin:12px 0;background:#111c2e;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.classroom-document-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;background:#17243a;border-bottom:1px solid var(--line)}
+.classroom-document-heading small{display:block;color:var(--muted);margin-top:3px}
+.classroom-document-status{font-size:11px;color:#86efac}
+.classroom-document-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:9px;background:#0b1424;border-bottom:1px solid var(--line)}
+.classroom-document-toolbar button{border:1px solid #43536b;border-radius:6px;background:#1e293b;color:#f8fafc;padding:6px 9px;min-height:32px}
+.classroom-document-toolbar button:hover{background:#334155}
+.classroom-document-toolbar select{width:auto;max-width:160px;padding:6px;background:#1e293b}
+.classroom-document-toolbar input[type=color]{width:36px;height:32px;padding:2px}
+.classroom-document-page{background:#fff;color:#172033;min-height:680px;max-height:72vh;overflow:auto;padding:clamp(22px,5vw,64px);font:16px/1.65 Arial,sans-serif;outline:none;overflow-wrap:anywhere;white-space:normal}
+.classroom-document-page:focus{box-shadow:inset 0 0 0 2px #60a5fa}
+.classroom-document-page h1,.classroom-document-page h2,.classroom-document-page h3{color:#111827}
+.classroom-document-page img{max-width:100%;height:auto;object-fit:contain}
+.classroom-document-page table{border-collapse:collapse;width:100%}
+.classroom-document-page td,.classroom-document-page th{border:1px solid #cbd5e1;padding:7px}
+.classroom-graph-panel{margin:12px 0;padding:14px;background:#0b1424;border:1px solid var(--line);border-radius:12px}
+.classroom-graph-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.classroom-graph-controls{display:grid;grid-template-columns:repeat(4,minmax(90px,1fr));gap:9px;align-items:end}
+.classroom-graph-controls label{margin:0}
+.classroom-graph-controls textarea{min-height:90px;resize:vertical}
+.classroom-graph-controls label:first-child{grid-column:1/-1}
+.classroom-graph-controls button{align-self:end}
+@media(max-width:720px){.classroom-document-page{min-height:520px;padding:20px;max-height:65vh}.classroom-graph-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.classroom-graph-controls label:first-child{grid-column:1/-1}}

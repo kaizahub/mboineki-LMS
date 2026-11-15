@@ -1,8 +1,8 @@
 
 (function(){
 'use strict';
-let BW=1600;const BH=900,SECTION_WIDTH=1600,MAX_BOARD_WIDTH=16000,BUCKET='classroom-assets',MAX_FILE=100*1024*1024;
-let canvas,ctx,toolbar,stage,channel,mapInstance=null,mapMarker=null;
+let BW=1600,BH=900;const SECTION_WIDTH=1600,MAX_BOARD_WIDTH=16000,MAX_BOARD_HEIGHT=9000,MAX_BOARD_PIXELS=32000000,BUCKET='classroom-assets',MAX_FILE=100*1024*1024;
+let canvas,ctx,toolbar,stage,channel,mapInstance=null,mapMarker=null,documentEditor=null,documentSyncTimer=null,graphPanel=null,pendingRemoteDocument=null,documentLastLocalEditAt=0;
 let operations=[],redo=[],activeTool='pen',colour='#172033',width=4,bg='plain',draft=null,drawing=false;
 let resources=[],activeResource=null,remoteDrafts=new Map(),imageCache=new Map(),activeDraftId=null,lastBoardPoint={x:180,y:140},selectedOperationIndex=-1,clipboardOperation=null,participantsPanel=null;
 
@@ -67,21 +67,29 @@ function drawGraph(op){
  if(!window.math)return;
  const l=op.left||160,t=op.top||100,w=op.graphWidth||1100,h=op.graphHeight||650;
  const xmin=op.xMin??-10,xmax=op.xMax??10,ymin=op.yMin??-8,ymax=op.yMax??8;
+ if(!(xmax>xmin&&ymax>ymin))return;
  const X=x=>l+(x-xmin)/(xmax-xmin)*w,Y=y=>t+(ymax-y)/(ymax-ymin)*h;
  ctx.save();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
- ctx.fillStyle='#fff';ctx.fillRect(l,t,w,h);ctx.strokeStyle='#d1d5db';ctx.lineWidth=1;
- for(let x=Math.ceil(xmin);x<=xmax;x++){ctx.beginPath();ctx.moveTo(X(x),t);ctx.lineTo(X(x),t+h);ctx.stroke();}
- for(let y=Math.ceil(ymin);y<=ymax;y++){ctx.beginPath();ctx.moveTo(l,Y(y));ctx.lineTo(l+w,Y(y));ctx.stroke();}
- ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(0),t);ctx.lineTo(X(0),t+h);ctx.moveTo(l,Y(0));ctx.lineTo(l+w,Y(0));ctx.stroke();
- ctx.fillStyle='#334155';ctx.font='18px Arial';ctx.fillText('x',l+w-18,Y(0)-8);ctx.fillText('y',X(0)+8,t+18);
- ctx.strokeStyle=op.colour||'#2563eb';ctx.lineWidth=op.width||4;ctx.beginPath();let started=false;
- for(let px=0;px<=w;px+=2){
-  const x=xmin+px/w*(xmax-xmin);let y;
-  try{y=window.math.evaluate(op.expression,{x});}catch(e){y=NaN;}
-  if(typeof y!=='number'||!Number.isFinite(y)||y<ymin-100||y>ymax+100){started=false;continue;}
-  if(!started){ctx.moveTo(X(x),Y(y));started=true;}else ctx.lineTo(X(x),Y(y));
- }
- ctx.stroke();ctx.restore();
+ ctx.fillStyle='#fff';ctx.fillRect(l,t,w,h);ctx.strokeStyle='#e2e8f0';ctx.lineWidth=1;
+ const xStep=Math.max(0.0001,Math.pow(10,Math.floor(Math.log10((xmax-xmin)/20))));
+ const yStep=Math.max(0.0001,Math.pow(10,Math.floor(Math.log10((ymax-ymin)/16))));
+ for(let x=Math.ceil(xmin/xStep)*xStep;x<=xmax;x+=xStep){ctx.beginPath();ctx.moveTo(X(x),t);ctx.lineTo(X(x),t+h);ctx.stroke();}
+ for(let y=Math.ceil(ymin/yStep)*yStep;y<=ymax;y+=yStep){ctx.beginPath();ctx.moveTo(l,Y(y));ctx.lineTo(l+w,Y(y));ctx.stroke();}
+ ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.beginPath();if(xmin<=0&&xmax>=0){ctx.moveTo(X(0),t);ctx.lineTo(X(0),t+h);}if(ymin<=0&&ymax>=0){ctx.moveTo(l,Y(0));ctx.lineTo(l+w,Y(0));}ctx.stroke();
+ ctx.fillStyle='#334155';ctx.font='16px Arial';ctx.fillText('x',l+w-18,(ymin<=0&&ymax>=0?Y(0)-8:t+h-8));ctx.fillText('y',(xmin<=0&&xmax>=0?X(0)+8:l+8),t+18);
+ const expressions=Array.isArray(op.expressions)&&op.expressions.length?op.expressions:[op.expression||'x'];
+ const palette=['#2563eb','#dc2626','#059669','#9333ea','#ea580c','#0891b2','#be123c','#4f46e5','#65a30d','#c026d3','#0f766e','#b45309'];
+ expressions.slice(0,12).forEach((expression,index)=>{
+  ctx.strokeStyle=palette[index%palette.length];ctx.lineWidth=op.width||4;ctx.beginPath();let started=false;
+  for(let px=0;px<=w;px+=2){
+   const x=xmin+px/w*(xmax-xmin);let y;
+   try{y=window.math.evaluate(expression,{x});}catch(e){y=NaN;}
+   if(typeof y!=='number'||!Number.isFinite(y)||y<ymin-100||y>ymax+100){started=false;continue;}
+   if(!started){ctx.moveTo(X(x),Y(y));started=true;}else ctx.lineTo(X(x),Y(y));
+  }
+  ctx.stroke();
+ });
+ ctx.restore();
 }
 function drawOperation(op){
  if(!op)return;
@@ -114,21 +122,29 @@ function operationBounds(op){if(!op)return null;let pts=[];if(op.points)pts=op.p
 function findOperationAt(point){for(let i=operations.length-1;i>=0;i--){const b=operationBounds(operations[i]);if(b&&point.x>=b.x-18&&point.x<=b.x+b.w+18&&point.y>=b.y-18&&point.y<=b.y+b.h+18)return i;}return -1;}
 function cloneOperation(op){const copy=JSON.parse(JSON.stringify(op));if(copy.points)copy.points=copy.points.map(p=>({x:p.x+40,y:p.y+40}));if(copy.start)copy.start={x:copy.start.x+40,y:copy.start.y+40};if(copy.end)copy.end={x:copy.end.x+40,y:copy.end.y+40};return copy;}
 function uniqueOperation(op){if(!op.id)op.id=(crypto.randomUUID?.()||('op-'+Date.now()+'-'+Math.random().toString(36).slice(2)));op.userId=op.userId||currentUserId();op.createdAt=op.createdAt||new Date().toISOString();return op;}
-function sendSnapshot(){broadcast('classroom-board',{type:'snapshot',operations:operations,boardWidth:BW,background:bg});}
+function sendSnapshot(){broadcast('classroom-board',{type:'snapshot',operations:operations,boardWidth:BW,boardHeight:BH,background:bg});if(documentEditor)broadcast('classroom-board',{type:'document',html:sanitizeEditorHtml(documentEditor.innerHTML)});}
 function syncCanvasDisplaySize(){
  if(!canvas)return;const wrap=canvas.parentElement;if(!wrap)return;
  let baseWidth=wrap.clientWidth||1600;const card=canvas.closest('.classroom-board-card');
  if(card&&(document.fullscreenElement===card||card.classList.contains('classroom-expanded'))&&wrap.clientHeight>0)baseWidth=Math.min(baseWidth,wrap.clientHeight*16/9);
- baseWidth=Math.max(320,baseWidth);
- canvas.style.width=(baseWidth*(BW/SECTION_WIDTH))+'px';canvas.style.height=(baseWidth*9/16)+'px';
+ baseWidth=Math.max(320,baseWidth);const scale=baseWidth/SECTION_WIDTH;
+ canvas.style.width=(baseWidth*(BW/SECTION_WIDTH))+'px';canvas.style.height=(BH*scale)+'px';
 }
 function setBoardWidth(nextWidth,announce=false,scrollToEnd=false){
- const next=Math.max(SECTION_WIDTH,Math.min(MAX_BOARD_WIDTH,Math.ceil(Number(nextWidth)/SECTION_WIDTH)*SECTION_WIDTH));
+ const safeMaxWidth=Math.max(SECTION_WIDTH,Math.min(MAX_BOARD_WIDTH,Math.floor(MAX_BOARD_PIXELS/(BH*SECTION_WIDTH))*SECTION_WIDTH));const next=Math.max(SECTION_WIDTH,Math.min(safeMaxWidth,Math.ceil(Number(nextWidth)/SECTION_WIDTH)*SECTION_WIDTH));
  if(next===BW){if(scrollToEnd&&canvas?.parentElement)canvas.parentElement.scrollLeft=canvas.parentElement.scrollWidth;return;}
- BW=next;if(canvas){canvas.width=BW;ctx=canvas.getContext('2d');syncCanvasDisplaySize();render();}
- if(announce)broadcast('classroom-board',{type:'resize',boardWidth:BW});
+ BW=next;if(canvas){canvas.width=BW;canvas.height=BH;ctx=canvas.getContext('2d');syncCanvasDisplaySize();render();}
+ if(announce)broadcast('classroom-board',{type:'resize',boardWidth:BW,boardHeight:BH});
  if(scrollToEnd&&canvas?.parentElement)canvas.parentElement.scrollLeft=canvas.parentElement.scrollWidth;
- setStatus('Shared board: '+(BW/SECTION_WIDTH)+' side-by-side sections');
+ setStatus('Shared board: '+(BW/SECTION_WIDTH)+' columns wide');
+}
+function setBoardHeight(nextHeight,announce=false,scrollToEnd=false){
+ const safeMaxHeight=Math.max(900,Math.min(MAX_BOARD_HEIGHT,Math.floor(MAX_BOARD_PIXELS/(BW*900))*900));const next=Math.max(900,Math.min(safeMaxHeight,Math.ceil(Number(nextHeight)/900)*900));
+ if(next===BH){if(scrollToEnd&&canvas?.parentElement)canvas.parentElement.scrollTop=canvas.parentElement.scrollHeight;return;}
+ BH=next;if(canvas){canvas.width=BW;canvas.height=BH;ctx=canvas.getContext('2d');syncCanvasDisplaySize();render();}
+ if(announce)broadcast('classroom-board',{type:'resize',boardWidth:BW,boardHeight:BH});
+ if(scrollToEnd&&canvas?.parentElement)canvas.parentElement.scrollTop=canvas.parentElement.scrollHeight;
+ setStatus('Shared board: '+(BH/900)+' rows high');
 }
 function commit(op){if(!canCollaborate())return;uniqueOperation(op);operations.push(op);redo=[];selectedOperationIndex=-1;drawOperation(op);broadcast('classroom-board',{type:'operation',operation:op});}
 function setTool(t){activeTool=t;toolbar.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('tool-active',b.dataset.tool===t));canvas.style.cursor=t==='text'?'text':t==='eraser'?'cell':t==='select'?'copy':'crosshair';}
@@ -143,7 +159,7 @@ function buildToolbar(){
  '<span class="tool-separator"></span><label class="small">Colour <input id="classroomColour" type="color" value="#172033"></label>'+
  '<label class="small">Size <input id="classroomWidth" type="range" min="1" max="32" value="4"></label>'+
  '<select id="classroomBackground" aria-label="Board background"><option value="plain">Plain</option><option value="grid">Grid</option><option value="graph">Graph paper</option><option value="dots">Dots</option></select>'+
- '<span class="tool-separator"></span>'+moderation+button('📈 Plot graph','graph','purple')+button('🗺️ Map','map')+imports+button('＋ Extend right','extend')+button('⬇ Save board','save')+
+ '<span class="tool-separator"></span>'+moderation+button('📈 Graphing tools','graph','purple')+button('🗺️ Map','map')+imports+button('＋ Extend right','extend')+button('↕ Extend down','extend-down')+button('⬇ Save board','save')+
  '<span class="muted small">Everyone in this room can write, draw, select, copy and paste</span>';
  toolbar.addEventListener('click',toolbarClick);
  toolbar.addEventListener('input',e=>{if(e.target.id==='classroomColour')colour=e.target.value;if(e.target.id==='classroomWidth')width=Number(e.target.value)||4;});
@@ -156,12 +172,17 @@ async function toolbarClick(e){
  if(a==='undo'&&operations.length){redo.push(operations.pop());selectedOperationIndex=-1;render();sendSnapshot();}
  if(a==='redo'&&redo.length){operations.push(redo.pop());selectedOperationIndex=-1;render();sendSnapshot();}
  if(a==='clear'&&confirm('Clear the shared whiteboard for everyone?')){operations=[];redo=[];selectedOperationIndex=-1;render();sendSnapshot();}
- if(a==='graph')await addGraph();
+ if(a==='graph')toggleGraphPanel();
  if(a==='map')toggleMap();
  if(a==='extend'){
   if(!canCollaborate())return;
-  if(BW>=MAX_BOARD_WIDTH){tell('The board has reached this browser canvas safety limit.','err');return;}
+  if(BW>=MAX_BOARD_WIDTH||BW+SECTION_WIDTH>Math.floor(MAX_BOARD_PIXELS/(BH*SECTION_WIDTH))*SECTION_WIDTH){tell('The board has reached its safe canvas-size limit.','err');return;}
   setBoardWidth(BW+SECTION_WIDTH,true,true);
+ }
+ if(a==='extend-down'){
+  if(!canCollaborate())return;
+  if(BH>=MAX_BOARD_HEIGHT||BH+900>Math.floor(MAX_BOARD_PIXELS/(BW*900))*900){tell('The board has reached its safe canvas-size limit.','err');return;}
+  setBoardHeight(BH+900,true,true);
  }
  if(a==='import')el('classroomFileInput')?.click();
  if(a==='save'){const link=document.createElement('a');link.download='mboineki-classroom-whiteboard.png';link.href=canvas.toDataURL('image/png');link.click();}
@@ -189,11 +210,13 @@ function pointerUp(){if(!drawing)return;drawing=false;if(draft){broadcast('class
 function receiveBoard(message){
  const p=message?.payload;if(!p)return;
  if(p.type==='resize'&&p.boardWidth){setBoardWidth(p.boardWidth,false,false);}
+ if(p.type==='resize'&&p.boardHeight){setBoardHeight(p.boardHeight,false,false);}
+ if(p.type==='document'&&typeof p.html==='string'&&documentEditor){const safe=sanitizeEditorHtml(p.html);if(safe!==documentEditor.innerHTML){if(documentEditor.matches(':focus')){pendingRemoteDocument={html:safe,receivedAt:Date.now()};const status=el('classroomDocumentStatus');if(status)status.textContent='A participant has updated the page; your cursor is protected';}else{documentEditor.innerHTML=safe;pendingRemoteDocument=null;}}}
  if(p.type==='background'&&p.background){bg=p.background;const select=el('classroomBackground');if(select)select.value=bg;render();}
  if(p.type==='draft'&&p.draftId&&p.operation){remoteDrafts.set(p.draftId,p.operation);render();}
  if(p.type==='draft-end'&&p.draftId){remoteDrafts.delete(p.draftId);render();}
  if(p.type==='operation'&&p.operation){if(!operations.some(op=>op.id&&op.id===p.operation.id))operations.push(p.operation);if(p.operation.draftId)remoteDrafts.delete(p.operation.draftId);redo=[];render();}
- if(p.type==='snapshot'&&Array.isArray(p.operations)){if(p.boardWidth)setBoardWidth(p.boardWidth,false,false);if(p.background){bg=p.background;const select=el('classroomBackground');if(select)select.value=bg;}operations=p.operations;remoteDrafts.clear();redo=[];render();}
+ if(p.type==='snapshot'&&Array.isArray(p.operations)){if(p.boardWidth)setBoardWidth(p.boardWidth,false,false);if(p.boardHeight)setBoardHeight(p.boardHeight,false,false);if(p.background){bg=p.background;const select=el('classroomBackground');if(select)select.value=bg;}operations=p.operations;remoteDrafts.clear();redo=[];render();}
 }
 function initRealtime(){
  const previous=channel;
@@ -247,9 +270,77 @@ function initRealtime(){
   }
  });
 }
+
+function sanitizeEditorHtml(html){
+ const parsed=new DOMParser().parseFromString(String(html||''),'text/html');
+ const allowed=new Set(['P','DIV','H1','H2','H3','H4','UL','OL','LI','STRONG','B','EM','I','U','S','STRIKE','BLOCKQUOTE','BR','SPAN','FONT','TABLE','THEAD','TBODY','TR','TH','TD','A','IMG','HR','SUB','SUP']);
+ const safeStyle=(value)=>String(value||'').split(';').map(rule=>rule.trim()).filter(rule=>/^(color|background-color|font-family|font-size|text-align|font-weight|font-style|text-decoration)\s*:/i.test(rule)&&!/(url\s*\(|expression|javascript:)/i.test(rule)).join(';');
+ const copy=(node,parent)=>{
+  if(node.nodeType===Node.TEXT_NODE){parent.appendChild(document.createTextNode(node.nodeValue||''));return;}
+  if(node.nodeType!==Node.ELEMENT_NODE)return;
+  const tag=node.tagName.toUpperCase();if(!allowed.has(tag)){Array.from(node.childNodes).forEach(child=>copy(child,parent));return;}
+  const target=document.createElement(tag.toLowerCase());
+  if(tag==='A'){const href=node.getAttribute('href')||'';if(/^https?:\/\//i.test(href)){target.href=href;target.target='_blank';target.rel='noopener noreferrer';}}
+  if(tag==='IMG'){const src=node.getAttribute('src')||'';if(!/^https?:\/\//i.test(src))return;target.src=src;target.alt=(node.getAttribute('alt')||'Inserted image').slice(0,200);target.style.maxWidth='100%';}
+  const style=safeStyle(node.getAttribute('style'));if(style)target.setAttribute('style',style);
+  if(tag==='FONT'){const face=node.getAttribute('face');if(face&&/^[a-z0-9 ,"'-]{1,80}$/i.test(face))target.style.fontFamily=face;const color=node.getAttribute('color');if(color&&/^#[0-9a-f]{3,8}$/i.test(color))target.style.color=color;}
+  parent.appendChild(target);if(tag!=='IMG'&&tag!=='HR')Array.from(node.childNodes).forEach(child=>copy(child,target));
+ };
+ Array.from(parsed.body.childNodes).forEach(node=>copy(node,parsed.body));
+ return parsed.body.innerHTML;
+}
+function buildDocumentEditor(){
+ const card=canvas?.closest('.classroom-board-card');if(!card)return;if(documentEditor&&card.contains(documentEditor))return;documentEditor=null;pendingRemoteDocument=null;
+ const section=document.createElement('section');section.className='classroom-document-workspace';
+ const heading=document.createElement('div');heading.className='classroom-document-heading';
+ heading.innerHTML='<div><strong>📝 Collaborative writing page</strong><small>Type directly, select text and format it like a document. Changes are shared with this classroom.</small></div><span class="classroom-document-status" id="classroomDocumentStatus">Ready</span>';
+ const tools=document.createElement('div');tools.className='classroom-document-toolbar';
+ tools.innerHTML='<button type="button" data-command="bold"><b>B</b></button><button type="button" data-command="italic"><i>I</i></button><button type="button" data-command="underline"><u>U</u></button><button type="button" data-command="hiliteColor" data-value="#fff29a" title="Highlight selected text">🖍 Highlight</button><button type="button" data-command="removeFormat">Clear format</button><select data-command="fontName" aria-label="Font family"><option value="Arial">Arial</option><option value="Calibri">Calibri</option><option value="Georgia">Georgia</option><option value="Times New Roman">Times New Roman</option><option value="Verdana">Verdana</option><option value="Trebuchet MS">Trebuchet MS</option><option value="Courier New">Courier New</option></select><select data-command="fontSize" aria-label="Font size"><option value="2">10 pt</option><option value="3" selected>12 pt</option><option value="4">14 pt</option><option value="5">18 pt</option><option value="6">24 pt</option><option value="7">32 pt</option></select><input type="color" data-command="foreColor" value="#172033" title="Text colour"><button type="button" data-command="justifyLeft">Left</button><button type="button" data-command="justifyCenter">Centre</button><button type="button" data-command="justifyRight">Right</button><button type="button" data-command="insertUnorderedList">• Bullets</button><button type="button" data-command="insertOrderedList">1. Numbering</button><button type="button" data-command="undo">↶</button><button type="button" data-command="redo">↷</button><button type="button" data-action="doc-image">＋ Image</button><button type="button" data-action="doc-clear">Clear page</button><input id="classroomDocumentImageInput" type="file" accept="image/*" hidden>';
+ documentEditor=document.createElement('div');documentEditor.className='classroom-document-page';documentEditor.contentEditable=canCollaborate()?'true':'false';documentEditor.setAttribute('role','textbox');documentEditor.setAttribute('aria-multiline','true');documentEditor.setAttribute('aria-label','Collaborative editable classroom page');documentEditor.spellcheck=true;
+ documentEditor.innerHTML='<h2>Classroom notes</h2><p>Click here and start typing. Use the toolbar to format text, or add diagrams and graphs in the whiteboard below.</p>';
+ section.append(heading,tools,documentEditor);
+ const toolbarNode=el('classroomToolbar');if(toolbarNode)toolbarNode.insertAdjacentElement('afterend',section);else card.prepend(section);
+ const run=(command,value)=>{documentEditor.focus();document.execCommand('styleWithCSS',false,true);document.execCommand(command,false,value??null);scheduleDocumentSync();};
+ tools.addEventListener('click',e=>{
+  const button=e.target.closest('button');if(!button)return;
+  if(button.dataset.command){run(button.dataset.command,button.dataset.value);return;}
+  if(button.dataset.action==='doc-image')el('classroomDocumentImageInput')?.click();
+  if(button.dataset.action==='doc-clear'&&canTeach()&&confirm('Clear the shared writing page for everyone?')){documentEditor.innerHTML='<p></p>';scheduleDocumentSync();}
+ });
+ tools.addEventListener('change',e=>{const command=e.target.dataset.command;if(!command)return;run(command,e.target.value);});
+ documentEditor.addEventListener('input',scheduleDocumentSync);
+ documentEditor.addEventListener('blur',()=>{const pending=pendingRemoteDocument;pendingRemoteDocument=null;if(pending&&documentLastLocalEditAt<=pending.receivedAt){documentEditor.innerHTML=pending.html;const status=el('classroomDocumentStatus');if(status)status.textContent='Updated from classroom';return;}const clean=sanitizeEditorHtml(documentEditor.innerHTML);if(clean!==documentEditor.innerHTML)documentEditor.innerHTML=clean;scheduleDocumentSync();});
+ documentEditor.addEventListener('paste',e=>{if(!e.clipboardData)return;const html=e.clipboardData.getData('text/html');if(html){e.preventDefault();const safe=sanitizeEditorHtml(html);document.execCommand('insertHTML',false,safe);scheduleDocumentSync();}});
+ el('classroomDocumentImageInput')?.addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;if(!canCollaborate()){tell('You do not have permission to add images to this classroom page.','err');return;}if(file.size>8*1024*1024){tell('Page images must be 8 MB or smaller.','err');return;}try{const path=room()+'/'+currentUserId()+'/document-image-'+Date.now()+'-'+file.name.replace(/[^a-z0-9._-]/gi,'_');const up=await sb.storage.from(BUCKET).upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});if(up.error)throw up.error;const signed=await sb.storage.from(BUCKET).createSignedUrl(path,21600);if(signed.error)throw signed.error;documentEditor.focus();document.execCommand('insertImage',false,signed.data.signedUrl);scheduleDocumentSync();}catch(error){console.error('Document image upload failed:',error);tell('Could not upload the page image. Check classroom storage permissions.','err');}finally{e.target.value='';}});
+}
+function scheduleDocumentSync(){
+ if(!documentEditor||!canCollaborate())return;
+ documentLastLocalEditAt=Date.now();
+ const status=el('classroomDocumentStatus');if(status)status.textContent='Editing…';
+ clearTimeout(documentSyncTimer);documentSyncTimer=setTimeout(()=>{const html=sanitizeEditorHtml(documentEditor.innerHTML);broadcast('classroom-board',{type:'document',html:html});if(status)status.textContent='Shared just now';},350);
+}
+function buildGraphPanel(){
+ const card=canvas?.closest('.classroom-board-card');if(!card)return;if(graphPanel&&card.contains(graphPanel))return;graphPanel=null;
+ graphPanel=document.createElement('div');graphPanel.className='classroom-graph-panel hidden';graphPanel.innerHTML='<div class="classroom-graph-head"><strong>📈 Function plotter</strong><button type="button" class="btn" data-graph-close>Close</button></div><p class="small muted">Plot multiple expressions on the same coordinate plane. Examples: x^2, sin(x), cos(x), 2*x+1, sqrt(x), log(x).</p><div class="classroom-graph-controls"><label>Expressions (one per line)<textarea id="classroomGraphExpressions" rows="4">x^2\nsin(x)\ncos(x)</textarea></label><label>x minimum<input id="classroomGraphXMin" type="number" value="-10"></label><label>x maximum<input id="classroomGraphXMax" type="number" value="10"></label><label>y minimum<input id="classroomGraphYMin" type="number" value="-8"></label><label>y maximum<input id="classroomGraphYMax" type="number" value="8"></label><button type="button" class="btn primary" data-graph-plot>Plot functions</button></div><small class="muted">The graph is inserted into the shared drawing board. Use graph-paper background and extend the board in either direction for larger investigations.</small>';
+ const toolbarNode=el('classroomToolbar');if(toolbarNode)toolbarNode.insertAdjacentElement('afterend',graphPanel);graphPanel.addEventListener('click',async e=>{if(e.target.closest('[data-graph-close]'))graphPanel.classList.add('hidden');if(e.target.closest('[data-graph-plot]'))await plotGraphPanel();});
+}
+function toggleGraphPanel(){if(!graphPanel)return;graphPanel.classList.toggle('hidden');if(!graphPanel.classList.contains('hidden'))el('classroomGraphExpressions')?.focus();}
+async function plotGraphPanel(){
+ try{
+  if(!window.math)await loadScript('https://cdn.jsdelivr.net/npm/mathjs@14.8.1/lib/browser/math.js');
+  const expressions=String(el('classroomGraphExpressions')?.value||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean).slice(0,12);
+  const xMin=Number(el('classroomGraphXMin')?.value),xMax=Number(el('classroomGraphXMax')?.value),yMin=Number(el('classroomGraphYMin')?.value),yMax=Number(el('classroomGraphYMax')?.value);
+  if(!expressions.length)throw Error('Enter at least one expression.');
+  if(![xMin,xMax,yMin,yMax].every(Number.isFinite)||xMin>=xMax||yMin>=yMax)throw Error('Set valid minimum and maximum graph bounds.');
+  expressions.forEach(expression=>window.math.evaluate(expression,{x:1}));
+  commit({type:'graph',expressions:expressions,expression:expressions[0],colour:colour,width:width,left:160,top:100,graphWidth:1100,graphHeight:650,xMin:xMin,xMax:xMax,yMin:yMin,yMax:yMax});
+  graphPanel.classList.add('hidden');
+ }catch(error){console.error('Graph plotting failed:',error);tell(error.message||'Could not plot these expressions. Check the equations and graph bounds.','err');}
+}
+
 function initMboinekiClassroomBoard(){
  canvas=el('whiteboardCanvas');if(!canvas)return;ctx=canvas.getContext('2d');stage=el('classroomResourceStage');if(!ctx)return;
- buildToolbar();buildParticipantsPanel();syncCanvasDisplaySize();render();canvas.tabIndex=0;canvas.onpointerdown=pointerDown;canvas.onpointermove=pointerMove;canvas.onpointerup=pointerUp;canvas.onpointercancel=pointerUp;canvas.onlostpointercapture=pointerUp;
+ buildToolbar();buildDocumentEditor();buildGraphPanel();buildParticipantsPanel();syncCanvasDisplaySize();render();canvas.tabIndex=0;canvas.onpointerdown=pointerDown;canvas.onpointermove=pointerMove;canvas.onpointerup=pointerUp;canvas.onpointercancel=pointerUp;canvas.onlostpointercapture=pointerUp;
  canvas.addEventListener('paste',handleBoardPaste);canvas.addEventListener('copy',handleBoardCopy);canvas.addEventListener('keydown',handleBoardKeys);
  window.addEventListener('resize',syncCanvasDisplaySize);initBoardExpansion();initRealtime();initMapControls();renderParticipants();
  setStatus('Collaborative board ready: tutor and learners can work together');
