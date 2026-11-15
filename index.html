@@ -631,6 +631,12 @@ Forgot password?
 </span>
 </p>
 
+<p class="muted">
+<span class="link" onclick="resendSignupConfirmation()">
+Resend email confirmation
+</span>
+</p>
+
 <button
   class="btn success"
   style="width:100%;margin-top:10px"
@@ -1938,11 +1944,17 @@ async function completeSignIn(
   }
 
 
+  const accountStatus = String(profile.status || "ACTIVE").toUpperCase();
+
+  if(accountStatus === "PENDING"){
+    await sb.auth.signOut();
+    showSignedOutGate();
+    toast("Your email is confirmed, but your learner account is still awaiting approval from your school administrator. You can sign in after your school approves the account.", "err");
+    return;
+  }
+
   if(
-    String(
-      profile.status ||
-      "ACTIVE"
-    ).toUpperCase()
+    accountStatus
     === "DISABLED"
   ){
 
@@ -2038,43 +2050,77 @@ async function login(event){
 
   event.preventDefault();
 
-  const email =
-    $("loginEmail")
-      .value
-      .trim()
-      .toLowerCase();
+  const email = $("loginEmail").value.trim().toLowerCase();
+  const password = $("loginPassword").value;
 
-  const password =
-    $("loginPassword")
-      .value;
-
-
-  const {
-    data,
-    error
-  } =
-    await sb.auth
-      .signInWithPassword({
-        email,
-        password
-      });
-
-
-  if(error){
-
-    toast(
-      error.message,
-      "err"
-    );
-
+  if(!email || !password){
+    toast("Enter your email address and password.", "err");
     return;
-
   }
 
+  try{
+    const {data,error} = await sb.auth.signInWithPassword({email,password});
 
-  await completeSignIn(
-    data.user
-  );
+    if(error){
+      const code = String(error.code || "").toLowerCase();
+      const message = String(error.message || "").toLowerCase();
+
+      if(code === "email_not_confirmed" || message.includes("email not confirmed")){
+        toast("Your email address has not been confirmed. Check your inbox or spam folder, then use Resend email confirmation on this page.", "err");
+      }else if(code === "invalid_credentials" || message.includes("invalid login credentials")){
+        toast("Supabase could not verify this email and password. If you have just registered, confirm your email first. You can also resend the confirmation email or use Forgot password.", "err");
+      }else if(error.status === 429){
+        toast("Too many login attempts. Wait a few minutes and try again.", "err");
+      }else{
+        toast(error.message || "Unable to sign in. Please try again.", "err");
+      }
+      return;
+    }
+
+    if(!data?.user){
+      toast("Supabase did not return a valid user session. Please try again.", "err");
+      return;
+    }
+
+    await completeSignIn(data.user);
+  }catch(error){
+    console.error("Learner login failed:",error);
+    toast("The login service could not be reached. Check your internet connection and try again.", "err");
+  }
+
+}
+
+
+async function resendSignupConfirmation(){
+
+  const email = $("loginEmail").value.trim().toLowerCase();
+
+  if(!email){
+    toast("Enter the email address you used to register first.", "err");
+    $("loginEmail").focus();
+    return;
+  }
+
+  try{
+    const {error} = await sb.auth.resend({
+      type:"signup",
+      email,
+      options:{
+        emailRedirectTo:window.location.origin + window.location.pathname
+      }
+    });
+
+    if(error){
+      console.warn("Confirmation email resend response:",error);
+      toast("We could not send a confirmation email right now. Check the address, wait briefly, and try again. If the problem continues, contact the LMS administrator.", "err");
+      return;
+    }
+
+    toast("If this address has a pending learner registration, a confirmation email has been sent. Check your inbox and spam folder.");
+  }catch(error){
+    console.error("Confirmation email resend failed:",error);
+    toast("The email service could not be reached. Please try again later.", "err");
+  }
 
 }
 
@@ -2082,6 +2128,9 @@ async function login(event){
 async function signup(event){
 
   event.preventDefault();
+
+  const submitButton = event.submitter || $("signupForm")?.querySelector('button[type="submit"],button:not([type])');
+  const originalButtonText = submitButton?.textContent || "";
 
   if(state.config.allowSignups === false){
     toast("New learner registrations are currently disabled by the Master Super Admin.", "err");
@@ -2094,7 +2143,12 @@ async function signup(event){
   const schoolId = $("signupSchool")?.value || "";
 
   if(name.length < 2 || !schoolId){
-    toast("Enter your name and select your school.", "err");
+    toast("Enter your full name and select an active school.", "err");
+    return;
+  }
+
+  if(password.length < 8){
+    toast("Choose a password containing at least 8 characters.", "err");
     return;
   }
 
@@ -2103,44 +2157,89 @@ async function signup(event){
     return;
   }
 
-  const {data: school, error: schoolError} = await sb.from("schools")
-    .select("id,name,status").eq("id", schoolId).eq("status", "ACTIVE").maybeSingle();
-
-  if(schoolError || !school){
-    toast("That school is not currently accepting learner registrations. Select an active school.", "err");
-    return;
-  }
-
-  const {data, error} = await sb.auth.signUp({
-    email,
-    password,
-    options:{
-      data:{
-        name,
-        role:"STUDENT",
-        school_id:schoolId,
-        registration_source:"self"
-      },
-      emailRedirectTo: window.location.origin + window.location.pathname
+  try{
+    if(submitButton){
+      submitButton.disabled = true;
+      submitButton.textContent = "Creating account...";
     }
-  });
 
-  if(error){
-    toast(error.message, "err");
-    return;
+    const {data:school,error:schoolError} = await sb.from("schools")
+      .select("id,name,status").eq("id",schoolId).eq("status","ACTIVE").maybeSingle();
+
+    if(schoolError){
+      console.error("Learner registration school lookup failed:",schoolError);
+      toast("We could not verify the selected school. Please refresh the page and try again.", "err");
+      return;
+    }
+
+    if(!school){
+      toast("That school is not currently accepting learner registrations. Select an active school.", "err");
+      return;
+    }
+
+    const {data,error} = await sb.auth.signUp({
+      email,
+      password,
+      options:{
+        data:{
+          name,
+          role:"STUDENT",
+          school_id:schoolId,
+          registration_source:"self"
+        },
+        emailRedirectTo:window.location.origin + window.location.pathname
+      }
+    });
+
+    if(error){
+      console.error("Learner account registration failed:",error);
+      const message = String(error.message || "").toLowerCase();
+      if(message.includes("database error saving new user") || message.includes("database error")){
+        toast("Supabase could not finish creating the learner account. The registration was not completed. Please contact the LMS administrator so the account-creation database trigger can be checked.", "err");
+      }else if(error.status === 429){
+        toast("Too many registration or email attempts. Wait a few minutes and try again.", "err");
+      }else{
+        toast(error.message || "Account registration failed. Please try again.", "err");
+      }
+      return;
+    }
+
+    if(!data?.user){
+      toast("Supabase did not confirm that a learner account was created. Please try again or contact the LMS administrator.", "err");
+      return;
+    }
+
+    // Supabase deliberately returns an obfuscated user with no identities
+    // when the email is already registered. Do not report this as success.
+    if(Array.isArray(data.user.identities) && data.user.identities.length === 0){
+      $("signupForm")?.reset();
+      $("resetEmail").value = email;
+      showAuth("reset");
+      toast("We could not create a new account with these details. If this email is already registered, use the password-reset instructions. Otherwise check the email address and try again.", "err");
+      return;
+    }
+
+    $("signupForm")?.reset();
+    showAuth("login");
+    $("loginEmail").value = email;
+
+    if(data.session){
+      await completeSignIn(data.user);
+    }else{
+      toast("Your learner registration was received for " + school.name + ". Check your inbox and spam folder for the confirmation email. If it does not arrive, return to sign in and select Resend email confirmation. After confirming your email, your school administrator must approve your account before you can access the LMS.");
+    }
+
+  }catch(error){
+    console.error("Unexpected learner registration failure:",error);
+    toast("The registration service could not be reached or could not complete the request. Check your connection and try again. If this continues, contact the LMS administrator.", "err");
+  }finally{
+    if(submitButton){
+      submitButton.disabled = false;
+      submitButton.textContent = originalButtonText;
+    }
   }
 
-  $("signupForm")?.reset();
-  showAuth("login");
-  $("loginEmail").value = email;
-
-  if(data.user && data.session){
-    await completeSignIn(data.user);
-  }else{
-    toast("Registration received for " + school.name + ". Check your email to confirm your address. Your school administrator must approve your learner account before you can sign in.");
-  }
 }
-
 
 async function resetPassword(event){
 
