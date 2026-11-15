@@ -53,7 +53,8 @@
     document.head.appendChild(st);
   };
   // Strict allow-list sanitizer for authored HTML; scripts, event handlers and unsafe URL schemes are discarded.
-  function safeUrl(value){const v=String(value||"").trim();return /^(https:\/\/|\/)/i.test(v)?v:"";}\n  function safeHtml(input){
+  function safeUrl(value){const v=String(value||"").trim();return /^(https:\/\/|\/)/i.test(v)?v:"";}
+  function safeHtml(input){
     const parser=new DOMParser(),doc=parser.parseFromString(String(input||""),"text/html");
     const tags=new Set(["P","BR","H1","H2","H3","H4","H5","H6","UL","OL","LI","STRONG","B","I","EM","U","BLOCKQUOTE","PRE","CODE","TABLE","THEAD","TBODY","TR","TH","TD","A","IMG","HR","DIV","SPAN","SUB","SUP"]);
     const clean=node=>{
