@@ -241,18 +241,17 @@ AS $$
               public.has_school_permission('manage_learning_spaces')
               OR public.has_school_permission('manage_school_content')
               OR public.has_school_permission('manage_space_' || replace(g.slug, '-', '_'))
+              OR public.has_school_permission('manage_space_other_departments')
             )
           WHEN 'manage' THEN
             public.has_school_permission('manage_learning_spaces')
             OR public.has_school_permission('manage_school_content')
             OR public.has_school_permission('manage_space_' || replace(g.slug, '-', '_'))
           ELSE
-            public.has_school_permission('view_school_spaces')
-            OR public.has_school_permission('viewLessons')
-            OR public.has_school_permission('upload_content')
-            OR public.has_school_permission('manage_school_content')
-            OR public.has_school_permission('manage_learning_spaces')
-            OR public.has_school_permission('manage_space_' || replace(g.slug, '-', '_'))
+            -- All active members of a school may view spaces the Master has
+            -- enabled for that school. Resource rows still enforce publication
+            -- and school permissions separately.
+            true
         END
     )
   END;
