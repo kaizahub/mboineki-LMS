@@ -134,11 +134,17 @@
         <div style="max-height:65vh;overflow:auto;margin-top:10px">
           ${subjectCards || '<div class="empty">No global subjects exist yet. Create subjects in Curriculum Management; they will appear here automatically.</div>'}
         </div>
-        <script>document.getElementById('globalSubjectSearch')?.addEventListener('input',function(){const q=this.value.trim().toLocaleLowerCase();document.querySelectorAll('[data-global-subject-card]').forEach(card=>{card.hidden=!card.textContent.toLocaleLowerCase().includes(q);});});</script>
         <div class="row" style="justify-content:flex-end;margin-top:16px">
           <button class="btn" type="button" onclick="closeModal()">Close</button>
         </div>
       `);
+      const search=$("globalSubjectSearch");
+      search?.addEventListener("input",function(){
+        const q=this.value.trim().toLocaleLowerCase();
+        document.querySelectorAll("[data-global-subject-card]").forEach(card=>{
+          card.hidden=!card.textContent.toLocaleLowerCase().includes(q);
+        });
+      });
     } catch (error) {
       console.error("Global subject hierarchy:", error);
       toast("Could not load subject topics and subtopics: " + (error.message || "Database error"), "err");
