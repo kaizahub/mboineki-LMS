@@ -2601,6 +2601,11 @@ function bootUI(){
 
   }
 
+  // Render the tenant-specific dashboard after the core workspace is ready.
+  if (typeof window.renderSchoolDashboard === "function") {
+    window.renderSchoolDashboard();
+  }
+
 }
 
 
@@ -9014,12 +9019,24 @@ window.updateManagerClassesDropdown =
   updateManagerClassesDropdown;
   
 /* =========================================================
+   PUBLIC INTEGRATION POINTS
+   Keep the application state and existing functions available to
+   tenant-aware extension scripts without duplicating the LMS core.
+========================================================= */
+window.bootUI = bootUI;
+window.loadProfile = loadProfile;
+window.openLesson = openLesson;
+window.refreshData = refreshData;
+window.MboinekiLMS = { sb, state };
+
+/* =========================================================
    START APPLICATION
 ========================================================= */
 
   
 </script>
 <script src="tenant-management.js?v=20261115-temporary-passwords" defer></script>
+<script src="school-dashboard.js?v=20261115-professional-dashboard" defer></script>
 <script src="classroom-suite.js" defer></script>
 <script src="subject-hierarchy.js?v=20261115-manual-topic-inputs" defer></script>
 </body>
