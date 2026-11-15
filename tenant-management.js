@@ -678,14 +678,14 @@
       ]);
       for(const result of [levelsResult,classesResult,subjectsResult]) if(result.error) throw result.error;
       const levelOptions='<option value="">Not specified</option>'+(levelsResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'">'+escHtml(x.name)+'</option>').join("");
-      const classOptions='<option value="">Not specified</option>'+(classesResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'">'+escHtml(x.name)+'</option>').join("");
+      const classOptions='<option value="">Not specified</option>'+(classesResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'" data-level-id="'+escHtml(x.level_id||'')+'">'+escHtml([levelNames.get(x.level_id),x.name].filter(Boolean).join(" — "))+'</option>').join("");
       const levelNames=new Map((levelsResult.data||[]).map(x=>[x.id,x.name]));
       const classNames=new Map((classesResult.data||[]).map(x=>[x.id,x.name]));
       const subjectNames=new Map((subjectsResult.data||[]).map(x=>[x.id,x.name]));
       const subjectClassNames=new Map((subjectsResult.data||[]).map(x=>[x.id,classNames.get(x.class_id)||"General / Cross-curricular"]));
       const subjectOptions='<option value="">General / Cross-curricular</option>'+(subjectsResult.data||[]).map(x=>{
         const className=classNames.get(x.class_id)||"General / Cross-curricular";
-        return '<option value="'+escHtml(x.id)+'" data-class-id="'+escHtml(x.class_id||'')+'">'+escHtml(className+' — '+x.name)+'</option>';
+        const classRow=classesResult.data?.find(c=>c.id===x.class_id);const levelName=levelNames.get(classRow?.level_id)||"";return '<option value="'+escHtml(x.id)+'" data-class-id="'+escHtml(x.class_id||'')+'" data-level-id="'+escHtml(classRow?.level_id||'')+'">'+escHtml([levelName,className,x.name].filter(Boolean).join(" — "))+'</option>';
       }).join("");
       openModalContent(`
         <div class="row wrap" style="justify-content:space-between"><h2>📚 School Learning Resources</h2><button class="btn" onclick="closeModal()">Close</button></div>
@@ -694,9 +694,9 @@
           <form onsubmit="tenantUploadLearningResource(event,'${escHtml(schoolId)}')">
             <label>Title</label><input id="resourceTitle" required maxlength="180" placeholder="e.g. Senior Four Chemistry — Acids">
             <label>Description (optional)</label><textarea id="resourceDescription" rows="2" maxlength="2000"></textarea>
-            <label>Education level</label><select id="resourceLevel">${levelOptions}</select>
-            <label>Class</label><select id="resourceClass" onchange="tenantFilterResourceSubjects()">${classOptions}</select>
-            <label>Subject</label><select id="resourceSubject" onchange="tenantFilterResourceSubjects()">${subjectOptions}</select>
+            <label>Education level (optional)</label><select id="resourceLevel" onchange="tenantFilterResourceSubjects()">${levelOptions}</select>
+            <label>Class (optional)</label><select id="resourceClass" onchange="tenantFilterResourceSubjects(true)">${classOptions}</select>
+            <label>Subject (optional)</label><select id="resourceSubject" onchange="tenantFilterResourceSubjects()">${subjectOptions}</select>
             <label>Category</label><select id="resourceCategory"><option>GENERAL</option><option>NOTES</option><option>WORKSHEET</option><option>ASSIGNMENT</option><option>VIDEO</option><option>AUDIO</option><option>PODCAST</option><option>EXAM</option><option>PRESENTATION</option></select>
             <label>Choose file</label><input id="resourceFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.mp3,.wav,.ogg,.m4a,.aac,.mp4,.webm,.mov,.avi,.jpg,.jpeg,.png,.webp">
             <p class="small muted">PDF, Word, Excel, PowerPoint, videos, MP3, podcasts, audio and images. Maximum 500 MB per file. New uploads are pending approval unless your school administrator has granted publishing authority.</p>
@@ -711,21 +711,29 @@
     } catch (error) { toast(error.message || "Could not load learning resources.", "err"); }
   };
 
-  window.tenantFilterResourceSubjects = () => {
+  window.tenantFilterResourceSubjects = (classChanged=false) => {
+    const levelSelect=document.getElementById("resourceLevel");
     const classSelect=document.getElementById("resourceClass");
     const subjectSelect=document.getElementById("resourceSubject");
     if(!classSelect||!subjectSelect) return;
+    if(classChanged&&classSelect.value&&levelSelect){
+      const selected=classSelect.options[classSelect.selectedIndex];
+      if(selected?.dataset.levelId) levelSelect.value=selected.dataset.levelId;
+    }
+    const selectedLevel=levelSelect?.value||"";
     const selectedClass=classSelect.value;
-    let selectedStillVisible=false;
-    Array.from(subjectSelect.options).forEach(option=>{
-      if(!option.value){option.hidden=false;option.disabled=false;return;}
-      const optionClass=option.dataset.classId||"";
-      const visible=!selectedClass||!optionClass||optionClass===selectedClass;
-      option.hidden=!visible;
-      option.disabled=!visible;
-      if(visible&&option.selected) selectedStillVisible=true;
+    Array.from(classSelect.options).forEach(option=>{
+      if(!option.value)return;
+      const visible=!selectedLevel||!option.dataset.levelId||option.dataset.levelId===selectedLevel;
+      option.hidden=!visible;option.disabled=!visible;
     });
-    if(!selectedStillVisible) subjectSelect.value="";
+    if(classSelect.selectedOptions[0]?.hidden) classSelect.value="";
+    Array.from(subjectSelect.options).forEach(option=>{
+      if(!option.value)return;
+      const visible=(!selectedLevel||!option.dataset.levelId||option.dataset.levelId===selectedLevel)&&(!selectedClass||!option.dataset.classId||option.dataset.classId===selectedClass);
+      option.hidden=!visible;option.disabled=!visible;
+    });
+    if(subjectSelect.selectedOptions[0]?.hidden) subjectSelect.value="";
   };
 
   window.tenantUploadLearningResource = async (event, schoolId) => {
