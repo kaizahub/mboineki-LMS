@@ -7,11 +7,18 @@ The Academic Centre adds global academic calendars, school adoption, nested week
 1. Merge the Academic Centre pull request into `main`.
 2. Wait for the Render deployment to finish.
 3. In the linked Supabase project, open **SQL Editor → New query**.
-4. Copy and run the complete migration:
-   `supabase/migrations/202611150006_academic_terms_assessments_records.sql`
-5. Reload the LMS with **Ctrl + Shift + R**.
+4. Confirm that migrations `202611150006_academic_terms_assessments_records.sql` and `202611150007_academic_centre_school_grants_and_resources.sql` have already been applied successfully. Do not rerun migrations that have already succeeded.
+5. Run the complete new migration:
+   `supabase/migrations/202611150008_assessment_documents_google_forms_and_rubrics.sql`
+6. Reload the LMS with **Ctrl + Shift + R**.
 
-The migration is additive. It does not remove or rewrite existing schools, accounts, lessons, learning resources or classroom data. It creates the private `academic-signatures` and `academic-submissions` Storage buckets and their tenant-scoped policies.
+The migrations are additive. They preserve existing schools, accounts, lessons, question records, attempts, grades and classroom data. Migration 0008 creates the private `academic-assessment-resources` Storage bucket and adds document and Google Forms metadata to the assessment records.
+
+## Weekly outline recovery
+
+If a school has adopted a term but its weekly page reports that no week divisions exist, an authorised user with `manage_weekly_content` can use **Repair this school weekly outline**. The repair copies the adopted global term's week divisions into the school's term. If the global outline is also empty, it generates weekly divisions from the adopted term's dates. Existing week rows and learning activities are not overwritten or deleted.
+
+The Master Super Admin can select among global academic terms in the Weekly learning view. School users can select among the terms adopted by their school. If a query fails, the Weekly learning page displays the underlying error instead of silently returning an empty page.
 
 ## Permissions
 
@@ -34,46 +41,21 @@ Teacher permissions are separately delegated by the Master Super Admin through t
 2. Create a global term, select the academic year and dates, and generate the teaching weeks.
 3. Add weekly sections and child learning activities. Use HTML for structured lessons; choose the appropriate activity type and add a secure resource URL for direct media or documents.
 4. Publish the term.
-5. Create a global assessment, add its question array and select the schools that may receive it.
+5. Create a global assessment, upload or write the question paper, add structured questions if needed, optionally connect a Google Form, and select the schools that may receive it.
 6. Publish the assessment after assigning at least one school.
 
-### Question format
+### Question authoring and source documents
 
-The global examination builder accepts a JSON array. For example:
+The assessment builder no longer requires teachers or the Master Super Admin to enter a JSON array.
 
-```json
-[
-  {
-    "question_type": "SINGLE_CHOICE",
-    "prompt_html": "<p>Which particle has a negative charge?</p>",
-    "options": [
-      {"value": "proton", "label": "Proton"},
-      {"value": "electron", "label": "Electron"},
-      {"value": "neutron", "label": "Neutron"}
-    ],
-    "correct_answer": "electron",
-    "marks": 1
-  },
-  {
-    "question_type": "SHORT_ANSWER",
-    "prompt_html": "<p>Define diffusion.</p>",
-    "correct_answer": {"text": "movement of particles from high to low concentration"},
-    "rubric": {
-      "criteria": [
-        {"points": 2, "keywords": ["high to low concentration"]}
-      ]
-    },
-    "marks": 2
-  },
-  {
-    "question_type": "ESSAY",
-    "prompt_html": "<p>Explain two applications of diffusion.</p>",
-    "marks": 5
-  }
-]
-```
+- Upload one or more PDF, Word, Excel, PowerPoint, text or CSV question documents. Files are stored privately and made available only to the schools assigned to that assessment.
+- Write or paste the question paper directly into the rich-text editor. The editor supports copied text and formatted material from Word or a browser.
+- Add structured questions one at a time using the question builder. It supports single choice, multiple choice, true/false, short answer and essay questions. Choice options are entered one per line; correct multiple-choice options are separated with a vertical bar.
+- A document-only or written-paper assessment automatically receives a teacher-marked written-response item. The Master Super Admin sets its maximum marks.
+- Add a Google Forms URL to embed a Google Form for learners. Google Forms can provide additional question formats, including its own quiz options. Google collects and stores those responses; Google Forms scores are not automatically synchronised with the LMS gradebook. Teachers should review Google Forms responses and enter the appropriate LMS result through the authorised grading workflow.
+- Teachers can upload a preferred rubric document (PDF, Word, Excel, PowerPoint, text or CSV), write or paste rubric guidance, and optionally configure structured per-question scoring criteria. Rubric files are private to authorised staff in the relevant school.
 
-Supported question types are `SINGLE_CHOICE`, `MULTIPLE_CHOICE`, `TRUE_FALSE`, `SHORT_ANSWER` and `ESSAY`. For a multiple-choice answer, `correct_answer` is an array of option values. A school teacher may override marks and short-answer rubric criteria for that school's received examination.
+The existing structured grading engine remains available for the five LMS question types. Essays and other written responses require teacher review.
 
 ### School administrator
 
@@ -86,7 +68,7 @@ Supported question types are `SINGLE_CHOICE`, `MULTIPLE_CHOICE`, `TRUE_FALSE`, `
 ### Teachers
 
 1. Add school-specific weekly content where authorised.
-2. Set a school rubric for short-answer questions. Keyword criteria are evaluated by the grading function.
+2. Upload a rubric in the document format you prefer, write or paste rubric guidance, and optionally configure per-question scoring criteria. Keyword criteria are evaluated by the grading function.
 3. Review written responses that cannot be reliably auto-marked, enter the written-response score and feedback, and submit the final grade.
 4. Review and provide feedback on weekly assignment submissions.
 
