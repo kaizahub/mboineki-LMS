@@ -128,3 +128,31 @@ Use test accounts from at least two different schools.
 - Review a written response and confirm objective plus written marks produce the final grade and pass/fail result.
 - Configure a grade scale, upload two signatory images, issue a report and certificate, and print/save each as PDF.
 - Confirm school administrators and teachers can perform only actions explicitly delegated by the Master Super Admin.
+
+
+## School-by-school Academic Centre authorisation (migration 0007)
+
+The Academic Centre is **disabled for every school by default**. After deployment, run the complete migration:
+
+`supabase/migrations/202611150007_academic_centre_school_grants_and_resources.sql`
+
+Then:
+
+1. Sign in as the Master Super Admin.
+2. Open **Platform Management** and select the intended school.
+3. In **Academic Centre access for selected school**, choose **Grant Academic Centre**.
+4. Repeat only for schools that should use it. Use **Revoke Academic Centre** to remove access.
+5. Delegate only the individual Academic Centre permissions each school user needs.
+
+The Academic Centre button and its tabs are permission-aware. Learners receive learning, assessment and personal results views; teachers and school administrators see only the sections enabled by their delegated permissions; only the Master Super Admin manages the global academic catalogue and school grants. Revoking a school's grant also blocks its Academic Centre data and resource access through row-level security. Existing academic data is retained.
+
+## Weekly learning content and optional resources
+
+Each week is displayed as an expandable learning division. Add top-level sections and nest lessons or activities under a section to create a clear hierarchy. A title is required; the following are optional:
+
+- Rich text / HTML content, including pasted content from Word or a web page.
+- PDF, Word, Excel, PowerPoint, text, image, MP3/audio and video file uploads.
+- External HTTPS resource links.
+- Lesson, reading, discussion, assignment, quiz, video, audio and live-session activity types.
+
+Uploaded weekly resources are stored in a private school-scoped bucket. Learners see only published school content and their own school's authorised global content. Supported audio and video files can play in the browser; other files open or download using short-lived signed links.
