@@ -567,7 +567,10 @@
     ["camera","Use camera"],["microphone","Use microphone"],["screen","Share screen"],
     ["chat","Use classroom chat"],["whiteboard","Use classroom whiteboard"],
     ["sharePlatform","Share platform links"],["changePassword","Change own password"],
-    ["viewNotifications","View notifications"]
+    ["viewNotifications","View notifications"],["view_school_spaces","View authorised school spaces"],
+    ["manage_space_digital_library","Manage Digital Library"],["manage_space_science_lab","Manage Science Laboratory"],
+    ["manage_space_geography_lab","Manage Geography Laboratory"],["manage_space_podcast_studio","Manage Podcast Studio"],
+    ["manage_space_other_departments","Manage other authorised departments"]
   ];
 
   window.tenantEditTeacherPermissions = async userId => {
