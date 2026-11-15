@@ -439,7 +439,10 @@ USING (public.academic_is_school_member(school_id));
 DROP POLICY IF EXISTS school_assessments_manager_write ON public.school_assessments;
 CREATE POLICY school_assessments_manager_write ON public.school_assessments FOR ALL TO authenticated
 USING (public.academic_can_manage(school_id,'manage_assessments'))
-WITH CHECK (public.academic_can_manage(school_id,'manage_assessments'));
+WITH CHECK (public.academic_can_manage(school_id,'manage_assessments') AND EXISTS (
+  SELECT 1 FROM public.global_assessment_targets x
+  WHERE x.assessment_id=global_assessment_id AND x.school_id=school_assessments.school_id AND x.published
+));
 
 DROP POLICY IF EXISTS school_assessment_rubrics_school_access ON public.school_assessment_rubrics;
 CREATE POLICY school_assessment_rubrics_school_access ON public.school_assessment_rubrics FOR ALL TO authenticated
