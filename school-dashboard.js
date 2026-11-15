@@ -165,7 +165,7 @@
 
     area.innerHTML = '<section class="card"><p class="muted">Loading your school dashboard…</p></section>';
     try {
-      const schoolPromise = sb.from("schools").select("id,name,status,logo_path,contact_email,created_at").eq("id", schoolId).maybeSingle();
+      const schoolPromise = sb.from("schools").select("id,name,status,logo_path,contact_email,created_at,dashboard_enabled,dashboard_settings").eq("id", schoolId).maybeSingle();
       const learnersPromise = countQuery(sb, "profiles", schoolId, { role:"STUDENT" });
       const learnersFreePromise = countQuery(sb, "profiles", schoolId, { role:"STUDENT_FREE" });
       const teachersPromise = countQuery(sb, "profiles", schoolId, { role:"TUTOR" });
@@ -183,6 +183,11 @@
       if (schoolResult.error) throw schoolResult.error;
       const school = schoolResult.data;
       if (!school) throw new Error("This school could not be found or you do not have access to it.");
+      if (school.dashboard_enabled === false && !isMaster()) {
+        area.innerHTML = '<section class="card"><h2>School dashboard temporarily unavailable</h2><p class="muted">The Master Super Admin has disabled this school dashboard. Your account and learning materials remain intact. Contact your school administrator for assistance.</p></section>';
+        return;
+      }
+      const dashboardSettings = school.dashboard_settings || {};
       const totalLearners = learners === null || freeLearners === null ? null : learners + freeLearners;
       const lessons = state.lessons || [];
       const role = isMaster() ? "MASTER SUPER ADMIN" :
@@ -195,6 +200,7 @@
       const updatedText = latest ? new Date(latest).toLocaleDateString() : "No lesson updates yet";
       const adminShortcuts = [
         shortcut("📚","Curriculum","Browse levels, classes and lessons","window.schoolDashboardOpenCurriculum()"),
+        shortcut("🧪","Digital Learning Spaces","Open the school library and laboratories","window.openLearningSpacesPortal?.()"),
         (isMaster() || window.isSchoolAdmin?.() || can("manage_learners") || can("admit_learners"))
           ? shortcut("👥","School accounts","Learners, teachers and administrators","window.openTenantManagementPortal?.('users')")
           : "",
@@ -231,9 +237,9 @@
               ${logoUrl ? `<img class="sd-logo" src="${esc(logoUrl)}" alt="${esc(school.name)} logo">` : '<div class="sd-logo sd-logo-placeholder">🏫</div>'}
               <div style="min-width:0">
                 <div class="sd-eyebrow">${esc(role)} · SCHOOL WORKSPACE</div>
-                <h2>${esc(greeting(firstName))}</h2>
+                <h2>${esc(dashboardSettings.title || greeting(firstName))}</h2>
                 <p><strong>${esc(school.name)}</strong> · ${esc(school.status || "ACTIVE")}<br>
-                Your school's learning, people and resources in one place.</p>
+                ${esc(dashboardSettings.welcome_message || "Your school's learning, people and resources in one place.")}</p>
               </div>
             </div>
             <div class="sd-hero-actions">
@@ -243,19 +249,19 @@
           </section>
 
           <div class="sd-section-head"><div><h3>School at a glance</h3><p>Live figures from this school's workspace</p></div><span class="sd-pill">${esc(school.status || "ACTIVE")}</span></div>
-          <section class="sd-stats">${metrics}${!isLearner ? statCard("⏳","Pending reviews",pendingCount,"Resources awaiting approval") : ""}</section>
+          <section class="sd-stats" style="${dashboardSettings.show_stats === false ? "display:none" : ""}">${metrics}${!isLearner ? statCard("⏳","Pending reviews",pendingCount,"Resources awaiting approval") : ""}</section>
 
           <div class="sd-section-head"><div><h3>Workspace shortcuts</h3><p>Quick access to the tools available to your account</p></div></div>
           <section class="sd-panel"><div class="sd-shortcuts">${adminShortcuts || '<div class="sd-empty">No shortcuts have been assigned to your account.</div>'}</div></section>
 
-          <div class="sd-section-head"><div><h3>Learning overview</h3><p>Curriculum distribution and recently added lessons</p></div></div>
-          <section class="sd-main-grid">
+          <div class="sd-section-head" style="${dashboardSettings.show_learning === false ? "display:none" : ""}"><div><h3>Learning overview</h3><p>Curriculum distribution and recently added lessons</p></div></div>
+          <section class="sd-main-grid" style="${dashboardSettings.show_learning === false ? "display:none" : ""}">
             <article class="sd-panel"><h3>Lessons by education level</h3><p class="sd-panel-sub">Based on lessons currently available in this school workspace</p>${renderBars(lessons)}</article>
             <article class="sd-panel"><h3>Recently updated lessons</h3><p class="sd-panel-sub">Latest learning content available to your account</p>${renderRecentLessons(lessons)}</article>
           </section>
 
-          <div class="sd-section-head"><div><h3>School activity</h3><p>Recent administrative events, where your permissions allow</p></div></div>
-          <section class="sd-panel"><h3>Activity timeline</h3><p class="sd-panel-sub">School-scoped administrative activity</p>${renderActivity(activityRows, activityAllowed && !activityResult?.error)}</section>
+          <div class="sd-section-head" style="${dashboardSettings.show_activity === false ? "display:none" : ""}"><div><h3>School activity</h3><p>Recent administrative events, where your permissions allow</p></div></div>
+          <section class="sd-panel" style="${dashboardSettings.show_activity === false ? "display:none" : ""}"><h3>Activity timeline</h3><p class="sd-panel-sub">School-scoped administrative activity</p>${renderActivity(activityRows, activityAllowed && !activityResult?.error)}</section>
           <div class="sd-footer"><span>Last lesson update: ${esc(updatedText)} · School ID scoped data</span><span>${metric(admins)} school administrators</span></div>
         </div>`;
 

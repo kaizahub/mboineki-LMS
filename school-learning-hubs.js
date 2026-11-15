@@ -1,0 +1,253 @@
+/* Mboineki LMS — school learning hubs and Master Super Admin control.
+   Adds global departments/labs, per-school authorisation, dashboard controls,
+   multimedia library workspaces and curated links without replacing LMS modules. */
+(() => {
+  "use strict";
+  const app=()=>window.MboinekiLMS, sb=()=>app()?.sb, state=()=>app()?.state||{};
+  const master=()=>state().profile?.platform_role==="MASTER_SUPER_ADMIN";
+  const schoolId=()=>master()?(state().activeSchoolId||""):(state().profile?.school_id||"");
+  const has=k=>master()||(typeof window.hasPermission==="function"&&window.hasPermission(k));
+  const $=id=>document.getElementById(id);
+  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const notify=(m,t)=>window.toast?window.toast(m,t||"success"):window.alert(m);
+  const modal=h=>window.openModalContent?window.openModalContent(h):(($("modalBox").innerHTML=h),$("modal").classList.add("open"));
+  const slugify=v=>String(v||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60);
+  const iconFor=t=>({LIBRARY:"📚",LAB:"🧪",DEPARTMENT:"🏛️",PODCAST:"🎙️",OTHER:"🗂️"}[t]||"📚");
+  const spacePermission=slug=>["digital_library","science_lab","geography_lab","podcast_studio"].includes(slug.replace(/-/g,"_"))?"manage_space_"+slug.replace(/-/g,"_"):"manage_space_other_departments";
+  const sizeLabel=n=>n<1048576?Math.max(1,Math.round(n/1024))+" KB":(n/1048576).toFixed(1)+" MB";
+
+  function styles(){
+    if($("learningHubsStyles"))return;
+    const el=document.createElement("style");el.id="learningHubsStyles";
+    el.textContent=[
+      ".lh-wrap{display:grid;gap:14px;color:var(--text)}",
+      ".lh-hero{padding:20px;border-radius:15px;background:linear-gradient(125deg,#122b49,#17243a);border:1px solid #315173;color:#f5f9ff}",
+      ".lh-hero h2{margin:0 0 6px;font-size:22px}.lh-hero p{margin:0;color:#c1d1e5;font-size:13px;line-height:1.5}",
+      ".lh-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}",
+      ".lh-card{padding:15px;border:1px solid var(--border,#2b3c55);border-radius:13px;background:var(--panel,#101d30);min-width:0}",
+      ".lh-card h3{margin:0 0 7px;font-size:15px}.lh-card p{font-size:12px;color:var(--muted,#9aabc1);line-height:1.5}",
+      ".lh-icon{font-size:25px;margin-bottom:9px}.lh-meta{font-size:11px;color:var(--muted,#9aabc1)}",
+      ".lh-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}",
+      ".lh-list{display:grid;gap:8px}.lh-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px;border:1px solid var(--border,#2b3c55);border-radius:10px;background:#0c192a}",
+      ".lh-item strong{font-size:13px}.lh-item small{display:block;color:var(--muted,#9aabc1);font-size:11px;margin-top:4px}",
+      ".lh-pill{font-size:10px;border-radius:30px;padding:4px 8px;background:#2563eb22;color:#9dc4ff;white-space:nowrap}",
+      ".lh-muted{font-size:12px;color:var(--muted,#9aabc1)}",
+      ".lh-check{display:flex;align-items:center;gap:9px;padding:10px;border:1px solid var(--border,#2b3c55);border-radius:9px;font-size:12px}",
+      ".lh-check input{width:17px;height:17px;accent-color:#3b82f6}",
+      ".lh-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.lh-form-grid .full{grid-column:1/-1}",
+      ".lh-actions{display:flex;gap:8px;flex-wrap:wrap}.lh-resource{padding:12px;border:1px solid var(--border,#2b3c55);border-radius:10px;display:grid;gap:7px}",
+      ".lh-resource h4{font-size:13px;margin:0}.lh-resource p{margin:0;font-size:12px;color:var(--muted,#9aabc1)}",
+      ".lh-resource audio,.lh-resource video{width:100%;max-height:260px}.lh-empty{padding:18px;border:1px dashed var(--border,#2b3c55);border-radius:10px;text-align:center;color:var(--muted,#9aabc1);font-size:12px}",
+      "@media(max-width:560px){.lh-form-grid{grid-template-columns:1fr}.lh-form-grid .full{grid-column:auto}.lh-item{align-items:flex-start;flex-direction:column}}"
+    ].join("");
+    document.head.appendChild(el);
+  }
+
+  function portalContent(title,subtitle,body){
+    styles();modal('<div class="lh-wrap"><div class="lh-row"><div><h2>'+esc(title)+'</h2><p class="lh-muted">'+esc(subtitle||"")+'</p></div><button class="btn" type="button" onclick="openTenantManagementPortal(\'overview\')">Back to management</button></div>'+body+'</div>');
+  }
+
+  async function appendMasterPanel(){
+    if(!master()||!$("modalBox"))return;
+    const {data:schools,error}=await sb().from("schools").select("id,name,status,dashboard_enabled").order("name");
+    if(error){console.warn("School dashboard controls:",error);return;}
+    const selected=schoolId()||(schools?.[0]?.id||"");if(!selected)return;
+    if(!state().activeSchoolId)state().activeSchoolId=selected;
+    const options=(schools||[]).map(s=>'<option value="'+esc(s.id)+'" '+(s.id===selected?"selected":"")+'>'+esc(s.name)+'</option>').join("");
+    const panel=document.createElement("section");panel.className="panel";panel.id="masterLearningControlPanel";
+    panel.innerHTML='<h3>🧭 School Dashboard & Learning Space Management</h3><p class="muted">Control each school dashboard, digital library, laboratories and additional departments. All feature authorisations are managed centrally.</p><label>School workspace</label><select id="masterHubSchoolSelect">'+options+'</select><div class="row wrap" style="margin-top:12px"><button class="btn primary" type="button" id="masterOpenSchoolControl">Manage dashboard & authorisations</button><button class="btn purple" type="button" id="masterOpenGlobalSpaces">Manage global departments & laboratories</button><button class="btn" type="button" onclick="openLearningSpacesPortal()">Open selected school learning spaces</button></div>';
+    $("modalBox").appendChild(panel);
+    $("masterHubSchoolSelect").addEventListener("change",e=>{state().activeSchoolId=e.target.value;});
+    $("masterOpenSchoolControl").addEventListener("click",()=>openMasterSchoolControl($("masterHubSchoolSelect").value));
+    $("masterOpenGlobalSpaces").addEventListener("click",openGlobalSpacesManager);
+  }
+
+  async function openMasterSchoolControl(id){
+    if(!master())return notify("Only the Master Super Admin can manage school dashboards and feature authorisations.","err");
+    const school=await sb().from("schools").select("*").eq("id",id).single();if(school.error)return notify(school.error.message,"err");
+    const spaces=await sb().from("global_learning_spaces").select("id,name,slug,space_type,description,icon,is_active").is("school_id",null).order("sort_order").order("name");if(spaces.error)return notify(spaces.error.message,"err");
+    const grants=await sb().from("school_learning_spaces").select("space_id,enabled").eq("school_id",id);if(grants.error)return notify(grants.error.message,"err");
+    const enabled=new Set((grants.data||[]).filter(x=>x.enabled).map(x=>x.space_id)),settings=school.data.dashboard_settings||{};
+    const checks=(spaces.data||[]).map(s=>'<label class="lh-check"><input type="checkbox" data-hub-space="'+esc(s.id)+'" '+(enabled.has(s.id)?"checked":"")+' '+(!s.is_active?"disabled":"")+'><span>'+esc(s.icon||iconFor(s.space_type))+' <strong>'+esc(s.name)+'</strong><small class="lh-muted"> · '+esc(s.space_type)+' · '+(s.is_active?"Global feature active":"Globally disabled")+'</small></span></label>').join("");
+    const localSpaces=await sb().from("global_learning_spaces").select("id,name,slug,space_type,description,icon,is_active").eq("school_id",id).order("name");
+    if(localSpaces.error)return notify(localSpaces.error.message,"err");
+    const localRows=(localSpaces.data||[]).map(s=>'<div class="lh-item"><div><strong>'+esc(s.icon)+' '+esc(s.name)+'</strong><small>'+esc(s.slug)+' · School-specific '+esc(s.space_type)+' · '+(s.is_active?"Active":"Disabled")+'</small></div><button class="btn '+(s.is_active?"warn":"success")+'" onclick="toggleSchoolLocalSpace(\''+esc(s.id)+'\','+(!s.is_active)+',\''+esc(id)+'\')">'+(s.is_active?"Disable":"Activate")+'</button></div>').join("");
+    const admins=await sb().from("profiles").select("id,name,email,permissions").eq("school_id",id).eq("platform_role","SCHOOL_ADMIN").order("name");
+    const adminOptions=(admins.data||[]).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name||a.email)+' · '+esc(a.email)+'</option>').join("");
+    const permissionRows=[
+      ["view_school_spaces","View enabled school spaces"],["manage_learning_spaces","Create and manage school-specific departments"],["upload_content","Upload learning resources"],["manage_school_content","Manage all school resources"],["approve_content","Approve teacher uploads"],["publish_content","Publish own uploads"],["manage_space_digital_library","Manage Digital Library"],["manage_space_science_lab","Manage Science Laboratory"],["manage_space_geography_lab","Manage Geography Laboratory"],["manage_space_podcast_studio","Manage Podcast Studio"],["manage_space_other_departments","Manage other delegated departments"]
+    ].map(x=>'<label class="lh-check"><input type="checkbox" data-hub-admin-perm="'+x[0]+'"><span>'+esc(x[1])+'</span></label>').join("");
+    const body='<section class="lh-card"><h3>School dashboard controls</h3><label class="lh-check"><input id="hubDashboardEnabled" type="checkbox" '+(school.data.dashboard_enabled!==false?"checked":"")+'><span><strong>Enable school dashboard</strong><small class="lh-muted">Allow this school to use its dashboard after sign-in.</small></span></label><div class="lh-form-grid" style="margin-top:12px"><div><label>Dashboard heading</label><input id="hubDashboardTitle" maxlength="100" value="'+esc(settings.title||school.data.name)+'"></div><div><label>Welcome message</label><input id="hubDashboardWelcome" maxlength="240" value="'+esc(settings.welcome_message||"Your school's learning, people and resources in one place.")+'"></div><label class="lh-check"><input id="hubShowStats" type="checkbox" '+(settings.show_stats!==false?"checked":"")+'><span>Show dashboard statistics</span></label><label class="lh-check"><input id="hubShowActivity" type="checkbox" '+(settings.show_activity!==false?"checked":"")+'><span>Show school activity timeline</span></label><label class="lh-check"><input id="hubShowLearning" type="checkbox" '+(settings.show_learning!==false?"checked":"")+'><span>Show curriculum and learning overview</span></label></div><button class="btn primary" style="margin-top:12px" type="button" onclick="saveMasterSchoolDashboard(\''+esc(id)+'\')">Save dashboard settings</button></section>'+
+      '<section class="lh-card"><h3>Authorise departments and laboratories for this school</h3><p>Only globally active features can be enabled. Disabling a feature removes access to its resources for this school but does not delete files.</p><div class="lh-grid">'+(checks||'<p class="lh-empty">No global learning spaces have been created yet.</p>')+'</div><button class="btn primary" style="margin-top:14px" type="button" onclick="saveSchoolSpaceAuthorisations(\''+esc(id)+'\')">Save school feature authorisations</button></section>'+
+      '<section class="lh-card"><h3>School-specific departments and laboratories</h3><p>These spaces were created within this school. You retain control to activate or disable them.</p><div class="lh-list">'+(localRows||'<p class="lh-empty">No school-specific departments have been added.</p>')+'</div></section>'+
+      '<section class="lh-card"><h3>Delegate school administrator powers</h3><p>Only the Master Super Admin can appoint administrators and authorise school features. These grants allow the selected administrator to manage authorised learning spaces and resources.</p><label>School administrator</label><select id="hubAdminSelect"><option value="">Select administrator</option>'+adminOptions+'</select><div class="lh-grid" style="margin-top:12px">'+permissionRows+'</div><button class="btn purple" style="margin-top:12px" type="button" onclick="saveSchoolAdminLearningPermissions()">Save delegated powers</button></section>'+
+      '<div class="lh-actions"><button class="btn" type="button" onclick="openTenantManagementPortal(\'overview\')">Return to Master Management Portal</button><button class="btn" type="button" onclick="openLearningSpacesPortal(\''+esc(id)+'\')">Preview this school’s learning spaces</button></div>';
+    portalContent("Manage school dashboard & features",school.data.name,body);
+    $("hubAdminSelect")?.addEventListener("change",async e=>{
+      document.querySelectorAll("[data-hub-admin-perm]").forEach(x=>x.checked=false);if(!e.target.value)return;
+      const {data,error}=await sb().from("profiles").select("permissions").eq("id",e.target.value).single();if(error)return notify(error.message,"err");
+      const p=data.permissions||{};document.querySelectorAll("[data-hub-admin-perm]").forEach(x=>x.checked=p[x.dataset.hubAdminPerm]===true);
+    });
+  }
+
+  window.saveMasterSchoolDashboard=async id=>{
+    if(!master())return notify("Master Super Admin authorisation required.","err");
+    const settings={title:$("hubDashboardTitle").value.trim(),welcome_message:$("hubDashboardWelcome").value.trim(),show_stats:$("hubShowStats").checked,show_activity:$("hubShowActivity").checked,show_learning:$("hubShowLearning").checked};
+    const result=await sb().functions.invoke("tenant-admin",{body:{action:"update_school_dashboard_settings",school_id:id,dashboard_enabled:$("hubDashboardEnabled").checked,dashboard_settings:settings}});
+    if(result.error)return notify(result.error.message,"err");
+    if(result.data?.error)return notify(result.data.error,"err");
+    notify("School dashboard settings saved and recorded in the management audit log.");
+  };
+  window.saveSchoolSpaceAuthorisations=async id=>{
+    if(!master())return notify("Master Super Admin authorisation required.","err");
+    const rows=[...document.querySelectorAll("[data-hub-space]")].map(el=>({school_id:id,space_id:el.dataset.hubSpace,enabled:el.checked,authorised_by:state().profile.id,authorised_at:new Date().toISOString(),updated_at:new Date().toISOString()}));
+    const {error}=await sb().from("school_learning_spaces").upsert(rows,{onConflict:"school_id,space_id"});if(error)return notify(error.message,"err");
+    notify("School learning-space authorisations updated. Existing content has been preserved.");
+  };
+  window.saveSchoolAdminLearningPermissions=async()=>{
+    if(!master())return notify("Only the Master Super Admin can delegate administrator powers.","err");
+    const id=$("hubAdminSelect")?.value;if(!id)return notify("Select a school administrator first.","err");
+    const {data:target,error:loadError}=await sb().from("profiles").select("permissions,platform_role").eq("id",id).single();
+    if(loadError||target?.platform_role!=="SCHOOL_ADMIN")return notify(loadError?.message||"The selected school administrator was not found.","err");
+    const permissions={...(target.permissions||{})};document.querySelectorAll("[data-hub-admin-perm]").forEach(el=>permissions[el.dataset.hubAdminPerm]=el.checked);
+    const result=await sb().functions.invoke("tenant-admin",{body:{action:"set_school_admin_permissions",user_id:id,permissions}});
+    if(result.error)return notify(result.error.message,"err");
+    if(result.data?.error)return notify(result.data.error,"err");
+    notify("Administrator permissions saved. Access remains limited to this school’s authorised spaces.");
+  };
+
+  async function openGlobalSpacesManager(){
+    if(!master())return notify("Only the Master Super Admin can create global departments and laboratories.","err");
+    const {data,error}=await sb().from("global_learning_spaces").select("*").is("school_id",null).order("sort_order").order("name");if(error)return notify(error.message,"err");
+    const rows=(data||[]).map(s=>'<div class="lh-item"><div><strong>'+esc(s.icon)+' '+esc(s.name)+'</strong><small>'+esc(s.slug)+' · '+esc(s.space_type)+' · '+(s.is_active?"Active globally":"Disabled globally")+'</small><small>'+esc(s.description)+'</small></div><button class="btn '+(s.is_active?"warn":"success")+'" onclick="toggleGlobalLearningSpace(\''+esc(s.id)+'\','+(!s.is_active)+')">'+(s.is_active?"Disable":"Activate")+'</button></div>').join("");
+    const body='<section class="lh-card"><h3>Create a global department or laboratory</h3><p>New global spaces are added to every school as disabled. Authorise each school separately in the Master Management Portal.</p><form onsubmit="createGlobalLearningSpace(event)"><div class="lh-form-grid"><div><label>Department / laboratory name</label><input id="globalSpaceName" required maxlength="100" placeholder="e.g. Mathematics Laboratory"></div><div><label>Type</label><select id="globalSpaceType"><option value="DEPARTMENT">Department</option><option value="LAB">Laboratory</option><option value="LIBRARY">Digital Library</option><option value="PODCAST">Podcast Studio</option><option value="OTHER">Other learning space</option></select></div><div><label>Icon (emoji)</label><input id="globalSpaceIcon" maxlength="8" value="🏛️"></div><div><label>Display order</label><input id="globalSpaceOrder" type="number" value="100"></div><div class="full"><label>Description</label><textarea id="globalSpaceDescription" rows="2" maxlength="500"></textarea></div></div><button class="btn primary" style="margin-top:12px">Create global learning space</button></form></section><section class="lh-card"><h3>Global departments and laboratories</h3><div class="lh-list">'+(rows||'<p class="lh-empty">No global learning spaces yet.</p>')+'</div></section>';
+    portalContent("Global Departments & Laboratories","Master Super Admin global catalogue",body);
+  }
+  window.createGlobalLearningSpace=async event=>{
+    event.preventDefault();if(!master())return notify("Master Super Admin authorisation required.","err");
+    const name=$("globalSpaceName").value.trim(),slug=slugify(name);if(!slug)return notify("Enter a valid name.","err");
+    const {error}=await sb().from("global_learning_spaces").insert({school_id:null,name,slug,space_type:$("globalSpaceType").value,description:$("globalSpaceDescription").value.trim(),icon:$("globalSpaceIcon").value.trim()||"🏛️",sort_order:Number($("globalSpaceOrder").value)||100,is_active:true,is_default:false,created_by:state().profile.id});
+    if(error)return notify(error.message,"err");notify("Global learning space created. It is disabled for schools until authorised.");await openGlobalSpacesManager();
+  };
+  window.toggleGlobalLearningSpace=async(id,active)=>{
+    if(!master())return notify("Master Super Admin authorisation required.","err");
+    const {error}=await sb().from("global_learning_spaces").update({is_active:active,updated_at:new Date().toISOString()}).eq("id",id).is("school_id",null);
+    if(error)return notify(error.message,"err");notify(active?"Global learning space activated.":"Global learning space disabled.");await openGlobalSpacesManager();
+  };
+
+  async function loadSpaces(id){
+    const [spaces,grants]=await Promise.all([
+      sb().from("global_learning_spaces").select("id,name,slug,space_type,description,icon,school_id,is_active,sort_order").eq("is_active",true).order("sort_order").order("name"),
+      sb().from("school_learning_spaces").select("space_id,enabled").eq("school_id",id)
+    ]);
+    if(spaces.error)throw spaces.error;if(grants.error&&!master())throw grants.error;
+    const enabled=new Set((grants.data||[]).filter(x=>x.enabled).map(x=>x.space_id));
+    return(spaces.data||[]).filter(s=>s.school_id===id||(s.school_id===null&&(master()||enabled.has(s.id))));
+  }
+
+  async function openSpaces(targetId){
+    const id=targetId||schoolId();if(!id)return notify("Your account is not assigned to a school. Select a school first.","err");
+    if(!master()&&id!==state().profile?.school_id)return notify("You cannot open another school’s learning spaces.","err");
+    try{
+      const school=await sb().from("schools").select("id,name,status").eq("id",id).single();if(school.error)throw school.error;
+      const spaces=await loadSpaces(id),canCreate=!master()&&has("manage_learning_spaces");
+      const cards=spaces.map(s=>{
+        const upload=has("upload_content")&&(has("manage_learning_spaces")||has("manage_school_content")||has(spacePermission(s.slug)));
+        return'<article class="lh-card"><div class="lh-icon">'+esc(s.icon||iconFor(s.space_type))+'</div><h3>'+esc(s.name)+'</h3><p>'+esc(s.description||"Learning resources and interactive materials for this department.")+'</p><div class="lh-row"><span class="lh-pill">'+esc(s.space_type)+'</span><button class="btn primary" type="button" onclick="openLearningSpace(\''+esc(id)+'\',\''+esc(s.id)+'\')">Open workspace</button></div>'+(upload?'<p class="lh-meta">Upload permission available</p>':"")+'</article>';
+      }).join("");
+      const create=canCreate?'<section class="lh-card"><h3>➕ Add a school department or laboratory</h3><p>This department belongs only to this school. It will not appear in other schools.</p><form onsubmit="createLocalLearningSpace(event,\''+esc(id)+'\')"><div class="lh-form-grid"><div><label>Name</label><input id="localSpaceName" required maxlength="100"></div><div><label>Type</label><select id="localSpaceType"><option value="DEPARTMENT">Department</option><option value="LAB">Laboratory</option><option value="OTHER">Other</option></select></div><div><label>Icon</label><input id="localSpaceIcon" value="🏛️" maxlength="8"></div><div class="full"><label>Description</label><textarea id="localSpaceDescription" rows="2"></textarea></div></div><button class="btn primary" style="margin-top:10px">Create school space</button></form></section>':"";
+      portalContent("Digital Learning Spaces",school.data.name+" · "+school.data.status,'<div class="lh-hero"><h2>'+esc(school.data.name)+' Learning Hub</h2><p>Digital library, virtual laboratories, maps, teaching materials, podcasts and school learning departments.</p></div><div class="lh-grid">'+(cards||'<div class="lh-empty">No learning spaces have been authorised for this school yet. Contact the Master Super Admin.</div>')+'</div>'+create);
+    }catch(error){notify(error.message||"Could not load school learning spaces.","err");}
+  }
+  window.openLearningSpacesPortal=openSpaces;
+  window.toggleSchoolLocalSpace=async(id,active,school)=>{
+    if(!master())return notify("Master Super Admin authorisation required.","err");
+    const {error}=await sb().from("global_learning_spaces").update({is_active:active,updated_at:new Date().toISOString()}).eq("id",id).eq("school_id",school);
+    if(error)return notify(error.message,"err");
+    notify(active?"School-specific department activated.":"School-specific department disabled.");
+    await openMasterSchoolControl(school);
+  };
+  window.createLocalLearningSpace=async(event,id)=>{
+    event.preventDefault();if(master()||!has("manage_learning_spaces"))return notify("The Master Super Admin has not delegated local department management.","err");
+    const name=$("localSpaceName").value.trim(),slug=slugify(name);
+    const {error}=await sb().from("global_learning_spaces").insert({school_id:id,name,slug,space_type:$("localSpaceType").value,description:$("localSpaceDescription").value.trim(),icon:$("localSpaceIcon").value.trim()||"🏛️",is_active:true,is_default:false,created_by:state().profile.id});
+    if(error)return notify(error.message,"err");notify("School department created.");await openSpaces(id);
+  };
+
+  async function openSpace(id,spaceId){
+    if(!master()&&id!==state().profile?.school_id)return notify("Access to this school is not authorised.","err");
+    const space=await sb().from("global_learning_spaces").select("*").eq("id",spaceId).single();if(space.error)return notify(space.error.message,"err");
+    let fileQuery=sb().from("content_resources").select("id,title,description,category,file_name,storage_path,mime_type,file_size,status").eq("school_id",id);
+    if(space.data.slug==="digital-library") fileQuery=fileQuery.or("space_id.eq."+spaceId+",space_id.is.null");
+    else fileQuery=fileQuery.eq("space_id",spaceId);
+    const [files,links]=await Promise.all([
+      fileQuery.order("created_at",{ascending:false}).limit(80),
+      sb().from("learning_space_links").select("id,title,description,url,link_type,status").eq("school_id",id).eq("space_id",spaceId).order("created_at",{ascending:false}).limit(80)
+    ]);
+    if(files.error)return notify(files.error.message,"err");if(links.error)return notify(links.error.message,"err");
+    const slug=space.data.slug.replace(/-/g,"_"),canUpload=has("upload_content")&&(has("manage_learning_spaces")||has("manage_school_content")||has(spacePermission(space.data.slug)));
+    const canReview=has("manage_school_content")||has("approve_content");
+    const fileRows=(files.data||[]).map(r=>'<div class="lh-resource"><div class="lh-row"><h4>'+esc(r.title)+'</h4><span class="lh-pill">'+esc(r.status)+'</span></div><p>'+esc(r.file_name)+' · '+sizeLabel(Number(r.file_size)||0)+' · '+esc(r.category)+'</p><p>'+esc(r.description)+'</p><div class="lh-actions"><button class="btn" onclick="openLearningResource(\''+esc(r.id)+'\')">Open / Play</button>'+(canReview&&r.status==="PENDING"?'<button class="btn success" onclick="reviewLearningResource(\''+esc(r.id)+'\',\'APPROVED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Approve</button><button class="btn warn" onclick="reviewLearningResource(\''+esc(r.id)+'\',\'REJECTED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Reject</button>':"")+'</div></div>').join("");
+    const linkRows=(links.data||[]).map(r=>'<div class="lh-resource"><div class="lh-row"><h4>'+esc(r.title)+'</h4><span class="lh-pill">'+esc(r.status)+' · '+esc(r.link_type)+'</span></div><p>'+esc(r.description)+'</p><div class="lh-actions"><a class="btn" href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">Open resource ↗</a>'+(canReview&&r.status==="PENDING"?'<button class="btn success" onclick="reviewLearningLink(\''+esc(r.id)+'\',\'APPROVED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Approve</button><button class="btn warn" onclick="reviewLearningLink(\''+esc(r.id)+'\',\'REJECTED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Reject</button>':"")+'</div></div>').join("");
+    const upload=canUpload?'<section class="lh-card"><h3>Upload learning material</h3><form onsubmit="uploadLearningSpaceFile(event,\''+esc(id)+'\',\''+esc(spaceId)+'\')"><div class="lh-form-grid"><div><label>Resource title</label><input id="hubFileTitle" required maxlength="180"></div><div><label>Resource type</label><select id="hubFileCategory"><option>NOTES</option><option>WORKSHEET</option><option>ASSIGNMENT</option><option>EXAM</option><option>VIDEO</option><option>AUDIO</option><option>PODCAST</option><option>MAP</option><option>EXPERIMENT</option><option>SIMULATION_GUIDE</option><option>PRESENTATION</option><option>GENERAL</option></select></div><div class="full"><label>Description</label><textarea id="hubFileDescription" rows="2" maxlength="2000"></textarea></div><div class="full"><label>Choose file</label><input id="hubFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.csv,.md,.mp3,.wav,.ogg,.m4a,.aac,.flac,.mp4,.webm,.mov,.avi,.mpeg,.jpg,.jpeg,.png,.webp,.gif"></div></div><p class="lh-muted">PDF, Word, Excel, PowerPoint, ODT/ODS/ODP, MP3, podcasts, audio, video, images, maps and experiment files. Maximum 500 MB per file. Uploads may require approval.</p><button class="btn primary">Upload resource</button></form></section>':"";
+    const linkForm=canUpload?'<section class="lh-card"><h3>Add an online resource</h3><p>Link to a trusted virtual experiment, interactive map, educational video, podcast or reference. HTTPS links only.</p><form onsubmit="addLearningSpaceLink(event,\''+esc(id)+'\',\''+esc(spaceId)+'\')"><div class="lh-form-grid"><div><label>Title</label><input id="hubLinkTitle" required maxlength="180"></div><div><label>Resource type</label><select id="hubLinkType"><option value="SIMULATION">Virtual simulation</option><option value="VIRTUAL_LAB">Virtual laboratory</option><option value="MAP">Interactive map</option><option value="VIDEO">Video lesson</option><option value="PODCAST">Podcast</option><option value="REFERENCE">Reference resource</option></select></div><div class="full"><label>HTTPS URL</label><input id="hubLinkUrl" type="url" placeholder="https://" pattern="https://.+" required></div><div class="full"><label>Description</label><textarea id="hubLinkDescription" rows="2"></textarea></div></div><button class="btn">Add online resource</button></form></section>':"";
+    portalContent(space.data.name,"School learning workspace",'<div class="lh-hero"><div class="lh-icon">'+esc(space.data.icon||iconFor(space.data.space_type))+'</div><h2>'+esc(space.data.name)+'</h2><p>'+esc(space.data.description||"School learning space")+'</p></div>'+upload+linkForm+'<section class="lh-card"><h3>Learning materials & media</h3><div class="lh-list">'+(fileRows||'<p class="lh-empty">No uploaded files in this workspace yet.</p>')+'</div></section><section class="lh-card"><h3>Online maps, simulations, podcasts and references</h3><div class="lh-list">'+(linkRows||'<p class="lh-empty">No online resources have been added yet.</p>')+'</div></section><button class="btn" onclick="openLearningSpacesPortal(\''+esc(id)+'\')">Back to learning spaces</button>');
+  }
+  window.openLearningSpace=openSpace;
+
+  window.uploadLearningSpaceFile=async(event,id,spaceId)=>{
+    event.preventDefault();const file=$("hubFile")?.files?.[0],title=$("hubFileTitle").value.trim();if(!file||!title)return notify("Choose a file and enter its title.","err");
+    if(file.size>500*1048576)return notify("The maximum file size is 500 MB.","err");
+    const space=await sb().from("global_learning_spaces").select("slug").eq("id",spaceId).single();if(space.error)return notify(space.error.message,"err");
+    if(!has("upload_content")||(!has("manage_learning_spaces")&&!has("manage_school_content")&&!has(spacePermission(space.data.slug))))return notify("Your Master Super Admin has not authorised uploads to this learning space.","err");
+    const user=state().profile.id,path=id+"/"+user+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+    try{
+      const up=await sb().storage.from("school-content").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});if(up.error)throw up.error;
+      const publish=master()||has("publish_content");
+      const saved=await sb().from("content_resources").insert({school_id:id,uploaded_by:user,space_id:spaceId,title,description:$("hubFileDescription").value.trim(),category:$("hubFileCategory").value,file_name:file.name,storage_path:path,mime_type:file.type||"application/octet-stream",file_size:file.size,status:publish?"APPROVED":"PENDING",published_at:publish?new Date().toISOString():null});
+      if(saved.error){await sb().storage.from("school-content").remove([path]);throw saved.error;}
+      notify(publish?"Resource uploaded and published.":"Resource submitted for approval.");await openSpace(id,spaceId);
+    }catch(error){notify(error.message||"Upload failed.","err");}
+  };
+
+  window.addLearningSpaceLink=async(event,id,spaceId)=>{
+    event.preventDefault();if(!has("upload_content"))return notify("Upload permission is required.","err");
+    const url=$("hubLinkUrl").value.trim();if(!/^https:\/\//i.test(url))return notify("Only secure HTTPS links are accepted.","err");
+    const publish=master()||has("publish_content");
+    const {error}=await sb().from("learning_space_links").insert({school_id:id,space_id:spaceId,title:$("hubLinkTitle").value.trim(),description:$("hubLinkDescription").value.trim(),url,link_type:$("hubLinkType").value,status:publish?"APPROVED":"PENDING",created_by:state().profile.id});
+    if(error)return notify(error.message,"err");notify(publish?"Online resource added.":"Online resource submitted for approval.");await openSpace(id,spaceId);
+  };
+
+  window.openLearningResource=async resourceId=>{
+    try{
+      const r=await sb().from("content_resources").select("storage_path,file_name,mime_type,title").eq("id",resourceId).single();if(r.error)throw r.error;
+      const signed=await sb().storage.from("school-content").createSignedUrl(r.data.storage_path,600);if(signed.error)throw signed.error;
+      const url=signed.data.signedUrl,mime=r.data.mime_type||"";
+      if(mime.startsWith("audio/"))modal('<h3>'+esc(r.data.title)+'</h3><audio controls autoplay src="'+esc(url)+'" style="width:100%"></audio><p><a href="'+esc(url)+'" target="_blank" rel="noopener">Open / download file</a></p>');
+      else if(mime.startsWith("video/"))modal('<h3>'+esc(r.data.title)+'</h3><video controls autoplay src="'+esc(url)+'" style="width:100%;max-height:65vh"></video><p><a href="'+esc(url)+'" target="_blank" rel="noopener">Open / download file</a></p>');
+      else window.open(url,"_blank","noopener,noreferrer");
+    }catch(error){notify(error.message||"Could not open the resource.","err");}
+  };
+  window.reviewLearningResource=async(id,status,school,space)=>{
+    if(!has("approve_content")&&!has("manage_school_content"))return notify("Your account cannot review resources.","err");
+    const {error}=await sb().from("content_resources").update({status,reviewed_by:state().profile.id,reviewed_at:new Date().toISOString(),published_at:status==="APPROVED"?new Date().toISOString():null}).eq("id",id);
+    if(error)return notify(error.message,"err");notify("Resource "+status.toLowerCase()+".");await openSpace(school,space);
+  };
+  window.reviewLearningLink=async(id,status,school,space)=>{
+    if(!has("approve_content")&&!has("manage_school_content"))return notify("Your account cannot review resources.","err");
+    const {error}=await sb().from("learning_space_links").update({status,reviewed_by:state().profile.id,updated_at:new Date().toISOString()}).eq("id",id);
+    if(error)return notify(error.message,"err");notify("Online resource "+status.toLowerCase()+".");await openSpace(school,space);
+  };
+
+  function addToolbarButton(){
+    const tools=$("adminTools");if(!tools||$("learningSpacesButton"))return;
+    const button=document.createElement("button");button.id="learningSpacesButton";button.type="button";button.className="btn";button.textContent="🧪 Digital Learning Spaces";
+    button.addEventListener("click",()=>openSpaces());tools.appendChild(button);
+  }
+  const originalPortal=window.openTenantManagementPortal;
+  if(typeof originalPortal==="function")window.openTenantManagementPortal=async function(...args){const result=await originalPortal.apply(this,args);if(master())await appendMasterPanel();return result;};
+  const originalBoot=window.bootUI;
+  if(typeof originalBoot==="function")window.bootUI=function(...args){const result=originalBoot.apply(this,args);addToolbarButton();return result;};
+  document.addEventListener("DOMContentLoaded",()=>{styles();addToolbarButton();},{once:true});
+  window.openMasterSchoolControl=openMasterSchoolControl;window.openGlobalSpacesManager=openGlobalSpacesManager;
+})();
