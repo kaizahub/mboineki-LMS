@@ -16,9 +16,10 @@ This enhancement adds Master Super Admin governance for school dashboards and le
 
 ## Deployment
 
-1. Merge this pull request into `main`.
-2. In the Supabase SQL Editor, execute the complete migration:
+1. Before deploying the new application code, open the migration file in this pull request and execute its complete SQL in the Supabase SQL Editor:
+
    `supabase/migrations/202611150002_master_controlled_learning_departments.sql`.
+2. Merge this pull request into `main` after the migration succeeds.
 3. Deploy the updated `tenant-admin` Edge Function from the repository:
    `supabase functions deploy tenant-admin --project-ref YOUR_PROJECT_REF`.
 4. Deploy the updated web application and clear the browser cache / perform a hard refresh.
