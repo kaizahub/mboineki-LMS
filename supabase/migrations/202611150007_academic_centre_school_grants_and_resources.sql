@@ -86,7 +86,7 @@ CREATE POLICY academic_weekly_resource_read ON storage.objects FOR SELECT TO aut
 USING (
   bucket_id='academic-weekly-resources' AND (
     public.is_master_super_admin()
-    OR (storage.foldername(name))[1]='global'
+    OR ((storage.foldername(name))[1]='global' AND public.academic_is_school_member(public.current_user_school_id()))
     OR (storage.foldername(name))[1]=public.current_user_school_id()::text
        AND public.academic_is_school_member(public.current_user_school_id())
   )
