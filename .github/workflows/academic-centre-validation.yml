@@ -2,8 +2,10 @@ name: Academic Centre Validation
 
 on:
   push:
-    branches: [feature/academic-terms-assessments-results, fix/academic-centre-weekly-and-assessment-authoring, fix/academic-centre-optional-assessment-and-weekly-repair, feat/consolidated-subject-reports, feat/global-local-content-retention-controls, feat/master-cross-tenant-dashboard-oversight, feat/global-learner-registration-exports-purple-seo-security]
+    branches: [fix/lms-account-integrity-audit, feature/academic-terms-assessments-results, fix/academic-centre-weekly-and-assessment-authoring, fix/academic-centre-optional-assessment-and-weekly-repair, feat/consolidated-subject-reports, feat/global-local-content-retention-controls, feat/master-cross-tenant-dashboard-oversight, feat/global-learner-registration-exports-purple-seo-security]
     paths:
+      - "scripts/lms-integrity-check.mjs"
+      - "supabase/migrations/**"
       - "academic-centre.js"
       - "school-learning-hubs.js"
       - "subject-hierarchy.js"
@@ -27,6 +29,8 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "scripts/lms-integrity-check.mjs"
+      - "supabase/migrations/**"
       - "academic-centre.js"
       - "school-learning-hubs.js"
       - "subject-hierarchy.js"
@@ -55,6 +59,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - name: Check LMS integrity invariants and migration versions
+        run: node scripts/lms-integrity-check.mjs
       - name: Check Academic Centre JavaScript syntax
         run: node --check academic-centre.js
       - name: Check global subject hierarchy JavaScript syntax
@@ -115,7 +121,8 @@ jobs:
             'supabase/migrations/202611150009_optional_assessment_marking_and_weekly_repair.sql',
             'supabase/migrations/202611150010_consolidated_learner_subject_records.sql',
             'supabase/migrations/202611150011_global_local_resource_retention_and_ownership.sql',
-            'supabase/migrations/202611150012_learner_self_subject_registration.sql'
+            'supabase/migrations/202611150012_learner_self_subject_registration.sql',
+            'supabase/migrations/202611150019_reconcile_duplicate_initial_migrations_and_account_integrity.sql'
           ]) {
             if (!fs.existsSync(file)) continue;
             const sql = fs.readFileSync(file, 'utf8');
