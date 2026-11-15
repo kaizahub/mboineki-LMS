@@ -16,7 +16,10 @@ const permissionKeys = new Set([
   "deleteLessons", "changePassword", "viewNotifications",
   "upload_content", "edit_own_content", "delete_own_content",
   "publish_content", "approve_content", "manage_school_content",
-  "manage_account_passwords"
+  "manage_account_passwords", "view_school_spaces", "manage_learning_spaces",
+  "manage_space_digital_library", "manage_space_science_lab",
+  "manage_space_geography_lab", "manage_space_podcast_studio",
+  "manage_space_other_departments"
 ]);
 
 const json = (body: unknown, status = 200) =>
