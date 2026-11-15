@@ -181,7 +181,7 @@ CREATE TABLE IF NOT EXISTS public.academic_activity_submissions (
   submitted_at timestamptz NOT NULL DEFAULT now(),
   graded_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
   graded_at timestamptz,
-  CHECK ((global_week_item_id IS NOT NULL)::integer + (school_week_item_id IS NOT NULL)::integer = 1)
+  CHECK ((global_week_item_id IS NOT NULL) <> (school_week_item_id IS NOT NULL))
 );
 CREATE INDEX IF NOT EXISTS academic_activity_submissions_school_idx ON public.academic_activity_submissions(school_id,submitted_at DESC);
 CREATE INDEX IF NOT EXISTS academic_activity_submissions_learner_idx ON public.academic_activity_submissions(learner_id,submitted_at DESC);
@@ -391,12 +391,14 @@ USING ((learner_id=auth.uid() AND public.academic_is_school_member(school_id))
 DROP POLICY IF EXISTS academic_activity_submissions_learner_insert ON public.academic_activity_submissions;
 CREATE POLICY academic_activity_submissions_learner_insert ON public.academic_activity_submissions FOR INSERT TO authenticated
 WITH CHECK (learner_id=auth.uid() AND school_id=public.current_user_school_id()
+  AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=auth.uid() AND upper(coalesce(p.role,'')) IN ('STUDENT','STUDENT_FREE'))
   AND public.academic_is_school_member(school_id)
   AND ((global_week_item_id IS NOT NULL AND EXISTS (
     SELECT 1 FROM public.academic_week_items wi JOIN public.academic_term_weeks w ON w.id=wi.week_id
-    JOIN public.academic_terms t ON t.id=w.term_id WHERE wi.id=global_week_item_id AND wi.item_type='ASSIGNMENT' AND wi.is_published AND t.status='PUBLISHED'))
+    JOIN public.academic_terms t ON t.id=w.term_id JOIN public.school_academic_terms st ON st.global_term_id=t.id AND st.school_id=academic_activity_submissions.school_id
+    WHERE wi.id=global_week_item_id AND wi.item_type='ASSIGNMENT' AND wi.is_published AND t.status='PUBLISHED'))
     OR (school_week_item_id IS NOT NULL AND EXISTS (
-      SELECT 1 FROM public.school_week_items wi WHERE wi.id=school_week_item_id AND wi.school_id=school_id AND wi.item_type='ASSIGNMENT' AND wi.is_published))));
+      SELECT 1 FROM public.school_week_items wi WHERE wi.id=school_week_item_id AND wi.school_id=academic_activity_submissions.school_id AND wi.item_type='ASSIGNMENT' AND wi.is_published))));
 DROP POLICY IF EXISTS academic_activity_submissions_teacher_update ON public.academic_activity_submissions;
 CREATE POLICY academic_activity_submissions_teacher_update ON public.academic_activity_submissions FOR UPDATE TO authenticated
 USING (public.academic_can_manage(school_id,'manage_weekly_content') OR public.academic_can_manage(school_id,'manage_results'))
