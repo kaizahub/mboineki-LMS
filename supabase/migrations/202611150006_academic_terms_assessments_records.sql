@@ -167,6 +167,25 @@ CREATE TABLE IF NOT EXISTS public.school_week_items (
 );
 CREATE INDEX IF NOT EXISTS school_week_items_tree_idx ON public.school_week_items(school_academic_term_id,week_number,parent_id,sort_order);
 
+CREATE TABLE IF NOT EXISTS public.academic_activity_submissions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id uuid NOT NULL REFERENCES public.schools(id) ON DELETE CASCADE,
+  learner_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  global_week_item_id uuid REFERENCES public.academic_week_items(id) ON DELETE CASCADE,
+  school_week_item_id uuid REFERENCES public.school_week_items(id) ON DELETE CASCADE,
+  response_text text NOT NULL DEFAULT '',
+  file_path text,
+  status text NOT NULL DEFAULT 'SUBMITTED' CHECK (status IN ('SUBMITTED','REVIEWED','RETURNED')),
+  score numeric(8,2),
+  feedback text,
+  submitted_at timestamptz NOT NULL DEFAULT now(),
+  graded_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  graded_at timestamptz,
+  CHECK ((global_week_item_id IS NOT NULL)::integer + (school_week_item_id IS NOT NULL)::integer = 1)
+);
+CREATE INDEX IF NOT EXISTS academic_activity_submissions_school_idx ON public.academic_activity_submissions(school_id,submitted_at DESC);
+CREATE INDEX IF NOT EXISTS academic_activity_submissions_learner_idx ON public.academic_activity_submissions(learner_id,submitted_at DESC);
+
 CREATE TABLE IF NOT EXISTS public.assessment_attempts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   school_id uuid NOT NULL REFERENCES public.schools(id) ON DELETE CASCADE,
@@ -307,6 +326,7 @@ ALTER TABLE public.school_academic_terms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.school_week_overrides ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.school_week_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.school_assessment_rubrics ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.academic_activity_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.global_assessments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.global_assessment_targets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.assessment_questions ENABLE ROW LEVEL SECURITY;
@@ -362,6 +382,25 @@ DROP POLICY IF EXISTS school_week_items_manager_write ON public.school_week_item
 CREATE POLICY school_week_items_manager_write ON public.school_week_items FOR ALL TO authenticated
 USING (public.academic_can_manage(school_id,'manage_weekly_content'))
 WITH CHECK (public.is_master_super_admin() OR (public.academic_can_manage(school_id,'manage_weekly_content') AND school_id=public.current_user_school_id()));
+
+DROP POLICY IF EXISTS academic_activity_submissions_read ON public.academic_activity_submissions;
+CREATE POLICY academic_activity_submissions_read ON public.academic_activity_submissions FOR SELECT TO authenticated
+USING ((learner_id=auth.uid() AND public.academic_is_school_member(school_id))
+  OR public.academic_can_manage(school_id,'manage_weekly_content')
+  OR public.academic_can_manage(school_id,'manage_results'));
+DROP POLICY IF EXISTS academic_activity_submissions_learner_insert ON public.academic_activity_submissions;
+CREATE POLICY academic_activity_submissions_learner_insert ON public.academic_activity_submissions FOR INSERT TO authenticated
+WITH CHECK (learner_id=auth.uid() AND school_id=public.current_user_school_id()
+  AND public.academic_is_school_member(school_id)
+  AND ((global_week_item_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.academic_week_items wi JOIN public.academic_term_weeks w ON w.id=wi.week_id
+    JOIN public.academic_terms t ON t.id=w.term_id WHERE wi.id=global_week_item_id AND wi.item_type='ASSIGNMENT' AND wi.is_published AND t.status='PUBLISHED'))
+    OR (school_week_item_id IS NOT NULL AND EXISTS (
+      SELECT 1 FROM public.school_week_items wi WHERE wi.id=school_week_item_id AND wi.school_id=school_id AND wi.item_type='ASSIGNMENT' AND wi.is_published))));
+DROP POLICY IF EXISTS academic_activity_submissions_teacher_update ON public.academic_activity_submissions;
+CREATE POLICY academic_activity_submissions_teacher_update ON public.academic_activity_submissions FOR UPDATE TO authenticated
+USING (public.academic_can_manage(school_id,'manage_weekly_content') OR public.academic_can_manage(school_id,'manage_results'))
+WITH CHECK (public.academic_can_manage(school_id,'manage_weekly_content') OR public.academic_can_manage(school_id,'manage_results'));
 
 DROP POLICY IF EXISTS global_assessments_catalog_read ON public.global_assessments;
 CREATE POLICY global_assessments_catalog_read ON public.global_assessments FOR SELECT TO authenticated
@@ -447,6 +486,30 @@ DROP POLICY IF EXISTS academic_documents_manager_insert ON public.academic_docum
 CREATE POLICY academic_documents_manager_insert ON public.academic_documents FOR INSERT TO authenticated
 WITH CHECK (public.academic_can_manage(school_id,'manage_results'));
 -- Academic documents are append-only snapshots; no UPDATE or DELETE policy is provided.
+
+-- Private assignment-submission storage. Paths are school UUID / learner UUID / filename.
+INSERT INTO storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
+VALUES ('academic-submissions','academic-submissions',false,104857600,ARRAY[
+  'application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/plain','image/png','image/jpeg','image/webp','audio/mpeg','audio/mp4','video/mp4','video/webm'
+])
+ON CONFLICT (id) DO UPDATE SET public=false,file_size_limit=104857600;
+
+DROP POLICY IF EXISTS academic_submission_upload ON storage.objects;
+CREATE POLICY academic_submission_upload ON storage.objects FOR INSERT TO authenticated
+WITH CHECK (bucket_id='academic-submissions' AND (storage.foldername(name))[1]=public.current_user_school_id()::text
+  AND (storage.foldername(name))[2]=auth.uid()::text AND public.academic_is_school_member(public.current_user_school_id()));
+DROP POLICY IF EXISTS academic_submission_read ON storage.objects;
+CREATE POLICY academic_submission_read ON storage.objects FOR SELECT TO authenticated
+USING (bucket_id='academic-submissions' AND (
+  public.is_master_super_admin()
+  OR ((storage.foldername(name))[1]=public.current_user_school_id()::text
+      AND ((storage.foldername(name))[2]=auth.uid()::text
+        OR public.academic_can_manage(public.current_user_school_id(),'manage_weekly_content')
+        OR public.academic_can_manage(public.current_user_school_id(),'manage_results')))
+));
 
 -- Private storage for school signatory images. File paths begin with the school UUID.
 INSERT INTO storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
