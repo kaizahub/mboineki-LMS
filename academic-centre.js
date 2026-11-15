@@ -531,7 +531,11 @@
         loadSchoolTerms()
       ]);
       const assessmentMap=Object.fromEntries(assessments.map(x=>[x.id,x])),profileMap=Object.fromEntries(profiles.map(x=>[x.id,x]));
-      const resultSubjectLabels=new Map((await loadAcademicSubjectCatalog()).map(subject=>[subject.id,subject.display_label]));
+      let resultSubjectLabels=new Map();
+      if(assessments.some(item=>item.subject_id)){
+        try{resultSubjectLabels=new Map((await loadAcademicSubjectCatalog()).map(subject=>[subject.id,subject.display_label]));}
+        catch(subjectError){console.warn("Could not load class-aware subject labels for results:",subjectError);}
+      }
       const body='<section class="ac-panel"><h3>Assessment results</h3><p class="ac-muted">Objective questions are marked automatically. Written responses remain pending until an authorised teacher completes the rubric-based review.</p><div class="ac-list">'+(rows.map(r=>'<article class="ac-item"><strong>'+esc(assessmentMap[r.school_assessment_id]?.title||"Assessment")+'</strong><span class="ac-pill">'+esc(r.status)+'</span><p class="ac-muted">'+(resultSubjectLabels.get(assessmentMap[r.school_assessment_id]?.subject_id)?'Subject: '+esc(resultSubjectLabels.get(assessmentMap[r.school_assessment_id].subject_id))+' · ':"")+(learner()?"":esc(profileMap[r.learner_id]?.name||profileMap[r.learner_id]?.email||"Learner")+" · ")+'Attempt '+r.attempt_number+' · '+(r.submitted_at?new Date(r.submitted_at).toLocaleString():"In progress")+'</p><strong>'+(r.score??"—")+' / '+(r.max_score??"—")+' · '+(r.percentage??"—")+'% · '+esc(r.grade||"Pending")+' · '+(r.passed===true?"PASS":r.passed===false?"NOT PASSED":"PENDING")+'</strong>'+(r.feedback?'<p class="ac-muted">'+esc(r.feedback)+'</p>':"")+(manageResults()&&r.status==="PENDING_REVIEW"?'<button class="btn primary" onclick="window.academicGradeAttempt(\''+r.id+'\','+(Number(r.max_score||0)-Number(r.objective_score||0))+')">Review written responses</button>':"")+'</article>').join("")||'<p class="ac-muted">No assessment results are available yet.</p>')+'</div></section>';
       let docQuery=sb().from("academic_documents").select("*").eq("school_id",schoolId()).order("generated_at",{ascending:false}).limit(30);if(learner())docQuery=docQuery.eq("learner_id",profile().id);
       const docs=await call("academic_documents",docQuery);
