@@ -173,8 +173,9 @@
     const term=await call("academic_terms",sb().from("academic_terms").select("*").eq("id",termId).single());
     const weeks=await call("academic_term_weeks",sb().from("academic_term_weeks").select("*").eq("term_id",termId).order("week_number"));
     if(!weeks.length){
+      const picker=allTerms.length>1?'<section class="ac-panel"><label>Choose global academic term</label><select style="width:100%" onchange="window.academicEditTermWeeks(this.value)">'+allTerms.map(t=>'<option value="'+t.id+'" '+(t.id===term.id?'selected':'')+'>'+esc(t.title)+' · '+esc(t.academic_year)+' · '+esc(t.status)+'</option>').join("")+'</select></section>':"";
       const body='<section class="ac-panel"><div class="ac-row"><h3>Weekly outline · '+esc(term.title)+'</h3><span class="ac-pill">No weeks created</span></div><p class="ac-muted">This term exists, but its weekly divisions were not generated. You can safely create the missing outline without changing the term or deleting existing academic records.</p><button type="button" class="btn primary" onclick="window.academicGenerateMissingWeeks(\''+termId+'\')">Generate missing weekly outline</button><button type="button" class="btn" onclick="window.academicOpenTab(\'terms\')">Back to academic terms</button></section>';
-      setArea(shell(body,"weekly"));return;
+      setArea(shell(picker+body,"weekly"));return;
     }
     const rows=await Promise.all(weeks.map(async w=>{
       const items=await call("academic_week_items",sb().from("academic_week_items").select("*").eq("week_id",w.id).order("sort_order"));
