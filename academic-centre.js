@@ -204,7 +204,7 @@
     const raw=window.prompt("Score awarded (optional):");if(raw===null)return;
     const score=raw.trim()===""?null:Number(raw);if(score!==null&&(!Number.isFinite(score)||score<0))return toast("Enter a valid non-negative score.","err");
     const feedback=window.prompt("Teacher feedback:")||"";
-    try{const {error}=await sb().from("academic_activity_submissions").update({score,feedback,status:"REVIEWED",graded_by:profile().id,graded_at:new Date().toISOString()}).eq("id",id);if(error)throw error;toast("Assignment reviewed.");window.academicOpenTab("weekly");}catch(e){toast(e.message,"err");}
+    try{const {error}=await sb().rpc("grade_academic_activity_submission",{p_submission_id:id,p_score:score,p_feedback:feedback});if(error)throw error;toast("Assignment reviewed.");window.academicOpenTab("weekly");}catch(e){toast(e.message,"err");}
   };
   window.academicOpenWeeklyForTerm=id=>renderWeekly(id);
   window.academicSaveSchoolItem=async(e,termId)=>{e.preventDefault();try{const {error}=await sb().from("school_week_items").insert({school_id:schoolId(),school_academic_term_id:termId,week_number:Number($("acSchoolWeek").value),title:$("acSchoolItemTitle").value.trim(),item_type:$("acSchoolItemType").value,parent_id:$("acSchoolParent").value.trim()||null,resource_url:$("acSchoolUrl").value.trim()||null,content_html:$("acSchoolHtml").value,is_published:$("acSchoolPublish").checked,created_by:profile().id});if(error)throw error;toast("School learning activity saved.");renderWeekly(termId);}catch(e){toast(e.message,"err");}return false;};
