@@ -21,10 +21,25 @@ function loadScript(src){
   const s=document.createElement('script');s.src=src;s.onload=()=>{s.dataset.loaded='1';resolve();};s.onerror=reject;document.head.appendChild(s);
  });
 }
+let channelReady=false;
+const boardSessionId=crypto.randomUUID?.()||('board-'+Date.now()+'-'+Math.random().toString(36).slice(2));
 async function broadcast(event,payload){
- if(!channel)return;
+ if(!channel||!channelReady)return;
  try{await channel.send({type:'broadcast',event,payload});}
  catch(error){console.error('Classroom broadcast failed:',error);}
+}
+async function trackBoardPresence(){
+ if(!channel||!channelReady)return;
+ try{
+  const result=await channel.track({
+   sessionId:boardSessionId,
+   userId:currentUserId(),
+   name:state.profile?.name||state.authUser?.email||'Participant',
+   role:currentRole(),
+   location:state.classroomLocation||null
+  });
+  if(result&&result!=='ok')console.warn('Classroom board presence status:',result);
+ }catch(error){console.warn('Could not update classroom board presence:',error);}
 }
 function position(e){
  const r=canvas.getBoundingClientRect();
@@ -181,19 +196,55 @@ function receiveBoard(message){
  if(p.type==='snapshot'&&Array.isArray(p.operations)){if(p.boardWidth)setBoardWidth(p.boardWidth,false,false);if(p.background){bg=p.background;const select=el('classroomBackground');if(select)select.value=bg;}operations=p.operations;remoteDrafts.clear();redo=[];render();}
 }
 function initRealtime(){
- channel=state.mediaChannel;if(!channel)return;
- channel.on('broadcast',{event:'classroom-board'},receiveBoard);
- channel.on('presence',{event:'sync'},()=>{renderParticipants();if(canTeach())setTimeout(sendSnapshot,350);});
- channel.on('presence',{event:'join'},renderParticipants);
- channel.on('presence',{event:'leave'},renderParticipants);
- channel.on('presence',{event:'join'},payload=>{
+ const previous=channel;
+ channel=null;channelReady=false;
+ if(previous){
+  try{sb.removeChannel(previous).catch(error=>console.warn('Previous classroom board channel cleanup:',error));}
+  catch(error){console.warn('Previous classroom board channel cleanup:',error);}
+ }
+ if(!canCollaborate())return;
+ const topic='lms-classroom-board-'+room().replace(/[^a-zA-Z0-9_-]/g,'-');
+ const next=sb.channel(topic,{
+  config:{
+   private:true,
+   broadcast:{self:false,ack:true},
+   presence:{key:boardSessionId}
+  }
+ });
+ channel=next;
+
+ // All event handlers MUST be registered before subscribe().
+ next.on('broadcast',{event:'classroom-board'},receiveBoard);
+ next.on('presence',{event:'sync'},()=>{
+  renderParticipants();
+  if(canTeach())setTimeout(sendSnapshot,350);
+ });
+ next.on('presence',{event:'join'},renderParticipants);
+ next.on('presence',{event:'leave'},renderParticipants);
+ next.on('presence',{event:'join'},payload=>{
   if(!canTeach())return;
   if((payload?.newPresences||[]).length)setTimeout(()=>{sendSnapshot();sendResourceSnapshot();},350);
  });
- channel.on('broadcast',{event:'classroom-resource'},message=>receiveResource(message?.payload));
- channel.on('broadcast',{event:'classroom-map-view'},message=>receiveMapView(message?.payload));
- channel.on('broadcast',{event:'classroom-resource-snapshot'},message=>{
+ next.on('broadcast',{event:'classroom-resource'},message=>receiveResource(message?.payload));
+ next.on('broadcast',{event:'classroom-map-view'},message=>receiveMapView(message?.payload));
+ next.on('broadcast',{event:'classroom-resource-snapshot'},message=>{
   const list=message?.payload?.resources;if(Array.isArray(list))list.forEach(receiveResource);
+ });
+
+ next.subscribe(async status=>{
+  if(status==='SUBSCRIBED'){
+   channelReady=true;
+   await trackBoardPresence();
+   renderParticipants();
+   setStatus('Collaborative whiteboard connected.');
+  }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'){
+   channelReady=false;
+   setStatus('Whiteboard realtime connection failed ('+status+'). The main LMS connection may still be working; check the Supabase Realtime channel and permissions.');
+   console.error('Classroom board Realtime status:',status);
+  }else if(status==='CLOSED'){
+   channelReady=false;
+   setStatus('Whiteboard realtime channel closed.');
+  }
  });
 }
 function initMboinekiClassroomBoard(){
@@ -211,12 +262,12 @@ function buildParticipantsPanel(){
 }
 async function toggleLocationShare(){
  if(!navigator.geolocation){tell('This browser does not support location sharing.','err');return;}
- if(state.classroomLocation){state.classroomLocation=null;await updateMediaPresence(!!state.screenStream);renderParticipants();return;}
+ if(state.classroomLocation){state.classroomLocation=null;await trackBoardPresence();await updateMediaPresence(!!state.screenStream);renderParticipants();return;}
  const button=participantsPanel?.querySelector('[data-location-action]');if(button)button.disabled=true;
  navigator.geolocation.getCurrentPosition(async pos=>{
   const lat=Math.round(pos.coords.latitude*100)/100,lon=Math.round(pos.coords.longitude*100)/100;
   state.classroomLocation={label:lat.toFixed(2)+'°, '+lon.toFixed(2)+'° (approx.)',timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'Unknown timezone'};
-  await updateMediaPresence(!!state.screenStream);if(button){button.disabled=false;button.textContent='Stop sharing location';}renderParticipants();
+  await trackBoardPresence();await updateMediaPresence(!!state.screenStream);if(button){button.disabled=false;button.textContent='Stop sharing location';}renderParticipants();
  },error=>{if(button)button.disabled=false;tell(error.code===1?'Location permission was denied. You can enable it in browser settings.':'Could not read your location. Try again when location services are available.','err');},{enableHighAccuracy:false,timeout:12000,maximumAge:300000});
 }
 function renderParticipants(){
@@ -339,7 +390,7 @@ async function renderDocument(url,view){
 async function handleFiles(fileList){
  const files=Array.from(fileList||[]);if(!files.length)return;
  if(!canTeach()){tell('Only the tutor or administrator can import lesson materials.','err');return;}
- if(!state.mediaChannel){tell('Connect to the live classroom before importing files.','err');return;}
+ if(!channelReady){tell('The classroom whiteboard is not connected yet. Wait for the classroom connection, then try importing again.','err');return;}
  for(const file of files){
   if(file.size>MAX_FILE){tell(file.name+' is larger than the 100 MB limit.','err');continue;}
   try{
@@ -369,5 +420,5 @@ async function receiveMapView(payload){
 }
 function sendResourceSnapshot(){if(resources.length)broadcast('classroom-resource-snapshot',{resources:resources.slice(-30)});}
 window.initMboinekiClassroomBoard=initMboinekiClassroomBoard;
-window.reconnectMboinekiClassroomBoard=function(){channel=state.mediaChannel;operations=[];redo=[];remoteDrafts.clear();selectedOperationIndex=-1;clipboardOperation=null;resources=[];activeResource=null;setBoardWidth(SECTION_WIDTH,false,false);if(stage)stage.innerHTML='<div class="classroom-empty-stage">This room is ready. Import or present a lesson resource.</div>';initRealtime();renderParticipants();render();};
+window.reconnectMboinekiClassroomBoard=function(){operations=[];redo=[];remoteDrafts.clear();selectedOperationIndex=-1;clipboardOperation=null;resources=[];activeResource=null;setBoardWidth(SECTION_WIDTH,false,false);if(stage)stage.innerHTML='<div class="classroom-empty-stage">This room is ready. Import or present a lesson resource.</div>';initRealtime();renderParticipants();render();};
 })();
