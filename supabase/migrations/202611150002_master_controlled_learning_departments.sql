@@ -116,67 +116,6 @@ CREATE INDEX IF NOT EXISTS learning_space_links_school_space_idx
   ON public.learning_space_links(school_id, space_id, created_at DESC);
 ALTER TABLE public.learning_space_links ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS learning_space_links_read ON public.learning_space_links;
-CREATE POLICY learning_space_links_read
-ON public.learning_space_links FOR SELECT TO authenticated
-USING (
-  public.is_master_super_admin()
-  OR (
-    school_id = public.current_user_school_id()
-    AND public.is_active_school_member()
-    AND public.can_access_learning_space(space_id, 'view')
-    AND (status = 'APPROVED' OR created_by = auth.uid()
-      OR public.has_school_permission('manage_school_content')
-      OR public.has_school_permission('approve_content'))
-  )
-);
-
-DROP POLICY IF EXISTS learning_space_links_insert ON public.learning_space_links;
-CREATE POLICY learning_space_links_insert
-ON public.learning_space_links FOR INSERT TO authenticated
-WITH CHECK (
-  created_by = auth.uid()
-  AND public.can_access_learning_space(space_id, 'upload')
-  AND (
-    public.is_master_super_admin()
-    OR (school_id = public.current_user_school_id()
-      AND public.is_active_school_member()
-      AND EXISTS (
-        SELECT 1 FROM public.global_learning_spaces g
-        WHERE g.id = space_id
-          AND (g.school_id IS NULL OR g.school_id = school_id)
-      ))
-  )
-);
-
-DROP POLICY IF EXISTS learning_space_links_update ON public.learning_space_links;
-CREATE POLICY learning_space_links_update
-ON public.learning_space_links FOR UPDATE TO authenticated
-USING (
-  public.is_master_super_admin()
-  OR (school_id = public.current_user_school_id()
-    AND public.is_active_school_member()
-    AND (public.can_access_learning_space(space_id, 'manage') OR public.has_school_permission('approve_content')))
-)
-WITH CHECK (
-  public.is_master_super_admin()
-  OR (school_id = public.current_user_school_id()
-    AND public.is_active_school_member()
-    AND (public.can_access_learning_space(space_id, 'manage') OR public.has_school_permission('approve_content')))
-);
-
-DROP POLICY IF EXISTS learning_space_links_delete ON public.learning_space_links;
-CREATE POLICY learning_space_links_delete
-ON public.learning_space_links FOR DELETE TO authenticated
-USING (
-  public.is_master_super_admin()
-  OR (school_id = public.current_user_school_id()
-    AND public.is_active_school_member()
-    AND public.can_access_learning_space(space_id, 'manage'))
-);
-
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.learning_space_links TO authenticated;
-
 -- A newly-created global workspace is added to every school as disabled.
 CREATE OR REPLACE FUNCTION public.seed_global_space_for_schools()
 RETURNS trigger
@@ -348,6 +287,67 @@ DROP POLICY IF EXISTS school_learning_spaces_master_delete ON public.school_lear
 CREATE POLICY school_learning_spaces_master_delete
 ON public.school_learning_spaces FOR DELETE TO authenticated
 USING (public.is_master_super_admin());
+
+DROP POLICY IF EXISTS learning_space_links_read ON public.learning_space_links;
+CREATE POLICY learning_space_links_read
+ON public.learning_space_links FOR SELECT TO authenticated
+USING (
+  public.is_master_super_admin()
+  OR (
+    school_id = public.current_user_school_id()
+    AND public.is_active_school_member()
+    AND public.can_access_learning_space(space_id, 'view')
+    AND (status = 'APPROVED' OR created_by = auth.uid()
+      OR public.has_school_permission('manage_school_content')
+      OR public.has_school_permission('approve_content'))
+  )
+);
+
+DROP POLICY IF EXISTS learning_space_links_insert ON public.learning_space_links;
+CREATE POLICY learning_space_links_insert
+ON public.learning_space_links FOR INSERT TO authenticated
+WITH CHECK (
+  created_by = auth.uid()
+  AND public.can_access_learning_space(space_id, 'upload')
+  AND (
+    public.is_master_super_admin()
+    OR (school_id = public.current_user_school_id()
+      AND public.is_active_school_member()
+      AND EXISTS (
+        SELECT 1 FROM public.global_learning_spaces g
+        WHERE g.id = space_id
+          AND (g.school_id IS NULL OR g.school_id = school_id)
+      ))
+  )
+);
+
+DROP POLICY IF EXISTS learning_space_links_update ON public.learning_space_links;
+CREATE POLICY learning_space_links_update
+ON public.learning_space_links FOR UPDATE TO authenticated
+USING (
+  public.is_master_super_admin()
+  OR (school_id = public.current_user_school_id()
+    AND public.is_active_school_member()
+    AND (public.can_access_learning_space(space_id, 'manage') OR public.has_school_permission('approve_content')))
+)
+WITH CHECK (
+  public.is_master_super_admin()
+  OR (school_id = public.current_user_school_id()
+    AND public.is_active_school_member()
+    AND (public.can_access_learning_space(space_id, 'manage') OR public.has_school_permission('approve_content')))
+);
+
+DROP POLICY IF EXISTS learning_space_links_delete ON public.learning_space_links;
+CREATE POLICY learning_space_links_delete
+ON public.learning_space_links FOR DELETE TO authenticated
+USING (
+  public.is_master_super_admin()
+  OR (school_id = public.current_user_school_id()
+    AND public.is_active_school_member()
+    AND public.can_access_learning_space(space_id, 'manage'))
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.learning_space_links TO authenticated;
 
 -- Extend the existing content-library policies with workspace authorisation.
 DROP POLICY IF EXISTS content_resources_read ON public.content_resources;
