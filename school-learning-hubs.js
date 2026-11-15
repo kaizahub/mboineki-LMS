@@ -164,8 +164,11 @@
   async function openSpace(id,spaceId){
     if(!master()&&id!==state().profile?.school_id)return notify("Access to this school is not authorised.","err");
     const space=await sb().from("global_learning_spaces").select("*").eq("id",spaceId).single();if(space.error)return notify(space.error.message,"err");
+    let fileQuery=sb().from("content_resources").select("id,title,description,category,file_name,storage_path,mime_type,file_size,status").eq("school_id",id);
+    if(space.data.slug==="digital-library") fileQuery=fileQuery.or("space_id.eq."+spaceId+",space_id.is.null");
+    else fileQuery=fileQuery.eq("space_id",spaceId);
     const [files,links]=await Promise.all([
-      sb().from("content_resources").select("id,title,description,category,file_name,storage_path,mime_type,file_size,status").eq("school_id",id).eq("space_id",spaceId).order("created_at",{ascending:false}).limit(80),
+      fileQuery.order("created_at",{ascending:false}).limit(80),
       sb().from("learning_space_links").select("id,title,description,url,link_type,status").eq("school_id",id).eq("space_id",spaceId).order("created_at",{ascending:false}).limit(80)
     ]);
     if(files.error)return notify(files.error.message,"err");if(links.error)return notify(links.error.message,"err");
