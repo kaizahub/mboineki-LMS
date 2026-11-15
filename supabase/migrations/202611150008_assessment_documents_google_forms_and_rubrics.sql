@@ -70,13 +70,12 @@ WITH CHECK (
     )
     OR
     (
-      (storage.foldername(name))[1]=public.current_user_school_id()::text
-      AND (storage.foldername(name))[3]='rubric'
-      AND public.academic_can_manage(public.current_user_school_id(),'manage_assessments')
+      (storage.foldername(name))[3]='rubric'
       AND EXISTS (
         SELECT 1 FROM public.school_assessments sa
         WHERE sa.id::text=(storage.foldername(name))[2]
-          AND sa.school_id=public.current_user_school_id()
+          AND sa.school_id::text=(storage.foldername(name))[1]
+          AND public.academic_can_manage(sa.school_id,'manage_assessments')
       )
     )
   )
@@ -103,13 +102,12 @@ USING (
     )
     OR
     (
-      (storage.foldername(name))[1]=public.current_user_school_id()::text
-      AND (storage.foldername(name))[3]='rubric'
-      AND public.academic_can_manage(public.current_user_school_id(),'manage_assessments')
+      (storage.foldername(name))[3]='rubric'
       AND EXISTS (
         SELECT 1 FROM public.school_assessments sa
         WHERE sa.id::text=(storage.foldername(name))[2]
-          AND sa.school_id=public.current_user_school_id()
+          AND sa.school_id::text=(storage.foldername(name))[1]
+          AND public.academic_can_manage(sa.school_id,'manage_assessments')
       )
     )
   )
@@ -124,13 +122,12 @@ USING (
     public.is_master_super_admin()
     OR
     (
-      (storage.foldername(name))[1]=public.current_user_school_id()::text
-      AND (storage.foldername(name))[3]='rubric'
-      AND public.academic_can_manage(public.current_user_school_id(),'manage_assessments')
+      (storage.foldername(name))[3]='rubric'
       AND EXISTS (
         SELECT 1 FROM public.school_assessments sa
         WHERE sa.id::text=(storage.foldername(name))[2]
-          AND sa.school_id=public.current_user_school_id()
+          AND sa.school_id::text=(storage.foldername(name))[1]
+          AND public.academic_can_manage(sa.school_id,'manage_assessments')
       )
     )
   )
