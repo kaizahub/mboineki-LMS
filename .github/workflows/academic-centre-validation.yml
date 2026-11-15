@@ -11,6 +11,7 @@ on:
       - "platform-management.js"
       - "index.html"
       - "ACADEMIC_CENTRE_SETUP.md"
+      - ".github/workflows/academic-centre-validation.yml"
   pull_request:
     branches: [main]
     paths:
