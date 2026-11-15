@@ -94,12 +94,14 @@
     return await call("academic_terms",sb().from("academic_terms").select("*").order("starts_on",{ascending:false}));
   }
   async function loadSchoolTerms(){
+    if(!schoolId())return [];
     return await call("school_academic_terms",sb().from("school_academic_terms").select("*").eq("school_id",schoolId()).order("starts_on",{ascending:false}));
   }
   async function loadGlobalAssessments(){
     return await call("global_assessments",sb().from("global_assessments").select("id,title,assessment_type,term_id,instructions,duration_minutes,max_attempts,pass_mark,available_from,available_until,status").order("created_at",{ascending:false}));
   }
   async function loadSchoolAssessments(){
+    if(!schoolId())return [];
     return await call("school_assessments",sb().from("school_assessments").select("*").eq("school_id",schoolId()).order("received_at",{ascending:false}));
   }
   async function renderOverview(){
@@ -340,6 +342,7 @@
   };
   window.openAcademicCentre=async tab=>{
     if(!profile().id)return toast("Sign in to access the Academic Centre.","err");
+    if(master()&&!schoolId()){const availableSchools=await schools();if(availableSchools[0])state().activeSchoolId=availableSchools[0].id;}
     if(!schoolId()&&!master())return toast("Your account is not assigned to an active school.","err");
     await window.academicOpenTab(tab||"overview");
   };
