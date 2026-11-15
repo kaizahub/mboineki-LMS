@@ -48,8 +48,8 @@
       if(result.error)throw result.error;
       schools=result.data||[];
     }catch(error){return notify("Could not load school workspaces: "+(error.message||"Unknown error"),"err");}
-    if(!selectedSchool()&&schools[0])state().activeSchoolId=schools[0].id;
     const active=schools.find(s=>s.id===selectedSchool())||schools[0];
+    if(active)state().activeSchoolId=active.id;
     const options=schools.map(s=>'<option value="'+esc(s.id)+'" '+(active?.id===s.id?"selected":"")+'>'+esc(s.name)+' · '+esc(s.status)+'</option>').join("");
     const schoolSelect='<section class="pm-school-select"><div><label for="pmSchoolSelect">Active school workspace</label><select id="pmSchoolSelect">'+(options||'<option value="">No schools registered</option>')+'</select></div><button class="btn" type="button" id="pmRefresh">Refresh workspace list</button></section>';
     const card=(icon,title,desc,label,fn,args="")=>'<article class="pm-card"><div class="pm-icon">'+icon+'</div><h4>'+title+'</h4><p>'+desc+'</p><button class="btn primary" type="button" onclick="'+(fn==="openExisting"?"window.openPlatformManagementAction":fn)+'('+args+')">'+label+'</button></article>';
@@ -81,7 +81,7 @@
       '</div>';
     if(typeof window.openModalContent!=="function")return notify("The LMS modal interface is not available.","err");
     window.openModalContent(body);
-    $("pmSchoolSelect")?.addEventListener("change",e=>{state().activeSchoolId=e.target.value;});
+    $("pmSchoolSelect")?.addEventListener("change",e=>{state().activeSchoolId=e.target.value;render();});
     $("pmRefresh")?.addEventListener("click",()=>render());
   }
 
@@ -99,8 +99,7 @@
     }
     button.onclick=()=>render();
     button.classList.remove("hidden");
-    const legacy=$("tenantPortalButton");
-    if(legacy)legacy.classList.add("hidden");
+    ["tenantPortalButton","schoolContentButton","learningSpacesButton","platformSettingsBtn","userManagementBtn","curriculumManagerButton"].forEach(id=>$(id)?.classList.add("hidden"));
   }
 
   const oldApply=window.applyPermissionsToUI;
@@ -108,8 +107,7 @@
     if(typeof oldApply==="function")oldApply.apply(this,args);
     const button=$("platformManagementButton");
     if(button)button.classList.toggle("hidden",!master());
-    const legacy=$("tenantPortalButton");
-    if(legacy&&master())legacy.classList.add("hidden");
+    if(master())["tenantPortalButton","schoolContentButton","learningSpacesButton","platformSettingsBtn","userManagementBtn","curriculumManagerButton"].forEach(id=>$(id)?.classList.add("hidden"));
     installButton();
   };
   const oldBoot=window.bootUI;
