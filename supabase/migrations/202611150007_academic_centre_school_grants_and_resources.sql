@@ -67,7 +67,7 @@ VALUES ('academic-weekly-resources','academic-weekly-resources',false,104857600,
   'application/pdf','application/msword','application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  'text/plain','text/html','image/png','image/jpeg','image/webp','audio/mpeg','audio/mp4','audio/ogg',
+  'text/plain','text/html','text/csv','application/octet-stream','image/png','image/jpeg','image/webp','audio/mpeg','audio/mp4','audio/ogg',
   'video/mp4','video/webm','video/ogg'
 ])
 ON CONFLICT(id) DO UPDATE SET public=false,file_size_limit=104857600,allowed_mime_types=EXCLUDED.allowed_mime_types;
@@ -77,6 +77,7 @@ CREATE POLICY academic_weekly_resource_upload ON storage.objects FOR INSERT TO a
 WITH CHECK (
   bucket_id='academic-weekly-resources' AND (
     (storage.foldername(name))[1]='global' AND public.is_master_super_admin()
+    OR public.is_master_super_admin()
     OR (storage.foldername(name))[1]=public.current_user_school_id()::text
        AND public.academic_can_manage(public.current_user_school_id(),'manage_weekly_content')
   )
