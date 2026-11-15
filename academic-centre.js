@@ -289,10 +289,10 @@
       const existing=await call("school_week_overrides",sb().from("school_week_overrides").select("id").eq("school_academic_term_id",termId));
       if(existing.length)return renderWeekly(termId);
       let source=[];
-      if(term.global_term_id)source=await call("academic_term_weeks",sb().from("academic_term_weeks").select("week_number,title,starts_on,ends_on").eq("term_id",term.global_term_id).order("week_number"));
+      if(term.global_term_id)source=await call("academic_term_weeks",sb().from("academic_term_weeks").select("id,week_number,title,starts_on,ends_on").eq("term_id",term.global_term_id).order("week_number"));
       let rows=[];
       if(source.length){
-        rows=source.map(w=>({school_academic_term_id:termId,term_week_id:null,week_number:w.week_number,title:w.title,starts_on:w.starts_on,ends_on:w.ends_on}));
+        rows=source.map(w=>({school_academic_term_id:termId,term_week_id:w.id,week_number:w.week_number,title:w.title,starts_on:w.starts_on,ends_on:w.ends_on}));
       }else{
         if(!term.starts_on||!term.ends_on||term.ends_on<term.starts_on)throw new Error("The adopted term needs valid start and end dates before weekly divisions can be generated.");
         const start=new Date(term.starts_on+"T00:00:00"),end=new Date(term.ends_on+"T00:00:00");
