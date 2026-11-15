@@ -526,12 +526,13 @@
       const rows=await call("assessment_attempts",q);
       const assessmentIds=[...new Set(rows.map(r=>r.school_assessment_id))],learnerIds=[...new Set(rows.map(r=>r.learner_id))];
       const [assessments,profiles,local]=await Promise.all([
-        assessmentIds.length?call("school_assessments",sb().from("school_assessments").select("id,title,school_academic_term_id").in("id",assessmentIds)):Promise.resolve([]),
+        assessmentIds.length?call("school_assessments",sb().from("school_assessments").select("id,title,school_academic_term_id,subject_id").in("id",assessmentIds)):Promise.resolve([]),
         !learner()&&learnerIds.length?call("profiles",sb().from("profiles").select("id,name,email").in("id",learnerIds)):Promise.resolve([]),
         loadSchoolTerms()
       ]);
       const assessmentMap=Object.fromEntries(assessments.map(x=>[x.id,x])),profileMap=Object.fromEntries(profiles.map(x=>[x.id,x]));
-      const body='<section class="ac-panel"><h3>Assessment results</h3><p class="ac-muted">Objective questions are marked automatically. Written responses remain pending until an authorised teacher completes the rubric-based review.</p><div class="ac-list">'+(rows.map(r=>'<article class="ac-item"><strong>'+esc(assessmentMap[r.school_assessment_id]?.title||"Assessment")+'</strong><span class="ac-pill">'+esc(r.status)+'</span><p class="ac-muted">'+(learner()?"":esc(profileMap[r.learner_id]?.name||profileMap[r.learner_id]?.email||"Learner")+" · ")+'Attempt '+r.attempt_number+' · '+(r.submitted_at?new Date(r.submitted_at).toLocaleString():"In progress")+'</p><strong>'+(r.score??"—")+' / '+(r.max_score??"—")+' · '+(r.percentage??"—")+'% · '+esc(r.grade||"Pending")+' · '+(r.passed===true?"PASS":r.passed===false?"NOT PASSED":"PENDING")+'</strong>'+(r.feedback?'<p class="ac-muted">'+esc(r.feedback)+'</p>':"")+(manageResults()&&r.status==="PENDING_REVIEW"?'<button class="btn primary" onclick="window.academicGradeAttempt(\''+r.id+'\','+(Number(r.max_score||0)-Number(r.objective_score||0))+')">Review written responses</button>':"")+'</article>').join("")||'<p class="ac-muted">No assessment results are available yet.</p>')+'</div></section>';
+      const resultSubjectLabels=new Map((await loadAcademicSubjectCatalog()).map(subject=>[subject.id,subject.display_label]));
+      const body='<section class="ac-panel"><h3>Assessment results</h3><p class="ac-muted">Objective questions are marked automatically. Written responses remain pending until an authorised teacher completes the rubric-based review.</p><div class="ac-list">'+(rows.map(r=>'<article class="ac-item"><strong>'+esc(assessmentMap[r.school_assessment_id]?.title||"Assessment")+'</strong><span class="ac-pill">'+esc(r.status)+'</span><p class="ac-muted">'+(resultSubjectLabels.get(assessmentMap[r.school_assessment_id]?.subject_id)?'Subject: '+esc(resultSubjectLabels.get(assessmentMap[r.school_assessment_id].subject_id))+' · ':"")+(learner()?"":esc(profileMap[r.learner_id]?.name||profileMap[r.learner_id]?.email||"Learner")+" · ")+'Attempt '+r.attempt_number+' · '+(r.submitted_at?new Date(r.submitted_at).toLocaleString():"In progress")+'</p><strong>'+(r.score??"—")+' / '+(r.max_score??"—")+' · '+(r.percentage??"—")+'% · '+esc(r.grade||"Pending")+' · '+(r.passed===true?"PASS":r.passed===false?"NOT PASSED":"PENDING")+'</strong>'+(r.feedback?'<p class="ac-muted">'+esc(r.feedback)+'</p>':"")+(manageResults()&&r.status==="PENDING_REVIEW"?'<button class="btn primary" onclick="window.academicGradeAttempt(\''+r.id+'\','+(Number(r.max_score||0)-Number(r.objective_score||0))+')">Review written responses</button>':"")+'</article>').join("")||'<p class="ac-muted">No assessment results are available yet.</p>')+'</div></section>';
       let docQuery=sb().from("academic_documents").select("*").eq("school_id",schoolId()).order("generated_at",{ascending:false}).limit(30);if(learner())docQuery=docQuery.eq("learner_id",profile().id);
       const docs=await call("academic_documents",docQuery);
       const docHtml='<section class="ac-panel"><h3>Reports, pass-slips and certificates</h3><div class="ac-list">'+(docs.map(d=>'<article class="ac-item"><strong>'+esc(d.document_type)+' · '+esc(d.document_number)+'</strong><p class="ac-muted">'+new Date(d.generated_at).toLocaleString()+'</p><button class="btn" onclick="window.academicPrintSavedDocument(\''+d.id+'\')">Open / print</button></article>').join("")||'<p class="ac-muted">No academic documents have been generated for this account.</p>')+'</div></section>';
@@ -595,6 +596,7 @@
     let regQuery=sb().from("academic_learner_subjects").select("id,subject_id,school_academic_term_id,registration_type,programme_name,subjects(name)").eq("school_id",schoolId()).eq("learner_id",learnerProfile.id);
     regQuery=termId?regQuery.eq("school_academic_term_id",termId):regQuery;
     const registrations=await call("academic_learner_subjects",regQuery.order("registered_at"));
+    const registeredSubjectLabels=new Map((await loadAcademicSubjectCatalog()).map(subject=>[subject.id,subject.display_label]));
     if(!registrations.length)throw new Error("No registered subjects or courses were found for this learner and period.");
     const registrationIds=registrations.map(x=>x.id),subjectIds=registrations.map(x=>x.subject_id);
     const [manualRows,onlineRows,settings,school,term,gradeScale]=await Promise.all([
@@ -631,7 +633,7 @@
       const rules=Array.isArray(gradeScale.data?.grade_rules)?[...gradeScale.data.grade_rules].sort((a,b)=>Number(b.min)-Number(a.min)):[];
       const grade=percentage===null?"—":(rules.find(rule=>percentage>=Number(rule.min))?.grade||"");
       return {
-        subject:reg.subjects?.name||"Registered subject",subject_id:reg.subject_id,
+        subject:registeredSubjectLabels.get(reg.subject_id)||reg.subjects?.name||"Registered subject",subject_id:reg.subject_id,
         registration_type:reg.registration_type,programme_name:reg.programme_name,
         status:valid.length?"RESULT RECORDED":"MISSED ASSESSMENT",
         score:valid.length?Number(totalScore.toFixed(2)):null,
