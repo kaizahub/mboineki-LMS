@@ -668,7 +668,7 @@
     try {
       const schoolId = master() ? state.activeSchoolId : state.profile.school_id;
       if (!schoolId) throw new Error("Select a school first.");
-      let query = sb.from("content_resources").select("id,title,description,category,file_name,storage_path,mime_type,file_size,status,uploaded_by,created_at").eq("school_id", schoolId).order("created_at", { ascending: false }).limit(100);
+      let query = sb.from("content_resources").select("id,title,description,category,file_name,storage_path,mime_type,file_size,status,uploaded_by,created_at,education_level_id,class_id,subject_id").eq("school_id", schoolId).order("created_at", { ascending: false }).limit(100);
       const { data: rows, error } = await query;
       if (error) throw error;
       const [levelsResult,classesResult,subjectsResult]=await Promise.all([
@@ -680,6 +680,9 @@
       const levelOptions='<option value="">Not specified</option>'+(levelsResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'">'+escHtml(x.name)+'</option>').join("");
       const classOptions='<option value="">Not specified</option>'+(classesResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'">'+escHtml(x.name)+'</option>').join("");
       const subjectOptions='<option value="">General / Cross-curricular</option>'+(subjectsResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'">'+escHtml(x.name)+'</option>').join("");
+      const levelNames=new Map((levelsResult.data||[]).map(x=>[x.id,x.name]));
+      const classNames=new Map((classesResult.data||[]).map(x=>[x.id,x.name]));
+      const subjectNames=new Map((subjectsResult.data||[]).map(x=>[x.id,x.name]));
       openModalContent(`
         <div class="row wrap" style="justify-content:space-between"><h2>📚 School Learning Resources</h2><button class="btn" onclick="closeModal()">Close</button></div>
         ${canUpload ? `<section class="panel">
@@ -698,7 +701,7 @@
         </section>` : ""}
         <section class="panel"><h3>Available resources</h3>
           <div class="list" style="max-height:48vh;overflow:auto">
-            ${(rows || []).map(row => `<div class="item"><div style="min-width:0;flex:1"><strong>${escHtml(row.title)}</strong><br><small class="muted">${escHtml(row.file_name)} · ${(row.file_size/1048576).toFixed(1)} MB · ${escHtml(row.status)} · ${escHtml(row.category)}</small><p class="small">${escHtml(row.description || "")}</p></div><div class="row wrap"><button class="btn" onclick="tenantOpenResource('${escHtml(row.id)}')">Open</button>${canReview && row.status === "PENDING" ? `<button class="btn success" onclick="tenantReviewResource('${escHtml(row.id)}','APPROVED')">Approve</button><button class="btn danger" onclick="tenantReviewResource('${escHtml(row.id)}','REJECTED')">Reject</button>` : ""}</div></div>`).join("") || '<p class="muted">No learning resources have been uploaded yet.</p>'}
+            ${(rows || []).map(row => `<div class="item"><div style="min-width:0;flex:1"><strong>${escHtml(row.title)}</strong><br><small class="muted">${escHtml(row.file_name)} · ${(row.file_size/1048576).toFixed(1)} MB · ${escHtml(row.status)} · ${escHtml(row.category)}<br>Level: ${escHtml(levelNames.get(row.education_level_id)||"Not specified")} · Class: ${escHtml(classNames.get(row.class_id)||"Not specified")} · Subject: ${escHtml(subjectNames.get(row.subject_id)||"General / Cross-curricular")}</small><p class="small">${escHtml(row.description || "")}</p></div><div class="row wrap"><button class="btn" onclick="tenantOpenResource('${escHtml(row.id)}')">Open</button>${canReview && row.status === "PENDING" ? `<button class="btn success" onclick="tenantReviewResource('${escHtml(row.id)}','APPROVED')">Approve</button><button class="btn danger" onclick="tenantReviewResource('${escHtml(row.id)}','REJECTED')">Reject</button>` : ""}</div></div>`).join("") || '<p class="muted">No learning resources have been uploaded yet.</p>'}
           </div>
         </section>`);
     } catch (error) { toast(error.message || "Could not load learning resources.", "err"); }
