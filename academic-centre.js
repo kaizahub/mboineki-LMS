@@ -173,8 +173,9 @@
     const term=await call("academic_terms",sb().from("academic_terms").select("*").eq("id",termId).single());
     const weeks=await call("academic_term_weeks",sb().from("academic_term_weeks").select("*").eq("term_id",termId).order("week_number"));
     if(!weeks.length){
+      const picker=allTerms.length>1?'<section class="ac-panel"><label>Choose global academic term</label><select style="width:100%" onchange="window.academicEditTermWeeks(this.value)">'+allTerms.map(t=>'<option value="'+t.id+'" '+(t.id===term.id?'selected':'')+'>'+esc(t.title)+' · '+esc(t.academic_year)+' · '+esc(t.status)+'</option>').join("")+'</select></section>':"";
       const body='<section class="ac-panel"><div class="ac-row"><h3>Weekly outline · '+esc(term.title)+'</h3><span class="ac-pill">No weeks created</span></div><p class="ac-muted">This term exists, but its weekly divisions were not generated. You can safely create the missing outline without changing the term or deleting existing academic records.</p><button type="button" class="btn primary" onclick="window.academicGenerateMissingWeeks(\''+termId+'\')">Generate missing weekly outline</button><button type="button" class="btn" onclick="window.academicOpenTab(\'terms\')">Back to academic terms</button></section>';
-      setArea(shell(body,"weekly"));return;
+      setArea(shell(picker+body,"weekly"));return;
     }
     const rows=await Promise.all(weeks.map(async w=>{
       const items=await call("academic_week_items",sb().from("academic_week_items").select("*").eq("week_id",w.id).order("sort_order"));
@@ -188,7 +189,7 @@
       }).join("");
       return '<details class="ac-week" open><summary>Week '+w.week_number+' · '+esc(w.title)+' <span class="ac-muted">'+fmt(w.starts_on)+' – '+fmt(w.ends_on)+'</span></summary><div class="ac-week-body">'+(w.objectives?'<p class="ac-muted"><strong>Learning objectives:</strong> '+esc(w.objectives)+'</p>':"")+(tree()||'<p class="ac-muted">No learning divisions have been added to this week yet.</p>')+'<button type="button" class="btn primary" onclick="window.academicAddGlobalItem(\''+w.id+'\')">Add learning activity to this week</button></div></details>';
     }));
-    const termPicker=allTerms.length>1?'<section class="ac-panel"><label>Choose global academic term</label><select onchange="window.academicEditTermWeeks(this.value)">'+allTerms.map(t=>'<option value="'+t.id+'" '+(t.id===term.id?'selected':'')+'>'+esc(t.title)+' · '+esc(t.academic_year)+' · '+esc(t.status)+'</option>').join("")+'</select></section>':"";
+    const termPicker='<section class="ac-panel"><div class="ac-row"><div style="flex:1"><label>Choose global academic term</label><select style="width:100%" onchange="window.academicEditTermWeeks(this.value)">'+allTerms.map(t=>'<option value="'+t.id+'" '+(t.id===term.id?'selected':'')+'">'+esc(t.title)+' · '+esc(t.academic_year)+' · '+esc(t.status)+'</option>').join("")+'</select></div><button type="button" class="btn" onclick="window.academicRefreshWeekly()">Refresh weekly learning</button></div></section>';
     setArea(shell(termPicker+'<section class="ac-panel"><div class="ac-row"><h3>'+esc(term.title)+' · Global weekly outline</h3><span class="ac-pill">'+weeks.length+' weeks</span></div><p class="ac-muted">Expand each week to view its nested divisions, lessons, resources and activities. Add content to the correct week.</p><button type="button" class="btn" onclick="window.academicOpenTab(\'terms\')">Back to academic terms</button><button type="button" class="btn primary" onclick="window.academicGenerateMissingWeeks(\''+termId+'\')">Check / repair missing weeks</button></section><section class="ac-panel"><h3>Teaching weeks</h3>'+rows.join("")+'</section>',"weekly"));
   }
   window.academicEditTermWeeks=async termId=>{
@@ -196,23 +197,9 @@
     catch(e){toast(e.message||"The global weekly outline could not be loaded.","err");}
   };
   window.academicGenerateMissingWeeks=async termId=>{
-    if(!master())return toast("Only the Master Super Admin can generate the global weekly outline.","err");
-    try{
-      const term=await call("academic_terms",sb().from("academic_terms").select("id,starts_on,ends_on").eq("id",termId).single());
-      const existing=await call("academic_term_weeks",sb().from("academic_term_weeks").select("week_number").eq("term_id",termId));
-      if(!term.starts_on||!term.ends_on||term.ends_on<term.starts_on)throw new Error("This term needs valid start and end dates before its weekly outline can be generated.");
-      const existingNumbers=new Set(existing.map(w=>Number(w.week_number)));
-      const start=new Date(term.starts_on+"T00:00:00"),end=new Date(term.ends_on+"T00:00:00");
-      const totalDays=Math.floor((end-start)/86400000)+1,count=Math.max(1,Math.min(52,Math.ceil(totalDays/7))),rows=[];
-      for(let i=0;i<count;i++){
-        if(existingNumbers.has(i+1))continue;
-        const from=new Date(start.getTime()+i*7*86400000),to=new Date(Math.min(end.getTime(),from.getTime()+6*86400000));
-        rows.push({term_id:termId,week_number:i+1,title:"Week "+(i+1),starts_on:from.toISOString().slice(0,10),ends_on:to.toISOString().slice(0,10),sort_order:i+1});
-      }
-      if(!rows.length){toast("All weekly divisions for this term already exist.");return renderGlobalWeekly(termId);}
-      await call("academic_term_weeks",sb().from("academic_term_weeks").upsert(rows,{onConflict:"term_id,week_number",ignoreDuplicates:true}));
-      toast("Generated "+rows.length+" missing weekly divisions; existing weeks and learning activities were preserved.");return renderGlobalWeekly(termId);
-    }catch(e){toast(e.message||"Could not generate the weekly outline.","err");}
+    if(!master())return toast("Only the Root Master Super Admin can repair the global weekly outline.","err");
+    try{const {data,error}=await sb().rpc("repair_global_academic_term_weeks",{p_term_id:termId});if(error)throw error;toast("Weekly outline checked. "+Number(data?.inserted||0)+" missing week(s) created; existing content was preserved.");return await renderGlobalWeekly(termId);}
+    catch(e){toast(e.message||"Could not repair the global weekly outline.","err");}
   };
   window.academicAddGlobalItem=async weekId=>{
     const items=await call("academic_week_items",sb().from("academic_week_items").select("id,title,item_type").eq("week_id",weekId).order("sort_order"));
@@ -282,7 +269,7 @@
     const submissions=(manageWeeks()||manageResults())?await call("academic_activity_submissions",sb().from("academic_activity_submissions").select("id,learner_id,response_text,file_path,submitted_at,status,score,feedback").eq("school_id",schoolId()).order("submitted_at",{ascending:false}).limit(60)):[];
     let people={};if(submissions.length){const ids=[...new Set(submissions.map(x=>x.learner_id))];const rows=await call("profiles",sb().from("profiles").select("id,name,email").in("id",ids));people=Object.fromEntries(rows.map(x=>[x.id,x]));}
     const submissionPanel=(manageWeeks()||manageResults())?'<section class="ac-panel"><h3>Online assignment submissions</h3><div class="ac-list">'+(submissions.map(x=>'<article class="ac-item"><strong>'+esc(people[x.learner_id]?.name||people[x.learner_id]?.email||"Learner")+'</strong><span class="ac-pill">'+esc(x.status)+'</span><p class="ac-muted">'+new Date(x.submitted_at).toLocaleString()+'</p><p>'+esc(x.response_text||"File submission")+'</p>'+(x.file_path?'<button class="btn" onclick="window.academicOpenSubmission(\''+x.id+'\')">Open attachment</button>':"")+(canManageResults()?'<button class="btn primary" onclick="window.academicGradeActivitySubmission(\''+x.id+'\')">Review submission</button>':"")+'</article>').join("")||'<p class="ac-muted">No assignment submissions have been received.</p>')+'</div></section>':"";
-    const termSelector=localTerms.length>1?'<section class="ac-panel"><label>Choose academic term</label><select onchange="window.academicOpenWeeklyForTerm(this.value)">'+localTerms.map(t=>'<option value="'+t.id+'" '+(t.id===term.id?'selected':'')+'>'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("")+'</select></section>':"";
+    const termSelector='<section class="ac-panel"><div class="ac-row"><div style="flex:1"><label>Choose academic term</label><select style="width:100%" onchange="window.academicOpenWeeklyForTerm(this.value)">'+localTerms.map(t=>'<option value="'+t.id+'" '+(t.id===term.id?'selected':'')+'">'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("")+'</select></div><button type="button" class="btn" onclick="window.academicRefreshWeekly()">Refresh weekly learning</button></div></section>';
     const repairButton=manageWeeks()?'<button class="btn primary" onclick="window.academicRepairSchoolWeeks(&quot;'+term.id+'&quot;)">Check / repair missing weeks</button>':"";
     const repair=weeks.length?"":'<section class="ac-panel"><h3>Weekly divisions are missing</h3><p class="ac-muted">This adopted term has no school week records. Existing global weeks can be copied into the school workspace. If the global outline is also empty, the system can safely generate weekly divisions from the school term dates. Existing learning content will not be deleted.</p>'+(manageWeeks()?'<p class="ac-muted">Use the repair control above to restore the missing weekly divisions.</p>':'<p class="ac-muted">Ask an authorised school administrator or teacher to repair the weekly outline.</p>')+'</section>';
     setArea(shell(termSelector+'<section class="ac-panel"><div class="ac-row"><h3>'+esc(term.title)+' · Weekly learning plan</h3>'+repairButton+'</div><p class="ac-muted">Each week is a clear learning division. Add nested HTML sections, lessons, readings, documents, audio, video, links, assignments and pasted content in an orderly hierarchy.</p></section>'+repair+add+'<section class="ac-panel"><h3>Term learning sequence</h3>'+(weekRows||'<p class="ac-muted">No weekly outline has been prepared.</p>')+'</section>'+submissionPanel,"weekly"));
@@ -290,31 +277,9 @@
     await populateSchoolParents(term.id);
   }
   window.academicRepairSchoolWeeks=async termId=>{
-    if(!manageWeeks())return toast("You are not authorised to repair this school's weekly outline.","err");
-    try{
-      const term=await call("school_academic_terms",sb().from("school_academic_terms").select("id,global_term_id,starts_on,ends_on").eq("id",termId).eq("school_id",schoolId()).single());
-      const existing=await call("school_week_overrides",sb().from("school_week_overrides").select("week_number").eq("school_academic_term_id",termId));
-      const existingNumbers=new Set(existing.map(w=>Number(w.week_number)));
-      let source=[];
-      if(term.global_term_id)source=await call("academic_term_weeks",sb().from("academic_term_weeks").select("id,week_number,title,starts_on,ends_on").eq("term_id",term.global_term_id).order("week_number"));
-      let desired=[];
-      if(source.length){
-        desired=source.map(w=>({school_academic_term_id:termId,term_week_id:w.id,week_number:w.week_number,title:w.title,starts_on:w.starts_on,ends_on:w.ends_on}));
-      }else{
-        if(!term.starts_on||!term.ends_on||term.ends_on<term.starts_on)throw new Error("The adopted term needs valid start and end dates before weekly divisions can be generated.");
-        const start=new Date(term.starts_on+"T00:00:00"),end=new Date(term.ends_on+"T00:00:00");
-        const totalDays=Math.floor((end-start)/86400000)+1,count=Math.max(1,Math.min(52,Math.ceil(totalDays/7)));
-        for(let i=0;i<count;i++){
-          const from=new Date(start.getTime()+i*7*86400000),to=new Date(Math.min(end.getTime(),from.getTime()+6*86400000));
-          desired.push({school_academic_term_id:termId,week_number:i+1,title:"Week "+(i+1),starts_on:from.toISOString().slice(0,10),ends_on:to.toISOString().slice(0,10)});
-        }
-      }
-      const rows=desired.filter(w=>!existingNumbers.has(Number(w.week_number)));
-      if(!rows.length){toast("All available weekly divisions already exist.");return renderWeekly(termId);}
-      const {error}=await sb().from("school_week_overrides").upsert(rows,{onConflict:"school_academic_term_id,week_number",ignoreDuplicates:true});if(error)throw error;
-      toast("Repaired "+rows.length+" missing school weekly divisions. Existing rows and learning content were preserved.");
-      return renderWeekly(termId);
-    }catch(error){toast(error.message||"Could not repair the school weekly outline.","err");}
+    if(!manageWeeks())return toast("You are not authorised to repair this school weekly outline.","err");
+    try{const {data,error}=await sb().rpc("repair_school_academic_term_weeks",{p_school_academic_term_id:termId});if(error)throw error;toast("School weekly outline checked. "+Number(data?.inserted||0)+" missing week(s) restored; existing content was preserved.");return await renderWeekly(termId);}
+    catch(error){toast(error.message||"Could not repair the school weekly outline.","err");}
   };
   async function populateSchoolParents(termId){
     const week=Number($("acSchoolWeek")?.value);const select=$("acSchoolParent");if(!select)return;
@@ -365,44 +330,55 @@
     const [global,local,schoolList]=await Promise.all([loadGlobalAssessments(),loadSchoolAssessments(),master()?schools():Promise.resolve([])]);
     const existing=new Set(local.map(x=>x.global_assessment_id));
     questionDrafts=[];
-    const create=master()?'<section class="ac-panel"><h3>Create global assessment / examination</h3><form onsubmit="return window.academicCreateAssessment(event)"><div class="ac-grid"><div class="ac-field"><label>Assessment title</label><input id="acExamTitle" required placeholder="End of Term Examination"></div><div class="ac-field"><label>Assessment type</label><select id="acExamType"><option>EXAM</option><option>QUIZ</option><option>DIAGNOSTIC</option><option>MID_TERM</option><option>PRACTICAL</option><option>PROJECT</option><option>ASSIGNMENT</option></select></div><div class="ac-field"><label>Academic term (optional)</label><select id="acExamTerm"><option value="">Not linked</option>'+(await loadTerms()).map(t=>'<option value="'+t.id+'">'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("")+'</select></div><div class="ac-field"><label>Duration in minutes (optional)</label><input id="acExamDuration" type="number" min="1" max="600"></div><div class="ac-field"><label>Maximum attempts</label><input id="acExamAttempts" type="number" min="1" max="20" value="1"></div><div class="ac-field"><label>Pass mark (%)</label><input id="acExamPass" type="number" min="0" max="100" value="50"></div><div class="ac-field"><label>Maximum marks for document-based written response</label><input id="acExamDocumentMarks" type="number" min="1" max="1000" value="100"></div></div><div class="ac-field"><label>Instructions</label><textarea id="acExamInstructions"></textarea></div><div class="ac-field"><label>Assign to schools</label><select id="acExamSchools" multiple size="5">'+schoolList.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join("")+'</select><p class="ac-muted">Use Ctrl or Command to select multiple schools. Only selected schools will receive this examination.</p></div><section class="ac-panel"><h3>Question paper content</h3><p class="ac-muted">Write directly, or copy and paste formatted questions from Word, a browser or another document. You can also upload source documents below.</p>'+editorMarkup("acExamQuestionPaper","Write or paste the question paper here. You may include instructions, passages, diagrams, tables and questions.")+'<div class="ac-field"><label>Upload question documents (PDF, Word, Excel, PowerPoint, text or CSV)</label><input id="acExamQuestionFiles" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods"></div><div class="ac-field"><label>Google Forms URL (optional)</label><input id="acExamGoogleForm" type="url" placeholder="https://docs.google.com/forms/... or https://forms.gle/..."><p class="ac-muted">Google Forms can host question types supported by Google Forms. The form is embedded for learners; Google collects its responses. Google Forms scores do not automatically sync into the LMS gradebook.</p></div></section><section class="ac-panel"><h3>Add auto-marked or teacher-marked questions</h3><p class="ac-muted">Add questions individually without writing JSON. For choice questions, enter one option per line. For multiple correct answers, separate the correct option labels with |. Written responses can be marked by the teacher using the rubric.</p><div class="ac-grid"><div class="ac-field"><label>Question type</label><select id="acDraftType"><option value="SINGLE_CHOICE">Single choice</option><option value="MULTIPLE_CHOICE">Multiple choice</option><option value="TRUE_FALSE">True / False</option><option value="SHORT_ANSWER">Short answer</option><option value="ESSAY">Essay / written response</option></select></div><div class="ac-field"><label>Marks</label><input id="acDraftMarks" type="number" min="0.25" step="0.25" value="1"></div></div><div class="ac-field"><label>Question text</label><textarea id="acDraftPrompt" rows="4" placeholder="Write or paste one question here"></textarea></div><div class="ac-grid"><div class="ac-field"><label>Answer options (one per line, for choice questions)</label><textarea id="acDraftOptions" rows="4" placeholder="Option A&#10;Option B&#10;Option C"></textarea></div><div class="ac-field"><label>Correct answer (use | between multiple correct options)</label><input id="acDraftAnswer" placeholder="Option A"></div></div><button type="button" class="btn" onclick="window.academicAddQuestionDraft()">Add question to assessment</button><div id="acDraftQuestionList" class="ac-list"><p class="ac-muted">No structured questions added yet. You may use the uploaded question paper or Google Forms instead.</p></div></section><button class="btn primary">Create global assessment and assign schools</button></form></section>':'';
+    const create=master()?'<section class="ac-panel"><h3>Create global assessment / examination</h3><form onsubmit="return window.academicCreateAssessment(event)"><div class="ac-grid"><div class="ac-field"><label>Assessment title</label><input id="acExamTitle" required placeholder="End of Term Examination"></div><div class="ac-field"><label>Assessment type</label><select id="acExamType"><option>EXAM</option><option>QUIZ</option><option>DIAGNOSTIC</option><option>MID_TERM</option><option>PRACTICAL</option><option>PROJECT</option><option>ASSIGNMENT</option></select></div><div class="ac-field"><label>Academic term (optional)</label><select id="acExamTerm"><option value="">Not linked</option>'+(await loadTerms()).map(t=>'<option value="'+t.id+'">'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("")+'</select></div><div class="ac-field"><label>Duration in minutes (optional)</label><input id="acExamDuration" type="number" min="1" max="600"></div><div class="ac-field"><label>Maximum attempts</label><input id="acExamAttempts" type="number" min="1" max="20" value="1"></div><div class="ac-field"><label>Pass mark (%)</label><input id="acExamPass" type="number" min="0" max="100" value="50"></div><div class="ac-field"><label>Maximum marks for document-based written response</label><input id="acExamDocumentMarks" type="number" min="1" max="1000" value="100"></div></div><div class="ac-field"><label>Instructions</label><textarea id="acExamInstructions"></textarea></div><div class="ac-field"><label>Assign to schools</label><select id="acExamSchools" multiple size="5">'+schoolList.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join("")+'</select><p class="ac-muted">Use Ctrl or Command to select multiple schools. Only selected schools will receive this examination.</p></div><section class="ac-panel"><h3>Optional question-paper methods</h3><p class="ac-muted">Choose any one method or combine several. None is compulsory when saving a draft. You may save the assessment first, then add its delivery content before publishing.</p><details class="ac-item"><summary><strong>1. Write or paste a question paper</strong></summary><p class="ac-muted">Type directly or paste formatted content from Word or another editor.</p>'+editorMarkup("acExamQuestionPaper","Write or paste the question paper here. You may include instructions, passages, diagrams, tables and questions.")+'</details><details class="ac-item"><summary><strong>2. Upload question-paper documents</strong></summary><div class="ac-field"><label>PDF, Word, Excel, PowerPoint, text or CSV files (optional)</label><input id="acExamQuestionFiles" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods"></div></details><details class="ac-item"><summary><strong>3. Use Google Forms</strong></summary><div class="ac-field"><label>Google Forms URL (optional)</label><input id="acExamGoogleForm" type="url" placeholder="https://docs.google.com/forms/... or https://forms.gle/..."><p class="ac-muted">The form is embedded for learners. Google stores its responses; scores do not automatically synchronise to the LMS gradebook.</p></div></details><details class="ac-item"><summary><strong>4. Build individual questions</strong></summary><p class="ac-muted">Add any combination of single-choice, multiple-choice, true/false, short-answer and essay questions. Choose the marking method separately for each question.</p><div class="ac-grid"><div class="ac-field"><label>Question type</label><select id="acDraftType"><option value="SINGLE_CHOICE">Single choice</option><option value="MULTIPLE_CHOICE">Multiple choice</option><option value="TRUE_FALSE">True / False</option><option value="SHORT_ANSWER">Short answer / fill in the blank</option><option value="ESSAY">Essay / extended response</option></select></div><div class="ac-field"><label>Marks</label><input id="acDraftMarks" type="number" min="0.25" step="0.25" value="1"></div><div class="ac-field"><label>Marking method</label><select id="acDraftMarkingMethod"><option value="AUTO_EXACT">Automatic exact / answer-key marking</option><option value="AUTO_KEYWORDS">Automatic keyword marking</option><option value="AUTO_NUMERIC">Automatic numerical tolerance</option><option value="AUTO_RUBRIC">Automatic rubric / criteria marking</option><option value="MANUAL">Teacher marking only</option></select></div></div><div class="ac-field"><label>Question text</label><textarea id="acDraftPrompt" rows="4" placeholder="Write or paste one question here"></textarea></div><div class="ac-grid"><div class="ac-field"><label>Answer options (one per line, for choice questions)</label><textarea id="acDraftOptions" rows="4" placeholder="Option A&#10;Option B&#10;Option C"></textarea></div><div class="ac-field"><label>Correct answer / expected numerical value (use | for multiple correct options)</label><input id="acDraftAnswer" placeholder="Option A or expected answer"></div></div><div class="ac-grid"><div class="ac-field"><label>Accepted keywords / rubric terms (one per line)</label><textarea id="acDraftKeywords" rows="3" placeholder="keyword one&#10;keyword two&#10;keyword three"></textarea></div><div class="ac-field"><label>Numeric tolerance (optional)</label><input id="acDraftTolerance" type="number" min="0" step="any" value="0"></div></div><label><input type="checkbox" id="acDraftPartialCredit"> Allow partial marks for multiple-choice answers</label><div class="ac-row"><button type="button" class="btn" onclick="window.academicAddQuestionDraft()">Add question to assessment</button><button type="button" class="btn" onclick="window.academicClearQuestionDraft()">Clear question fields</button></div><div id="acDraftQuestionList" class="ac-list"><p class="ac-muted">No structured questions added yet. Other paper methods remain available.</p></div></details><details class="ac-item"><summary><strong>5. Add an optional scoring guide</strong></summary><p class="ac-muted">Only the Root Master Super Admin controls the global scoring guide. Upload a guide or write/paste it below. It remains private from learners and is available to authorised assessment staff.</p><div class="ac-field"><label>Upload scoring guide (PDF, Word, Excel, PowerPoint, text or CSV; optional)</label><input id="acExamRubricFiles" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods"></div><div class="ac-field"><label>Write or paste scoring guide (optional)</label>'+editorMarkup("acExamRubricEditor","Write or paste marking criteria, grade descriptors and mark allocations here.")+'</div></details></section><button class="btn primary">Create global assessment and assign schools</button></form></section>':'';
     const published=global.filter(a=>a.status==="PUBLISHED");
     const available=published.filter(a=>!existing.has(a.id));
     const globalCatalog=master()?'<section class="ac-panel"><h3>Global assessment catalogue</h3><div class="ac-list">'+(global.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><span class="ac-pill">'+esc(a.status)+'</span><p class="ac-muted">'+esc(a.assessment_type)+' · '+a.max_attempts+' attempt(s) · Pass '+a.pass_mark+'% · '+(a.question_documents?.length||0)+' question document(s)'+(a.google_form_url?' · Google Forms linked':'')+'</p>'+(a.status==="DRAFT"?'<button class="btn success" onclick="window.academicPublishAssessment(&quot;'+a.id+'&quot;)">Publish to assigned schools</button>':'')+'</article>').join("")||'<p class="ac-muted">No global assessments created yet.</p>')+'</div></section>':' ';
     const schoolCatalog=!master()?'<section class="ac-panel"><h3>Global assessments available to this school</h3><div class="ac-list">'+(available.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><span class="ac-pill">'+esc(a.assessment_type)+'</span><p class="ac-muted">'+(a.duration_minutes||"Flexible")+' minutes · '+a.max_attempts+' attempt(s) · Pass mark '+a.pass_mark+'%</p><button class="btn primary" onclick="window.academicReceiveAssessment(\''+a.id+'\')">Receive examination</button></article>').join("")||'<p class="ac-muted">No new examinations have been assigned to this school.</p>')+'</div></section>':'';
-    const localList='<section class="ac-panel"><h3>School assessment schedule</h3><div class="ac-list">'+(local.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><span class="ac-pill">'+esc(a.status)+'</span><p class="ac-muted">'+(a.available_from?new Date(a.available_from).toLocaleString():"Not scheduled")+' · '+(a.duration_minutes||"Flexible")+' minutes</p>' +(manageAssessments()?'<button class="btn" onclick="window.academicEditRubric(&quot;'+a.id+'&quot;)">Set teacher rubric</button><form class="ac-grid" onsubmit="return window.academicScheduleAssessment(event,\''+a.id+'\')"><div class="ac-field"><label>Opens</label><input type="datetime-local" id="acOpen_'+a.id+'" value="'+(a.available_from?new Date(a.available_from).toISOString().slice(0,16):'')+'" required></div><div class="ac-field"><label>Closes</label><input type="datetime-local" id="acClose_'+a.id+'" value="'+(a.available_until?new Date(a.available_until).toISOString().slice(0,16):'')+'" required></div><div class="ac-field"><label>School pass mark (%)</label><input type="number" min="0" max="100" id="acPass_'+a.id+'" value="'+a.pass_mark+'" required></div><button class="btn primary">Save schedule and publish</button></form>':'')+'</article>').join("")||'<p class="ac-muted">No examinations have been received yet.</p>')+'</div></section>';
+    const localList='<section class="ac-panel"><h3>School assessment schedule</h3><div class="ac-list">'+(local.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><span class="ac-pill">'+esc(a.status)+'</span><p class="ac-muted">'+(a.available_from?new Date(a.available_from).toLocaleString():"Not scheduled")+' · '+(a.duration_minutes||"Flexible")+' minutes</p>' +(manageAssessments()?'<button class="btn" onclick="window.academicViewRootGuide(&quot;'+a.id+'&quot;)">View Root scoring guide</button>':"")+(master()?'<button class="btn" onclick="window.academicEditGlobalGuide(&quot;'+a.global_assessment_id+'&quot;)">Edit Root scoring guide</button>':"")+(manageAssessments()?'<form class="ac-grid" onsubmit="return window.academicScheduleAssessment(event,\''+a.id+'\')"><div class="ac-field"><label>Opens</label><input type="datetime-local" id="acOpen_'+a.id+'" value="'+(a.available_from?new Date(a.available_from).toISOString().slice(0,16):'')+'" required></div><div class="ac-field"><label>Closes</label><input type="datetime-local" id="acClose_'+a.id+'" value="'+(a.available_until?new Date(a.available_until).toISOString().slice(0,16):'')+'" required></div><div class="ac-field"><label>School pass mark (%)</label><input type="number" min="0" max="100" id="acPass_'+a.id+'" value="'+a.pass_mark+'" required></div><button class="btn primary">Save schedule and publish</button></form>':'')+'</article>').join("")||'<p class="ac-muted">No examinations have been received yet.</p>')+'</div></section>';
     setArea(shell(create+globalCatalog+schoolCatalog+localList,"assessments"));
   }
-  window.academicPublishAssessment=async id=>{try{const targets=await sb().from("global_assessment_targets").select("id").eq("assessment_id",id);if(targets.error)throw targets.error;if(!targets.data?.length)throw new Error("Assign this examination to at least one school before publishing.");const {error}=await sb().from("global_assessments").update({status:"PUBLISHED",updated_at:new Date().toISOString()}).eq("id",id);if(error)throw error;toast("Global assessment published to assigned schools.");renderAssessments();}catch(e){toast(e.message,"err");}};
+  window.academicPublishAssessment=async id=>{if(!master())return toast("Only the Root Master Super Admin can publish global assessments.","err");try{const [targets,assessment,questions]=await Promise.all([sb().from("global_assessment_targets").select("id").eq("assessment_id",id),sb().from("global_assessments").select("question_documents,question_html,google_form_url").eq("id",id).single(),sb().from("assessment_questions").select("id").eq("assessment_id",id)]);if(targets.error)throw targets.error;if(assessment.error)throw assessment.error;if(questions.error)throw questions.error;if(!targets.data?.length)throw new Error("Assign this examination to at least one school before publishing.");if(!questions.data?.length&&!(assessment.data.question_documents||[]).length&&!String(assessment.data.question_html||"").replace(/<[^>]*>/g,"").trim()&&!assessment.data.google_form_url)throw new Error("Before publishing, add at least one method: written/pasted paper, uploaded question document, Google Form or structured questions.");const {error}=await sb().from("global_assessments").update({status:"PUBLISHED",updated_at:new Date().toISOString()}).eq("id",id);if(error)throw error;toast("Global assessment published to assigned schools.");renderAssessments();}catch(e){toast(e.message,"err");}};
+  window.academicClearQuestionDraft=()=>{["acDraftPrompt","acDraftOptions","acDraftAnswer","acDraftKeywords"].forEach(id=>{if($(id))$(id).value="";});if($("acDraftTolerance"))$("acDraftTolerance").value="0";if($("acDraftPartialCredit"))$("acDraftPartialCredit").checked=false;};
   window.academicAddQuestionDraft=()=>{
-    const type=$("acDraftType").value,prompt=$("acDraftPrompt").value.trim(),marks=Number($("acDraftMarks").value)||1;
+    const type=$("acDraftType").value,prompt=$("acDraftPrompt").value.trim(),marks=Number($("acDraftMarks").value)||1,method=$("acDraftMarkingMethod").value,keywords=$("acDraftKeywords").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),tolerance=Number($("acDraftTolerance").value)||0;
     if(!prompt)return toast("Write or paste the question before adding it.","err");
     if(!Number.isFinite(marks)||marks<=0)return toast("Question marks must be greater than zero.","err");
     const labels=$("acDraftOptions").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
     const answerText=$("acDraftAnswer").value.trim();
     let options=[],correct_answer=null;
+    const manual=method==="MANUAL";
     if(type==="SINGLE_CHOICE"||type==="MULTIPLE_CHOICE"){
       if(labels.length<2)return toast("Enter at least two answer options, one per line.","err");
       options=labels.map((label,i)=>({value:label,label}));
-      if(!answerText)return toast("Enter the correct answer or answers.","err");
-      if(type==="SINGLE_CHOICE"){
+      if(!answerText&&!manual)return toast("Enter the correct answer or choose teacher marking only.","err");
+      if(manual)correct_answer=null;
+      if(!manual&&type==="SINGLE_CHOICE"){
         if(!labels.includes(answerText))return toast("The correct answer must match one of the listed options.","err");
         correct_answer=answerText;
-      }else{
+      }else if(!manual){
         const answers=answerText.split("|").map(x=>x.trim()).filter(Boolean);
         if(!answers.length||answers.some(x=>!labels.includes(x)))return toast("Every correct answer must match one of the listed options.","err");
         correct_answer=answers;
       }
     }else if(type==="TRUE_FALSE"){
       options=[{value:"true",label:"True"},{value:"false",label:"False"}];
-      if(!["true","false"].includes(answerText.toLowerCase()))return toast("For True / False, enter true or false as the correct answer.","err");
-      correct_answer=answerText.toLowerCase();
+      if(!manual&&!["true","false"].includes(answerText.toLowerCase()))return toast("For automatic True / False marking, enter true or false.","err");
+      correct_answer=manual?null:answerText.toLowerCase();
     }else if(type==="SHORT_ANSWER"){
-      if(!answerText)return toast("Enter the expected short answer. For more flexible marking, use the teacher rubric.","err");
-      correct_answer={text:answerText};
+      if(!manual&&method==="AUTO_EXACT"&&!answerText)return toast("Enter the expected short answer for exact marking.","err");
+      if(!manual&&method==="AUTO_KEYWORDS"&&!keywords.length)return toast("Enter accepted keywords for keyword marking.","err");
+      if(!manual&&method==="AUTO_NUMERIC"&&(!answerText||!Number.isFinite(Number(answerText))))return toast("Enter the expected numerical answer.","err");
+      if(!manual&&method==="AUTO_RUBRIC"&&!keywords.length)return toast("Enter rubric keywords for criteria marking.","err");
+      correct_answer=answerText?{text:answerText}:null;
+    }else if(type==="ESSAY"){
+      if(!manual&&method!=="AUTO_RUBRIC")return toast("For essays, choose automatic rubric marking or teacher marking.","err");
+      if(!manual&&!keywords.length)return toast("Enter criterion keywords for automatic essay marking.","err");
+      correct_answer=null;
     }
-    questionDrafts.push({question_type:type,prompt_html:textToHtml(prompt),options,correct_answer,rubric:{},marks,required:true});
-    $("acDraftPrompt").value="";$("acDraftOptions").value="";$("acDraftAnswer").value="";
+    const rubric={marking_method:manual?"MANUAL":method,partial_credit:!!$("acDraftPartialCredit")?.checked,tolerance,criteria:keywords.map(k=>({label:k,keywords:[k],points:Number((marks/Math.max(1,keywords.length)).toFixed(4))}))};
+    questionDrafts.push({question_type:type,prompt_html:textToHtml(prompt),options,correct_answer,rubric,marks,required:true});
+    window.academicClearQuestionDraft();
     const list=$("acDraftQuestionList");
     if(list)list.innerHTML=questionDrafts.map((q,i)=>'<article class="ac-item"><div class="ac-row"><strong>Question '+(i+1)+'</strong><span class="ac-pill">'+esc(q.question_type)+'</span><span class="ac-pill">'+q.marks+' marks</span><button type="button" class="btn" onclick="window.academicRemoveQuestionDraft('+i+')">Remove</button></div><p class="ac-muted">'+esc(new DOMParser().parseFromString(q.prompt_html,"text/html").body.textContent)+'</p></article>').join("");
   };
@@ -418,7 +394,8 @@
       const paperHtml=safeHtml($("acExamQuestionPaper")?.innerHTML||"");
       const googleForm=validGoogleFormUrl($("acExamGoogleForm").value);
       if($("acExamGoogleForm").value.trim()&&!googleForm)throw new Error("Enter a valid Google Forms URL beginning with docs.google.com/forms/ or forms.gle/.");
-      if(!questionDrafts.length&&!files.length&&!paperHtml.replace(/<[^>]*>/g,"").trim()&&!googleForm)throw new Error("Add structured questions, upload a question document, write or paste a question paper, or provide a Google Forms URL.");
+      if(!questionDrafts.length&&!files.length&&!paperHtml.replace(/<[^>]*>/g,"").trim()&&!googleForm)throw new Error("Choose at least one optional delivery method: write or paste a paper, upload a document, add a Google Form, or build questions.");
+      // Every individual method and every scoring guide remains optional; choose at least one learner-facing delivery method.
       const exam=await call("global_assessments",sb().from("global_assessments").insert({title:$("acExamTitle").value.trim(),assessment_type:$("acExamType").value,term_id:$("acExamTerm").value||null,instructions:$("acExamInstructions").value,duration_minutes:Number($("acExamDuration").value)||null,max_attempts:Number($("acExamAttempts").value)||1,pass_mark:Number($("acExamPass").value)||0,status:"DRAFT",created_by:profile().id}).select("*").single());
       createdId=exam.id;
       let questions=[...questionDrafts];
@@ -431,8 +408,15 @@
       }
       const documents=[];
       for(const file of files){const doc=await uploadAssessmentResource(file,"global",exam.id,"questions");documents.push(doc);uploaded.push(doc.path);}
+      const rubricFiles=[...($("acExamRubricFiles")?.files||[])],rubricDocuments=[];
+      for(const file of rubricFiles){const guide=await uploadAssessmentResource(file,"global",exam.id,"rubrics");rubricDocuments.push(guide);uploaded.push(guide.path);}
+      const rubricHtml=safeHtml($("acExamRubricEditor")?.innerHTML||"");
       const update={question_documents:documents,question_html:paperHtml,google_form_url:googleForm||null};
       const saved=await sb().from("global_assessments").update(update).eq("id",exam.id);if(saved.error)throw saved.error;
+      if(rubricDocuments.length||rubricHtml.replace(/<[^>]*>/g,"").trim()){
+        const guide=await sb().from("global_assessment_marking_guides").upsert({assessment_id:exam.id,rubric_documents:rubricDocuments,rubric_html:rubricHtml,created_by:profile().id,updated_at:new Date().toISOString()},{onConflict:"assessment_id"});
+        if(guide.error)throw guide.error;
+      }
       if(targets.length){const tr=await sb().from("global_assessment_targets").insert(targets.map(school_id=>({assessment_id:exam.id,school_id,published:true,assigned_by:profile().id})));if(tr.error)throw tr.error;}
       toast("Assessment draft created. Publish it when the question paper, documents and school assignments are ready.");renderAssessments();
     }catch(err){
@@ -442,20 +426,56 @@
     }return false;
   };
 
+  window.academicViewRootGuide=async id=>{
+    if(!master()&&!manageAssessments())return toast("You are not authorised to view this assessment scoring guide.","err");
+    try{
+      const assessment=await call("school_assessments",sb().from("school_assessments").select("title,global_assessment_id").eq("id",id).eq("school_id",schoolId()).single());
+      const {data:guide,error}=await sb().from("global_assessment_marking_guides").select("rubric_documents,rubric_html").eq("assessment_id",assessment.global_assessment_id).maybeSingle();if(error)throw error;
+      const links=await Promise.all((guide?.rubric_documents||[]).map(async d=>({doc:d,url:await signedAssessmentDocument(d)})));
+      const files=links.map(x=>'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(x.url)+'">Open Root Master scoring guide: '+esc(x.doc.name||"document")+'</a></p>').join("");
+      setArea(shell('<section class="ac-panel"><h3>Root Master scoring guide · '+esc(assessment.title)+'</h3><p class="ac-muted">This guide is centrally controlled by the Root Master Super Admin. School staff can view it but cannot change it.</p>'+(guide?.rubric_html?'<div class="ac-content">'+safeHtml(guide.rubric_html)+'</div>':'<p class="ac-muted">No written scoring guide was attached.</p>')+files+'<button type="button" class="btn" onclick="window.academicOpenTab(\'assessments\')">Back to assessments</button></section>',"assessments"));
+    }catch(e){toast(e.message||"Could not load the Root Master scoring guide.","err");}
+  };
+  window.academicEditGlobalGuide=async assessmentId=>{
+    if(!master())return toast("Only the Root Master Super Admin can edit the global scoring guide.","err");
+    try{
+      const {data:guide,error}=await sb().from("global_assessment_marking_guides").select("rubric_documents,rubric_html").eq("assessment_id",assessmentId).maybeSingle();if(error)throw error;
+      const docs=await Promise.all((guide?.rubric_documents||[]).map(async d=>({doc:d,url:await signedAssessmentDocument(d)})));
+      const list=docs.map(x=>'<p>'+esc(x.doc.name||"Scoring guide")+' · <a target="_blank" rel="noopener noreferrer" href="'+esc(x.url)+'">Open document</a></p>').join("");
+      setArea(shell('<section class="ac-panel"><h3>Edit Root Master scoring guide</h3><p class="ac-muted">This global guide is private from learners. Delegated school assessment managers can view it, but only the Root Master Super Admin can update it.</p><form onsubmit="return window.academicSaveGlobalGuide(event,\''+assessmentId+'\')"><div class="ac-field"><label>Add scoring-guide documents (optional)</label><input id="acGlobalGuideFiles" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods"></div>'+list+'<div class="ac-field"><label>Write or paste scoring guide (optional)</label><div id="acGlobalGuideEditor" class="ac-editor" contenteditable="true">'+safeHtml(guide?.rubric_html||"")+'</div></div><button class="btn primary">Save Root scoring guide</button><button type="button" class="btn" onclick="window.academicOpenTab(\'assessments\')">Back to assessments</button></form></section>',"assessments"));
+    }catch(e){toast(e.message||"Could not open the Root Master scoring guide editor.","err");}
+  };
+  window.academicSaveGlobalGuide=async(e,assessmentId)=>{
+    e.preventDefault();if(!master())return toast("Only the Root Master Super Admin can save the global scoring guide.","err");
+    const uploaded=[];
+    try{
+      const {data:current,error:readError}=await sb().from("global_assessment_marking_guides").select("rubric_documents").eq("assessment_id",assessmentId).maybeSingle();if(readError)throw readError;
+      const docs=[...(current?.rubric_documents||[])];
+      for(const file of [...($("acGlobalGuideFiles")?.files||[])]){const item=await uploadAssessmentResource(file,"global",assessmentId,"rubrics");docs.push(item);uploaded.push(item.path);}
+      const rubricHtml=safeHtml($("acGlobalGuideEditor")?.innerHTML||"");
+      const {error}=await sb().from("global_assessment_marking_guides").upsert({assessment_id:assessmentId,rubric_documents:docs,rubric_html:rubricHtml,created_by:profile().id,updated_at:new Date().toISOString()},{onConflict:"assessment_id"});if(error)throw error;
+      toast("Root Master scoring guide saved.");return renderAssessments();
+    }catch(error){if(uploaded.length)await sb().storage.from("academic-assessment-resources").remove(uploaded);toast(error.message||"Could not save the Root Master scoring guide.","err");}
+    return false;
+  };
   window.academicEditRubric=async id=>{
+    if(!master())return toast("Only the Root Master Super Admin can change assessment scoring guides.","err");
     try{
       const a=await call("school_assessments",sb().from("school_assessments").select("title,global_assessment_id,rubric_document,rubric_html").eq("id",id).single());
+      const {data:globalGuide,error:globalGuideError}=await sb().from("global_assessment_marking_guides").select("rubric_documents,rubric_html").eq("assessment_id",a.global_assessment_id).maybeSingle();if(globalGuideError)throw globalGuideError;
       const qs=await call("assessment_questions",sb().from("assessment_questions").select("id,question_type,prompt_html,marks,rubric").eq("assessment_id",a.global_assessment_id).order("question_order"));
       const old=await call("school_assessment_rubrics",sb().from("school_assessment_rubrics").select("question_id,marks,rubric").eq("school_assessment_id",id));
       const rows=qs.map(q=>{const x=old.find(v=>v.question_id===q.id);return {question_id:q.id,marks:x?.marks??q.marks,rubric:x?.rubric??q.rubric};});
       const rubricUrl=a.rubric_document?.path?await signedAssessmentDocument(a.rubric_document):"";
+      const globalGuideLinks=await Promise.all((globalGuide?.rubric_documents||[]).map(async d=>({doc:d,url:await signedAssessmentDocument(d)})));
+      const globalGuideHtml=(globalGuide?.rubric_html?'<div class="ac-content">'+safeHtml(globalGuide.rubric_html)+'</div>':"")+globalGuideLinks.map(x=>'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(x.url)+'">Open Root Master scoring guide: '+esc(x.doc.name||"document")+'</a></p>').join("");
       const existing=a.rubric_document?.name?'<p class="ac-muted">Current rubric document: '+esc(a.rubric_document.name)+(rubricUrl?' · <a target="_blank" rel="noopener noreferrer" href="'+esc(rubricUrl)+'">Open current document</a>':'')+'</p>':"";
-      const html="<section class='ac-panel'><h3>Teacher marking rubric · "+esc(a.title)+"</h3><p class='ac-muted'>Upload your preferred rubric document (Word, Excel, PDF or PowerPoint), write or paste the rubric directly, or use the structured per-question scoring data. Uploaded documents remain private to authorised staff in this school.</p><form onsubmit='return window.academicSaveRubric(event,&quot;"+id+"&quot;)'><div class='ac-field'><label>Upload rubric document (optional)</label><input id='acRubricFile' type='file' accept='.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods'></div>"+existing+"<div class='ac-field'><label>Write or paste rubric instructions (optional)</label><div id='acRubricEditor' class='ac-editor' contenteditable='true' data-placeholder='Write or paste the marking guide, criteria, grade descriptors and mark allocation here.'>"+safeHtml(a.rubric_html||"")+"</div></div><details class='ac-panel'><summary>Advanced per-question scoring criteria</summary><p class='ac-muted'>These structured values support automatic keyword marking. You do not need to edit this section when uploading a rubric document.</p><textarea id='acRubricJson' rows='12'>"+esc(JSON.stringify(rows,null,2))+"</textarea></details><button class='btn primary'>Save teacher rubric</button></form></section>";
+      const html="<section class='ac-panel'><h3>Teacher marking rubric · "+esc(a.title)+"</h3><p class='ac-muted'>The Root Master Super Admin controls the global assessment and its scoring guide. Any school-level rubric override remains optional and subject to delegated permissions.</p>"+globalGuideHtml+"<form onsubmit='return window.academicSaveRubric(event,&quot;"+id+"&quot;)'><div class='ac-field'><label>Upload rubric document (optional)</label><input id='acRubricFile' type='file' accept='.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.rtf,.odt,.ods'></div>"+existing+"<div class='ac-field'><label>Write or paste rubric instructions (optional)</label><div id='acRubricEditor' class='ac-editor' contenteditable='true' data-placeholder='Write or paste the marking guide, criteria, grade descriptors and mark allocation here.'>"+safeHtml(a.rubric_html||"")+"</div></div><details class='ac-panel'><summary>Advanced per-question scoring criteria</summary><p class='ac-muted'>These structured values support automatic keyword marking. You do not need to edit this section when uploading a rubric document.</p><textarea id='acRubricJson' rows='12'>"+esc(JSON.stringify(rows,null,2))+"</textarea></details><button class='btn primary'>Save teacher rubric</button></form></section>";
       setArea(shell(html,"assessments"));
     }catch(e){toast(e.message,"err");}
   };
   window.academicSaveRubric=async(e,id)=>{
-    e.preventDefault();
+    e.preventDefault();if(!master())return toast("Only the Root Master Super Admin can change assessment scoring guides.","err");
     try{
       const raw=$("acRubricJson")?.value.trim()||"[]",rows=JSON.parse(raw);
       if(!Array.isArray(rows))throw new Error("Advanced scoring criteria must be a valid list.");
@@ -595,12 +615,32 @@
     try{const {data,error}=await sb().from("school_academic_centre_access").select("enabled").eq("school_id",sid).maybeSingle();if(error)throw error;return data?.enabled===true;}
     catch(e){console.warn("Academic Centre is not enabled or migration 0007 is missing:",e.message);return false;}
   }
+  window.academicOpenWeekly=async(termId=null)=>{
+    setArea(shell('<section class="ac-panel"><h3>Loading weekly learning...</h3><p class="ac-muted">Checking available academic terms and teaching weeks.</p></section>',"weekly"));
+    try{
+      if(master()){
+        const terms=await loadTerms();
+        if(!terms.length){setArea(shell('<section class="ac-panel"><h3>No global academic term is available</h3><p class="ac-muted">Create a global academic term first. Weekly divisions belong to an academic term.</p><button type="button" class="btn primary" onclick="window.academicOpenTab(\'terms\')">Create / view academic terms</button></section>',"weekly"));return;}
+        const selected=terms.find(t=>t.id===termId)||terms[0];
+        return await renderGlobalWeekly(selected.id);
+      }
+      const terms=await loadSchoolTerms();
+      if(!terms.length){setArea(shell('<section class="ac-panel"><h3>No academic term has been adopted by this school</h3><p class="ac-muted">The Root Master Super Admin must publish a term and the school must receive it before weekly learning can be displayed.</p><button type="button" class="btn" onclick="window.academicOpenTab(\'terms\')">View adopted terms</button></section>',"weekly"));return;}
+      const selected=terms.find(t=>t.id===termId)||terms[0];
+      return await renderWeekly(selected.id);
+    }catch(error){
+      console.error("Academic Centre weekly learning:",error);
+      setArea(shell('<section class="ac-panel"><h3>Weekly learning could not be opened</h3><p class="ac-muted">'+esc(error?.message||"The weekly learning request failed.")+'</p><button type="button" class="btn primary" onclick="window.academicOpenWeekly()">Try again</button><button type="button" class="btn" onclick="window.academicOpenTab(\'terms\')">Open academic terms</button><p class="ac-muted">Confirm migrations 0006-0009, the school grant and delegated permissions.</p></section>',"weekly"));
+      toast(error?.message||"Weekly learning could not be opened.","err");
+    }
+  };
+  window.academicRefreshWeekly=()=>window.academicOpenWeekly();
   window.academicOpenTab=async tab=>{
     try{
       if(!tabAllowed(tab))return toast("Your account has not been authorised to access this Academic Centre section.","err");
       if(tab==="overview")return renderOverview();
       if(tab==="terms")return renderTerms();
-      if(tab==="weekly"){if(master()){const terms=await loadTerms();return terms.length?renderGlobalWeekly(terms[0].id):renderTerms();}const terms=await loadSchoolTerms();return terms.length?renderWeekly(terms[0].id):renderTerms();}
+      if(tab==="weekly")return window.academicOpenWeekly();
       if(tab==="assessments")return learner()?renderLearnerAssessments():renderAssessments();
       if(tab==="results")return renderResults();
       if(tab==="signatures")return renderSignatures();
