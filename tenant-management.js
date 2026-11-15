@@ -677,27 +677,26 @@
         sb.from("subjects").select("id,name,class_id").order("name")
       ]);
       for(const result of [levelsResult,classesResult,subjectsResult]) if(result.error) throw result.error;
-      const levelOptions='<option value="">Not specified</option>'+(levelsResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'">'+escHtml(x.name)+'</option>').join("");
-      const classOptions='<option value="">Not specified</option>'+(classesResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'">'+escHtml(x.name)+'</option>').join("");
       const levelNames=new Map((levelsResult.data||[]).map(x=>[x.id,x.name]));
       const classNames=new Map((classesResult.data||[]).map(x=>[x.id,x.name]));
+      const levelOptions='<option value="">Not specified</option>'+(levelsResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'">'+escHtml(x.name)+'</option>').join("");
+      const classOptions='<option value="">Not specified</option>'+(classesResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'" data-level-id="'+escHtml(x.level_id||'')+'">'+escHtml([levelNames.get(x.level_id),x.name].filter(Boolean).join(" — "))+'</option>').join("");
       const subjectNames=new Map((subjectsResult.data||[]).map(x=>[x.id,x.name]));
-      const subjectClassNames=new Map((subjectsResult.data||[]).map(x=>[x.id,classNames.get(x.class_id)||"General / Cross-curricular"]));
       const subjectOptions='<option value="">General / Cross-curricular</option>'+(subjectsResult.data||[]).map(x=>{
         const className=classNames.get(x.class_id)||"General / Cross-curricular";
-        return '<option value="'+escHtml(x.id)+'" data-class-id="'+escHtml(x.class_id||'')+'">'+escHtml(className+' — '+x.name)+'</option>';
+        const classRow=classesResult.data?.find(c=>c.id===x.class_id);const levelName=levelNames.get(classRow?.level_id)||"";return '<option value="'+escHtml(x.id)+'" data-class-id="'+escHtml(x.class_id||'')+'" data-level-id="'+escHtml(classRow?.level_id||'')+'">'+escHtml([levelName,className,x.name].filter(Boolean).join(" — "))+'</option>';
       }).join("");
       openModalContent(`
         <div class="row wrap" style="justify-content:space-between"><h2>📚 School Learning Resources</h2><button class="btn" onclick="closeModal()">Close</button></div>
         ${canUpload ? `<section class="panel">
           <h3>Upload learning material</h3>
           <form onsubmit="tenantUploadLearningResource(event,'${escHtml(schoolId)}')">
-            <label>Title</label><input id="resourceTitle" required maxlength="180" placeholder="e.g. Senior Four Chemistry — Acids">
+            <label>Title (optional)</label><input id="resourceTitle" maxlength="180" placeholder="Leave blank to use the file name">
             <label>Description (optional)</label><textarea id="resourceDescription" rows="2" maxlength="2000"></textarea>
-            <label>Education level</label><select id="resourceLevel">${levelOptions}</select>
-            <label>Class</label><select id="resourceClass" onchange="tenantFilterResourceSubjects()">${classOptions}</select>
-            <label>Subject</label><select id="resourceSubject" onchange="tenantFilterResourceSubjects()">${subjectOptions}</select>
-            <label>Category</label><select id="resourceCategory"><option>GENERAL</option><option>NOTES</option><option>WORKSHEET</option><option>ASSIGNMENT</option><option>VIDEO</option><option>AUDIO</option><option>PODCAST</option><option>EXAM</option><option>PRESENTATION</option></select>
+            <label>Education level (optional)</label><select id="resourceLevel" onchange="tenantFilterResourceSubjects()">${levelOptions}</select>
+            <label>Class (optional)</label><select id="resourceClass" onchange="tenantFilterResourceSubjects(true)">${classOptions}</select>
+            <label>Subject (optional)</label><select id="resourceSubject" onchange="tenantFilterResourceSubjects()">${subjectOptions}</select>
+            <label>Category (optional)</label><select id="resourceCategory"><option>GENERAL</option><option>NOTES</option><option>WORKSHEET</option><option>ASSIGNMENT</option><option>VIDEO</option><option>AUDIO</option><option>PODCAST</option><option>EXAM</option><option>PRESENTATION</option></select>
             <label>Choose file</label><input id="resourceFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.mp3,.wav,.ogg,.m4a,.aac,.mp4,.webm,.mov,.avi,.jpg,.jpeg,.png,.webp">
             <p class="small muted">PDF, Word, Excel, PowerPoint, videos, MP3, podcasts, audio and images. Maximum 500 MB per file. New uploads are pending approval unless your school administrator has granted publishing authority.</p>
             <button class="btn primary">Upload resource</button>
@@ -705,48 +704,64 @@
         </section>` : ""}
         <section class="panel"><h3>Available resources</h3>
           <div class="list" style="max-height:48vh;overflow:auto">
-            ${(rows || []).map(row => `<div class="item"><div style="min-width:0;flex:1"><strong>${escHtml(row.title)}</strong><br><small class="muted">${escHtml(row.file_name)} · ${(row.file_size/1048576).toFixed(1)} MB · ${escHtml(row.status)} · ${escHtml(row.category)}<br>Level: ${escHtml(levelNames.get(row.education_level_id)||"Not specified")} · Class: ${escHtml(classNames.get(row.class_id)||"Not specified")} · Subject: ${escHtml(row.subject_id ? ((subjectClassNames.get(row.subject_id)||"General / Cross-curricular")+" — "+(subjectNames.get(row.subject_id)||"")) : "General / Cross-curricular")}</small><p class="small">${escHtml(row.description || "")}</p></div><div class="row wrap"><button class="btn" onclick="tenantOpenResource('${escHtml(row.id)}')">Open</button>${canReview && row.status === "PENDING" ? `<button class="btn success" onclick="tenantReviewResource('${escHtml(row.id)}','APPROVED')">Approve</button><button class="btn danger" onclick="tenantReviewResource('${escHtml(row.id)}','REJECTED')">Reject</button>` : ""}</div></div>`).join("") || '<p class="muted">No learning resources have been uploaded yet.</p>'}
+            ${(rows || []).map(row => `<div class="item"><div style="min-width:0;flex:1"><strong>${escHtml(row.title)}</strong><br><small class="muted">${escHtml(row.file_name)} · ${(row.file_size/1048576).toFixed(1)} MB · ${escHtml(row.status)} · ${escHtml(row.category)}<br>Level: ${escHtml(levelNames.get(row.education_level_id)||"Not specified")} · Class: ${escHtml(classNames.get(row.class_id)||"Not specified")} · Subject: ${escHtml(subjectNames.get(row.subject_id)||"General / Cross-curricular")}</small><p class="small">${escHtml(row.description || "")}</p></div><div class="row wrap"><button class="btn" onclick="tenantOpenResource('${escHtml(row.id)}')">Open</button>${canReview && row.status === "PENDING" ? `<button class="btn success" onclick="tenantReviewResource('${escHtml(row.id)}','APPROVED')">Approve</button><button class="btn danger" onclick="tenantReviewResource('${escHtml(row.id)}','REJECTED')">Reject</button>` : ""}</div></div>`).join("") || '<p class="muted">No learning resources have been uploaded yet.</p>'}
           </div>
         </section>`);
     } catch (error) { toast(error.message || "Could not load learning resources.", "err"); }
   };
 
-  window.tenantFilterResourceSubjects = () => {
+  window.tenantFilterResourceSubjects = (classChanged=false) => {
+    const levelSelect=document.getElementById("resourceLevel");
     const classSelect=document.getElementById("resourceClass");
     const subjectSelect=document.getElementById("resourceSubject");
     if(!classSelect||!subjectSelect) return;
-    const selectedClass=classSelect.value;
-    let selectedStillVisible=false;
-    Array.from(subjectSelect.options).forEach(option=>{
-      if(!option.value){option.hidden=false;option.disabled=false;return;}
-      const optionClass=option.dataset.classId||"";
-      const visible=!selectedClass||!optionClass||optionClass===selectedClass;
-      option.hidden=!visible;
-      option.disabled=!visible;
-      if(visible&&option.selected) selectedStillVisible=true;
+    if(classChanged&&classSelect.value&&levelSelect){
+      const selected=classSelect.options[classSelect.selectedIndex];
+      if(selected?.dataset.levelId) levelSelect.value=selected.dataset.levelId;
+    }
+    const selectedLevel=levelSelect?.value||"";
+    Array.from(classSelect.options).forEach(option=>{
+      if(!option.value)return;
+      const visible=!selectedLevel||!option.dataset.levelId||option.dataset.levelId===selectedLevel;
+      option.hidden=!visible;option.disabled=!visible;
     });
-    if(!selectedStillVisible) subjectSelect.value="";
+    if(classSelect.selectedOptions[0]?.hidden) classSelect.value="";
+    const selectedClass=classSelect.value;
+    Array.from(subjectSelect.options).forEach(option=>{
+      if(!option.value)return;
+      const visible=(!selectedLevel||!option.dataset.levelId||option.dataset.levelId===selectedLevel)&&(!selectedClass||!option.dataset.classId||option.dataset.classId===selectedClass);
+      option.hidden=!visible;option.disabled=!visible;
+    });
+    if(subjectSelect.selectedOptions[0]?.hidden) subjectSelect.value="";
   };
 
   window.tenantUploadLearningResource = async (event, schoolId) => {
     event.preventDefault();
     const file = document.getElementById("resourceFile")?.files?.[0];
-    const title = document.getElementById("resourceTitle")?.value?.trim();
-    if (!file || !title) return toast("Enter a title and choose a file.", "err");
+    const title = document.getElementById("resourceTitle")?.value?.trim() || file?.name?.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+    if (!file) return toast("Choose a file to upload.", "err");
     if (file.size > 500 * 1024 * 1024) return toast("The maximum file size is 500 MB.", "err");
     const userId = state.profile.id;
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const path = schoolId + "/" + userId + "/" + crypto.randomUUID() + "-" + safeName;
     try {
+      const subjectId=document.getElementById("resourceSubject").value||null;
+      const selectedSubject=subjectId?await sb.from("subjects").select("class_id").eq("id",subjectId).maybeSingle():{data:null,error:null};
+      if(selectedSubject.error)throw selectedSubject.error;
+      const classId=document.getElementById("resourceClass").value||selectedSubject.data?.class_id||null;
+      if(document.getElementById("resourceClass").value&&selectedSubject.data?.class_id&&document.getElementById("resourceClass").value!==selectedSubject.data.class_id)throw new Error("Choose a subject belonging to the selected class, or clear the class selection.");
+      const selectedClass=classId?await sb.from("classes").select("level_id").eq("id",classId).maybeSingle():{data:null,error:null};
+      if(selectedClass.error)throw selectedClass.error;
+      const educationLevelId=document.getElementById("resourceLevel").value||selectedClass.data?.level_id||null;
       const { error: uploadError } = await sb.storage.from("school-content").upload(path, file, { upsert: false, contentType: file.type || "application/octet-stream" });
       if (uploadError) throw uploadError;
       const canPublish = master() || can("publish_content");
       const { error } = await sb.from("content_resources").insert({
         school_id: schoolId, uploaded_by: userId, title,
         description: document.getElementById("resourceDescription").value.trim(),
-        education_level_id: document.getElementById("resourceLevel").value || null,
-        class_id: document.getElementById("resourceClass").value || null,
-        subject_id: document.getElementById("resourceSubject").value || null,
+        education_level_id: educationLevelId,
+        class_id: classId,
+        subject_id: subjectId,
         category: document.getElementById("resourceCategory").value,
         file_name: file.name, storage_path: path, mime_type: file.type || "application/octet-stream",
         file_size: file.size, status: canPublish ? "APPROVED" : "PENDING",
