@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Mboineki LMS is a secure, multi-school learning platform for academic programmes, digital libraries, assessments, learner records and virtual classrooms."><meta name="robots" content="index,follow,max-image-preview:large"><meta name="theme-color" content="#6d28d9"><meta property="og:type" content="website"><meta property="og:site_name" content="Mboineki LMS"><meta property="og:title" content="Mboineki LMS — Multi-School Learning Platform"><meta property="og:description" content="Academic management, digital learning resources, assessments and learner records for schools."><meta name="twitter:card" content="summary"><script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Mboineki LMS","applicationCategory":"EducationalApplication","operatingSystem":"Web","description":"A secure multi-school learning management platform for academic administration, digital learning resources, assessments and learner records."}</script>
+<meta name="description" content="Mboineki LMS is a secure, multi-school learning platform for academic programmes, digital libraries, assessments, learner records and virtual classrooms."><meta name="robots" content="noindex,nofollow,noarchive"><meta name="theme-color" content="#6d28d9"><meta property="og:type" content="website"><meta property="og:site_name" content="Mboineki LMS"><meta property="og:title" content="Mboineki LMS — Multi-School Learning Platform"><meta property="og:description" content="Academic management, digital learning resources, assessments and learner records for schools."><meta name="twitter:card" content="summary"><script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Mboineki LMS","applicationCategory":"EducationalApplication","operatingSystem":"Web","description":"A secure multi-school learning management platform for academic administration, digital learning resources, assessments and learner records."}</script>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <title id="pageTitle">Mboineki LMS</title>
 
@@ -1600,10 +1600,60 @@ function showAuth(view){
 
 
 /* =========================================================
+   GLOBAL PRIVATE-WORKSPACE GATE
+   Shared LMS links open the authentication screen without a
+   valid session. Clear previously loaded account data after
+   sign-out on a shared device.
+========================================================= */
+
+function clearPrivateSessionState(){
+
+  state.authUser = null;
+  state.profile = null;
+
+  state.levels = [];
+  state.levelRows = [];
+  state.classRows = [];
+  state.subjectRows = [];
+  state.classes = {};
+  state.subjects = {};
+  state.lessons = [];
+  state.purchases = [];
+
+  state.active = null;
+  state.expanded = {};
+
+  delete state.activeSchoolId;
+  delete state.dashboardPreviewProfile;
+  delete state.dashboardPreviewPreviousSchoolId;
+  delete state.masterTargetUserId;
+
+  state.peerConnections?.clear();
+  state.mediaPeers?.clear();
+  state.mediaPresence?.clear();
+  state.mediaIceQueue?.clear();
+
+}
+
+function showSignedOutGate(){
+
+  clearPrivateSessionState();
+
+  $("app")?.classList.add("hidden");
+  $("auth")?.classList.remove("hidden");
+
+  showAuth("login");
+
+}
+
+/* =========================================================
    INITIALIZATION
 ========================================================= */
 
 async function init(){
+
+  // Fail closed: never show private workspace before session verification.
+  showSignedOutGate();
 
   const noteEl =
     $("modeNote");
@@ -1626,22 +1676,38 @@ async function init(){
   await loadPublicConfiguration();
   await loadSignupSchools();
 
-  const {
-    data:{
-      session
+  let session = null;
+
+  try{
+
+    const {data,error} = await sb.auth.getSession();
+    if(error) throw error;
+
+    session = data?.session || null;
+
+  }catch(error){
+
+    console.error("Could not verify the saved authentication session:", error);
+    showSignedOutGate();
+
+    if(noteEl){
+      noteEl.textContent = "Your session could not be verified. Please sign in again.";
     }
-  } =
-    await sb.auth.getSession();
+
+  }
 
   if(session){
 
-    await completeSignIn(
-      session.user
-    );
+    await completeSignIn(session.user);
+
+    // A session without a valid LMS profile must never reveal the workspace.
+    if(!state.profile){
+      showSignedOutGate();
+    }
 
   }else{
 
-    showAuth("login");
+    showSignedOutGate();
 
   }
 
@@ -1671,16 +1737,13 @@ async function init(){
         event === "SIGNED_OUT"
       ){
 
-        state.authUser = null;
-        state.profile = null;
+        try{
+          await stopLiveStudioResources();
+        }catch(cleanupError){
+          console.warn("Live resource cleanup after sign-out:", cleanupError);
+        }
 
-        $("app")
-          ?.classList.add("hidden");
-
-        $("auth")
-          ?.classList.remove("hidden");
-
-        showAuth("login");
+        showSignedOutGate();
 
       }
 
