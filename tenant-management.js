@@ -233,7 +233,7 @@
           <div class="grid">
             ${schools.map(s => {
               const c = counts[s.id] || { learners: 0, teachers: 0, admins: 0 };
-              return `<div class="item" style="align-items:flex-start">
+              return `<div class="item" style="align-items:flex-start;${p.id===targetUserId?"border:2px solid #8b5cf6;background:#20183a":""}">
                 <div style="min-width:0;flex:1">
                   <div class="row wrap" style="align-items:center;gap:10px"><img src="${s.logo_path ? escHtml(sb.storage.from("school-logos").getPublicUrl(s.logo_path).data.publicUrl) : ""}" alt="" style="width:52px;height:52px;object-fit:contain;border-radius:8px;display:${s.logo_path ? "block" : "none"}"><strong>${escHtml(s.name)}</strong></div><br>
                   <small class="muted">${escHtml(s.slug)} · ${escHtml(s.contact_email || "No contact email")}</small><br>
@@ -324,7 +324,9 @@
           </form>
         </section>`;
 
-      const accountRows = profiles.map(p => {
+      const targetUserId = master() ? state.masterTargetUserId : null;
+      const displayProfiles = targetUserId ? [...profiles].sort((a,b)=>(a.id===targetUserId?-1:b.id===targetUserId?1:0)) : profiles;
+      const accountRows = displayProfiles.map(p => {
         const isMasterAccount = p.platform_role === "MASTER_SUPER_ADMIN";
         const isLearner = ["STUDENT", "STUDENT_FREE"].includes(String(p.role || "").toUpperCase());
         const canToggle = master() ? !isMasterAccount : p.platform_role !== "SCHOOL_ADMIN" &&
@@ -374,7 +376,7 @@
         <section class="panel">
           <div class="row wrap" style="justify-content:space-between">
             <h3>👥 Accounts and learners</h3>
-            <button class="btn" type="button" onclick="openTenantManagementPortal('users')">Refresh</button>
+            <div class="row wrap"><button class="btn" type="button" onclick="openTenantManagementPortal('users')">Refresh</button>${targetUserId?'<button class="btn purple" type="button" onclick="tenantClearMasterTargetUser()">Clear selected account</button>':""}</div>
           </div>
           <div class="list" style="max-height:440px;overflow:auto">
             ${accountRows || '<p class="muted">No accounts are visible to this administrator yet.</p>'}
@@ -392,6 +394,7 @@
     }
   }
 
+  window.tenantClearMasterTargetUser=()=>{if(!master())return;delete state.masterTargetUserId;openTenantManagementPortal("users");};
   window.openTenantManagementPortal = openTenantManagementPortal;
   window.openUserManagementModal = () => openTenantManagementPortal("users");
 
