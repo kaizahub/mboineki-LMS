@@ -252,7 +252,7 @@
           <h3>🏫 School profile</h3>
           <form onsubmit="tenantUpdateSchoolDetails(event,'${escHtml(selectedSchool.id)}')">
             <label>School name</label><input id="tenantEditSchoolName" required minlength="2" value="${escHtml(selectedSchool.name)}">
-            <label>School contact email</label><input id="tenantEditSchoolEmail" type="email" value="${escHtml(selectedSchool.contact_email || "")}">
+            <label>School contact email</label><input id="tenantEditSchoolEmail" type="email" autocomplete="email" value="${escHtml(selectedSchool.contact_email || "")}">
             <button class="btn primary" type="submit">Save school details</button>
           </form>
         </section>` : "";
@@ -282,7 +282,7 @@
               <div><label>First school administrator name</label><input id="tenantFirstAdminName" placeholder="Administrator full name"></div>
             </div>
             <label>First school administrator email (optional)</label>
-            <input id="tenantFirstAdminEmail" type="email" placeholder="admin@school.com">
+            <input id="tenantFirstAdminEmail" type="email" autocomplete="email" placeholder="admin@school.com">
             <label>Temporary password for first administrator</label>
             <input id="tenantFirstAdminPassword" type="password" minlength="8" autocomplete="new-password">
             <p class="small muted">If an administrator email is supplied, an invitation will be sent after the school is created.</p>
@@ -297,7 +297,7 @@
             ${master() ? `<label>School</label><select id="tenantUserSchool" required>${schoolOptions}</select>` : ""}
             <div class="grid">
               <div><label>Full name</label><input id="tenantUserName" required minlength="2"></div>
-              <div><label>Email address</label><input id="tenantUserEmail" type="email" required></div>
+              <div><label>Email address</label><input id="tenantUserEmail" type="email" autocomplete="email" required></div>
             </div>
             <label>Account type</label>
             <select id="tenantUserRole">
@@ -423,7 +423,7 @@
       <h2>Appoint school administrator</h2>
       <form onsubmit="tenantCreateAdminForSchool(event,'${escHtml(schoolId)}')">
         <label>Administrator full name</label><input id="tenantAdminName" required>
-        <label>Administrator email</label><input id="tenantAdminEmail" type="email" required>
+        <label>Administrator email</label><input id="tenantAdminEmail" type="email" autocomplete="email" required>
         <label>Temporary password (minimum 8 characters)</label><input id="tenantAdminPassword" type="password" minlength="8" required autocomplete="new-password">
         <p class="muted small">The invitation is sent by email. You can regulate the administrator's powers after the account is created.</p>
         <button class="btn primary">Send administrator invitation</button>

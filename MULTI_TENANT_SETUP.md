@@ -14,7 +14,7 @@ Take a database backup before changing production data. The migration is additiv
 
 Open Supabase Dashboard → SQL Editor. Open and run:
 
-`supabase/migrations/202611140003_multi_tenant_school_management.sql`
+`supabase/migrations/202611140003_multi_tenant_school_management.sql` and then `supabase/migrations/202611150001_school_logo_storage_policies.sql`
 
 The migration:
 - Creates the `schools` tenant table.
