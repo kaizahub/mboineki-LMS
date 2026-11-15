@@ -64,9 +64,9 @@
       '</div></section>'+
       '<section class="pm-section"><div class="pm-section-head"><h3>🧪 Laboratories, libraries & school dashboards</h3><p>This is the main learning-space control area. Global spaces are created here, then individually authorised for each school.</p></div><div class="pm-grid">'+
       card("🌐","Global labs, libraries & departments","Create, alphabetise, activate or disable global learning spaces such as Digital Library, Digital Science Laboratory, Geography Laboratory, Podcast Studio and future departments.","Manage global learning spaces","openExisting","'openGlobalSpacesManager'")+
-      card("🧭","School dashboard & feature authorisation","Enable or disable a school dashboard, configure its welcome content and choose which global learning spaces that school may access.","Manage selected school","openExisting","'openMasterSchoolControl', '"'+(active?.id||"")+'"'")+
+      card("🧭","School dashboard & feature authorisation","Enable or disable a school dashboard, configure its welcome content and choose which global learning spaces that school may access.","Manage selected school","openExisting","'openMasterSchoolControl', '"+(active?.id||"")+"'")+
       card("📚","School digital library & resources","Open the selected school's resource collection, review uploads and manage learning materials.","Manage school library","openExisting","'openSchoolContentLibrary'")+
-      card("🏛️","Preview school learning spaces","Open the selected school's authorised laboratories, library and departments as they appear to that school.","Preview school spaces","openExisting","'openLearningSpacesPortal', '"'+(active?.id||"")+'"'")+
+      card("🏛️","Preview school learning spaces","Open the selected school's authorised laboratories, library and departments as they appear to that school.","Preview school spaces","openExisting","'openLearningSpacesPortal', '"+(active?.id||"")+"'")+
       '</div></section>'+
       '<section class="pm-section"><div class="pm-section-head"><h3>📘 Curriculum & learning content</h3><p>Manage the shared curriculum structure and teaching content used across school workspaces.</p></div><div class="pm-grid">'+
       card("📚","Curriculum management","Manage curriculum classes, subjects and learning content using the existing curriculum manager.","Open curriculum manager","openExisting","'openManager'")+
