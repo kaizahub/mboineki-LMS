@@ -67,21 +67,29 @@ function drawGraph(op){
  if(!window.math)return;
  const l=op.left||160,t=op.top||100,w=op.graphWidth||1100,h=op.graphHeight||650;
  const xmin=op.xMin??-10,xmax=op.xMax??10,ymin=op.yMin??-8,ymax=op.yMax??8;
+ if(!(xmax>xmin&&ymax>ymin))return;
  const X=x=>l+(x-xmin)/(xmax-xmin)*w,Y=y=>t+(ymax-y)/(ymax-ymin)*h;
  ctx.save();ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
- ctx.fillStyle='#fff';ctx.fillRect(l,t,w,h);ctx.strokeStyle='#d1d5db';ctx.lineWidth=1;
- for(let x=Math.ceil(xmin);x<=xmax;x++){ctx.beginPath();ctx.moveTo(X(x),t);ctx.lineTo(X(x),t+h);ctx.stroke();}
- for(let y=Math.ceil(ymin);y<=ymax;y++){ctx.beginPath();ctx.moveTo(l,Y(y));ctx.lineTo(l+w,Y(y));ctx.stroke();}
- ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(0),t);ctx.lineTo(X(0),t+h);ctx.moveTo(l,Y(0));ctx.lineTo(l+w,Y(0));ctx.stroke();
- ctx.fillStyle='#334155';ctx.font='18px Arial';ctx.fillText('x',l+w-18,Y(0)-8);ctx.fillText('y',X(0)+8,t+18);
- ctx.strokeStyle=op.colour||'#2563eb';ctx.lineWidth=op.width||4;ctx.beginPath();let started=false;
- for(let px=0;px<=w;px+=2){
-  const x=xmin+px/w*(xmax-xmin);let y;
-  try{y=window.math.evaluate(op.expression,{x});}catch(e){y=NaN;}
-  if(typeof y!=='number'||!Number.isFinite(y)||y<ymin-100||y>ymax+100){started=false;continue;}
-  if(!started){ctx.moveTo(X(x),Y(y));started=true;}else ctx.lineTo(X(x),Y(y));
- }
- ctx.stroke();ctx.restore();
+ ctx.fillStyle='#fff';ctx.fillRect(l,t,w,h);ctx.strokeStyle='#e2e8f0';ctx.lineWidth=1;
+ const xStep=Math.max(0.0001,Math.pow(10,Math.floor(Math.log10((xmax-xmin)/20))));
+ const yStep=Math.max(0.0001,Math.pow(10,Math.floor(Math.log10((ymax-ymin)/16))));
+ for(let x=Math.ceil(xmin/xStep)*xStep;x<=xmax;x+=xStep){ctx.beginPath();ctx.moveTo(X(x),t);ctx.lineTo(X(x),t+h);ctx.stroke();}
+ for(let y=Math.ceil(ymin/yStep)*yStep;y<=ymax;y+=yStep){ctx.beginPath();ctx.moveTo(l,Y(y));ctx.lineTo(l+w,Y(y));ctx.stroke();}
+ ctx.strokeStyle='#334155';ctx.lineWidth=2;ctx.beginPath();if(xmin<=0&&xmax>=0){ctx.moveTo(X(0),t);ctx.lineTo(X(0),t+h);}if(ymin<=0&&ymax>=0){ctx.moveTo(l,Y(0));ctx.lineTo(l+w,Y(0));}ctx.stroke();
+ ctx.fillStyle='#334155';ctx.font='16px Arial';ctx.fillText('x',l+w-18,(ymin<=0&&ymax>=0?Y(0)-8:t+h-8));ctx.fillText('y',(xmin<=0&&xmax>=0?X(0)+8:l+8),t+18);
+ const expressions=Array.isArray(op.expressions)&&op.expressions.length?op.expressions:[op.expression||'x'];
+ const palette=['#2563eb','#dc2626','#059669','#9333ea','#ea580c','#0891b2','#be123c','#4f46e5','#65a30d','#c026d3','#0f766e','#b45309'];
+ expressions.slice(0,12).forEach((expression,index)=>{
+  ctx.strokeStyle=palette[index%palette.length];ctx.lineWidth=op.width||4;ctx.beginPath();let started=false;
+  for(let px=0;px<=w;px+=2){
+   const x=xmin+px/w*(xmax-xmin);let y;
+   try{y=window.math.evaluate(expression,{x});}catch(e){y=NaN;}
+   if(typeof y!=='number'||!Number.isFinite(y)||y<ymin-100||y>ymax+100){started=false;continue;}
+   if(!started){ctx.moveTo(X(x),Y(y));started=true;}else ctx.lineTo(X(x),Y(y));
+  }
+  ctx.stroke();
+ });
+ ctx.restore();
 }
 function drawOperation(op){
  if(!op)return;
