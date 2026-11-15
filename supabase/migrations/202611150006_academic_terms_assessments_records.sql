@@ -481,25 +481,32 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'This assessment is not published for your school.'; END IF;
   IF v_assessment.available_from IS NOT NULL AND now()<v_assessment.available_from THEN RAISE EXCEPTION 'This assessment has not opened yet.'; END IF;
   IF v_assessment.available_until IS NOT NULL AND now()>v_assessment.available_until THEN RAISE EXCEPTION 'The assessment submission window has closed.'; END IF;
-  SELECT count(*) INTO v_count FROM public.assessment_attempts WHERE school_assessment_id=v_assessment.id AND learner_id=auth.uid();
-  IF v_count>=v_assessment.max_attempts THEN RAISE EXCEPTION 'You have used all permitted attempts for this assessment.'; END IF;
   SELECT * INTO v_global FROM public.global_assessments WHERE id=v_assessment.global_assessment_id AND status='PUBLISHED';
   IF NOT FOUND THEN RAISE EXCEPTION 'The assessment template is not available.'; END IF;
-  INSERT INTO public.assessment_attempts(school_id,school_assessment_id,learner_id,attempt_number)
-  VALUES(v_school,v_assessment.id,auth.uid(),v_count+1) RETURNING id INTO v_attempt;
-  SELECT coalesce(jsonb_agg(jsonb_build_object('id',q.id,'question_type',q.question_type,'prompt_html',q.prompt_html,'options',q.options,'marks',q.marks,'question_order',q.question_order) ORDER BY q.question_order),'[]'::jsonb)
+  -- Refreshing an assessment resumes the learner's existing in-progress attempt.
+  SELECT id INTO v_attempt FROM public.assessment_attempts
+  WHERE school_assessment_id=v_assessment.id AND learner_id=auth.uid() AND status='IN_PROGRESS'
+  ORDER BY started_at DESC LIMIT 1;
+  IF v_attempt IS NULL THEN
+    SELECT count(*) INTO v_count FROM public.assessment_attempts WHERE school_assessment_id=v_assessment.id AND learner_id=auth.uid();
+    IF v_count>=v_assessment.max_attempts THEN RAISE EXCEPTION 'You have used all permitted attempts for this assessment.'; END IF;
+    INSERT INTO public.assessment_attempts(school_id,school_assessment_id,learner_id,attempt_number)
+    VALUES(v_school,v_assessment.id,auth.uid(),v_count+1) RETURNING id INTO v_attempt;
+  END IF;
+  SELECT coalesce(jsonb_agg(jsonb_build_object('id',q.id,'question_type',q.question_type,'prompt_html',q.prompt_html,'options',q.options,'marks',coalesce((SELECT marks FROM public.school_assessment_rubrics r WHERE r.school_assessment_id=v_assessment.id AND r.question_id=q.id),q.marks),'question_order',q.question_order) ORDER BY q.question_order),'[]'::jsonb)
   INTO v_questions FROM public.assessment_questions q WHERE q.assessment_id=v_global.id;
   RETURN jsonb_build_object('attempt_id',v_attempt,'title',v_assessment.title,'instructions',v_global.instructions,'duration_minutes',coalesce(v_assessment.duration_minutes,v_global.duration_minutes),'questions',v_questions);
 END; $$;
 
 CREATE OR REPLACE FUNCTION public.submit_school_assessment(p_attempt_id uuid,p_responses jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
-DECLARE v_attempt public.assessment_attempts%ROWTYPE; v_global_id uuid; v_score numeric:=0; v_max numeric:=0; v_pending boolean:=false; q record; a jsonb; v_answer text; v_key text; v_points numeric; c jsonb; v_grade text; v_percentage numeric; v_rubric jsonb; v_marks numeric;
+DECLARE v_attempt public.assessment_attempts%ROWTYPE; v_global_id uuid; v_score numeric:=0; v_max numeric:=0; v_pending boolean:=false; q record; a jsonb; v_answer text; v_key text; v_points numeric; c jsonb; v_grade text; v_percentage numeric; v_rubric jsonb; v_marks numeric; v_duration integer;
 BEGIN
   SELECT * INTO v_attempt FROM public.assessment_attempts WHERE id=p_attempt_id AND learner_id=auth.uid() AND status='IN_PROGRESS' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'This assessment attempt is not active or does not belong to you.'; END IF;
   IF jsonb_typeof(p_responses)<>'array' THEN RAISE EXCEPTION 'Assessment responses must be an array.'; END IF;
-  SELECT global_assessment_id INTO v_global_id FROM public.school_assessments WHERE id=v_attempt.school_assessment_id AND school_id=v_attempt.school_id;
+  SELECT global_assessment_id,duration_minutes INTO v_global_id,v_duration FROM public.school_assessments WHERE id=v_attempt.school_assessment_id AND school_id=v_attempt.school_id;
+  IF v_duration IS NOT NULL AND now()>v_attempt.started_at + make_interval(mins=>v_duration) THEN RAISE EXCEPTION 'The assessment time limit has expired. Contact your teacher if you experienced a technical interruption.'; END IF;
   FOR q IN SELECT * FROM public.assessment_questions WHERE assessment_id=v_global_id LOOP
     SELECT coalesce((SELECT rubric FROM public.school_assessment_rubrics WHERE school_assessment_id=v_attempt.school_assessment_id AND question_id=q.id),q.rubric),
            coalesce((SELECT marks FROM public.school_assessment_rubrics WHERE school_assessment_id=v_attempt.school_assessment_id AND question_id=q.id),q.marks)
@@ -507,8 +514,12 @@ BEGIN
     v_max:=v_max+v_marks;
     SELECT value INTO a FROM jsonb_array_elements(p_responses) WHERE value->>'question_id'=q.id::text LIMIT 1;
     v_points:=0;
-    IF q.question_type IN ('SINGLE_CHOICE','MULTIPLE_CHOICE','TRUE_FALSE') THEN
-      IF a IS NOT NULL AND a->'answer'=q.correct_answer THEN v_points:=q.marks; END IF;
+    IF q.question_type IN ('SINGLE_CHOICE','TRUE_FALSE') THEN
+      IF a IS NOT NULL AND a->'answer'=q.correct_answer THEN v_points:=v_marks; END IF;
+    ELSIF q.question_type='MULTIPLE_CHOICE' THEN
+      IF jsonb_typeof(a->'answer')='array' AND jsonb_typeof(q.correct_answer)='array'
+         AND (SELECT array_agg(value ORDER BY value) FROM jsonb_array_elements_text(a->'answer')) =
+             (SELECT array_agg(value ORDER BY value) FROM jsonb_array_elements_text(q.correct_answer)) THEN v_points:=v_marks; END IF;
     ELSIF q.question_type='SHORT_ANSWER' THEN
       v_answer:=lower(trim(coalesce(a->>'answer','')));
       v_key:=lower(trim(coalesce(q.correct_answer->>'text','')));
