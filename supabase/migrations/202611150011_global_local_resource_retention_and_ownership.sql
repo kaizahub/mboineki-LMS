@@ -8,6 +8,64 @@ ALTER TABLE public.content_resources
 ALTER TABLE public.learning_space_links
   ALTER COLUMN school_id DROP NOT NULL;
 
+-- Owner markers let the UI explain why Master-owned uploads are protected.
+-- The trigger, not the browser, determines ownership from the trusted profile.
+ALTER TABLE public.content_resources
+  ADD COLUMN IF NOT EXISTS uploaded_by_master boolean NOT NULL DEFAULT false;
+ALTER TABLE public.learning_space_links
+  ADD COLUMN IF NOT EXISTS created_by_master boolean NOT NULL DEFAULT false;
+
+UPDATE public.content_resources r
+SET uploaded_by_master = EXISTS (
+  SELECT 1 FROM public.profiles p
+  WHERE p.id = r.uploaded_by AND p.platform_role = 'MASTER_SUPER_ADMIN'
+);
+UPDATE public.learning_space_links l
+SET created_by_master = EXISTS (
+  SELECT 1 FROM public.profiles p
+  WHERE p.id = l.created_by AND p.platform_role = 'MASTER_SUPER_ADMIN'
+);
+
+CREATE OR REPLACE FUNCTION public.mark_learning_resource_owner()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
+BEGIN
+  NEW.uploaded_by_master := EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = NEW.uploaded_by AND p.platform_role = 'MASTER_SUPER_ADMIN'
+  );
+  RETURN NEW;
+END;
+$;
+
+CREATE OR REPLACE FUNCTION public.mark_learning_link_owner()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $
+BEGIN
+  NEW.created_by_master := EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id = NEW.created_by AND p.platform_role = 'MASTER_SUPER_ADMIN'
+  );
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS content_resources_owner_marker ON public.content_resources;
+CREATE TRIGGER content_resources_owner_marker
+BEFORE INSERT OR UPDATE OF uploaded_by ON public.content_resources
+FOR EACH ROW EXECUTE FUNCTION public.mark_learning_resource_owner();
+
+DROP TRIGGER IF EXISTS learning_space_links_owner_marker ON public.learning_space_links;
+CREATE TRIGGER learning_space_links_owner_marker
+BEFORE INSERT OR UPDATE OF created_by ON public.learning_space_links
+FOR EACH ROW EXECUTE FUNCTION public.mark_learning_link_owner();
+
 -- Prevent a school deletion from silently cascading away its curated links.
 ALTER TABLE public.learning_space_links
   DROP CONSTRAINT IF EXISTS learning_space_links_school_id_fkey;
