@@ -31,7 +31,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $$
 BEGIN
   NEW.uploaded_by_master := EXISTS (
     SELECT 1 FROM public.profiles p
@@ -39,14 +39,14 @@ BEGIN
   );
   RETURN NEW;
 END;
-$;
+$$;
 
 CREATE OR REPLACE FUNCTION public.mark_learning_link_owner()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
-AS $
+AS $$
 BEGIN
   NEW.created_by_master := EXISTS (
     SELECT 1 FROM public.profiles p
@@ -54,7 +54,7 @@ BEGIN
   );
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS content_resources_owner_marker ON public.content_resources;
 CREATE TRIGGER content_resources_owner_marker
