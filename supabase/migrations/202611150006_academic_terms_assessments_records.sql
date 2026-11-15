@@ -393,6 +393,7 @@ USING (
   (learner_id=auth.uid() AND public.academic_is_school_member(school_id))
   OR public.academic_can_manage(school_id,'view_academic_results')
   OR public.academic_can_manage(school_id,'manage_assessments')
+  OR public.academic_can_manage(school_id,'manage_results')
 );
 DROP POLICY IF EXISTS assessment_attempts_staff_update ON public.assessment_attempts;
 CREATE POLICY assessment_attempts_staff_update ON public.assessment_attempts FOR UPDATE TO authenticated
@@ -425,7 +426,7 @@ WITH CHECK (public.academic_can_manage(school_id,'manage_results'));
 
 DROP POLICY IF EXISTS academic_documents_read ON public.academic_documents;
 CREATE POLICY academic_documents_read ON public.academic_documents FOR SELECT TO authenticated
-USING (learner_id=auth.uid() OR public.academic_can_manage(school_id,'view_academic_results'));
+USING (learner_id=auth.uid() OR public.academic_can_manage(school_id,'view_academic_results') OR public.academic_can_manage(school_id,'manage_results'));
 DROP POLICY IF EXISTS academic_documents_manager_write ON public.academic_documents;
 CREATE POLICY academic_documents_manager_write ON public.academic_documents FOR ALL TO authenticated
 USING (public.academic_can_manage(school_id,'manage_results'))
