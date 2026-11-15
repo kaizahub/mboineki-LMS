@@ -625,7 +625,7 @@ BEGIN
     status=CASE WHEN v_pending THEN 'PENDING_REVIEW' ELSE 'GRADED' END,passed=(v_percentage>=v_pass_mark),submitted_at=now(),
     feedback=CASE WHEN v_pending THEN 'Objective questions have been auto-marked. Written responses are awaiting teacher review.' ELSE 'Automatically graded.' END
   WHERE id=v_attempt.id;
-  RETURN jsonb_build_object('score',v_score,'max_score',v_max,'percentage',v_percentage,'grade',v_grade,'status',CASE WHEN v_pending THEN 'PENDING_REVIEW' ELSE 'GRADED' END);
+  RETURN jsonb_build_object('score',v_score,'max_score',v_max,'percentage',v_percentage,'grade',v_grade,'passed',(v_percentage>=v_pass_mark),'status',CASE WHEN v_pending THEN 'PENDING_REVIEW' ELSE 'GRADED' END);
 END; $$;
 
 CREATE OR REPLACE FUNCTION public.teacher_grade_assessment_attempt(p_attempt_id uuid,p_written_score numeric,p_feedback text DEFAULT '')
@@ -641,7 +641,7 @@ BEGIN
   WHERE g.school_id=v.school_id AND v_pct>=coalesce((r->>'min')::numeric,0)
   ORDER BY (r->>'min')::numeric DESC LIMIT 1;
   UPDATE public.assessment_attempts SET written_score=p_written_score,score=v_total,percentage=v_pct,grade=v_grade,passed=(v_pct >= (SELECT pass_mark FROM public.school_assessments WHERE id=v.school_assessment_id)),status='GRADED',feedback=left(coalesce(p_feedback,''),2000),graded_by=auth.uid(),graded_at=now() WHERE id=v.id;
-  RETURN jsonb_build_object('score',v_total,'max_score',v.max_score,'percentage',v_pct,'grade',v_grade);
+  RETURN jsonb_build_object('score',v_total,'max_score',v.max_score,'percentage',v_pct,'grade',v_grade,'passed',(v_pct >= (SELECT pass_mark FROM public.school_assessments WHERE id=v.school_assessment_id)));
 END; $$;
 
 GRANT EXECUTE ON FUNCTION public.accept_global_academic_term(uuid,date,date,uuid) TO authenticated;
