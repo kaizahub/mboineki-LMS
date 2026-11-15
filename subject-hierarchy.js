@@ -63,7 +63,7 @@
       }
       const alpha = (a,b) => String(a||"").localeCompare(String(b||""),undefined,{sensitivity:"base",numeric:true});
       const subjects = [...(subjectsResult.data || [])].sort((a,b)=>alpha(a.name,b.name));
-      const subjectNameKey = value => String(value||"").trim().replace(/\\s+/g," ").toLocaleLowerCase();
+      const subjectNameKey = value => String(value||"").trim().replace(/\s+/g," ").toLocaleLowerCase();
       const subjectNameCounts = new Map();
       subjects.forEach(subject => { const key=subjectNameKey(subject.name); subjectNameCounts.set(key,(subjectNameCounts.get(key)||0)+1); });
       const duplicateSubjectNames = [...subjectNameCounts.values()].filter(count=>count>1).length;
