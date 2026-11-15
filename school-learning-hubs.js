@@ -228,6 +228,7 @@
       const subjectId=$("hubFileSubject").value||null;
       const subjectMeta=subjectId?await sb().from("subjects").select("class_id").eq("id",subjectId).maybeSingle():{data:null,error:null};
       if(subjectMeta.error)return notify(subjectMeta.error.message||"Could not read subject classification.","err");
+      if($("hubFileClass").value&&subjectMeta.data?.class_id&&$("hubFileClass").value!==subjectMeta.data.class_id)return notify("Choose a subject belonging to the selected class, or clear the class selection.","err");
       const selectedClassId=$("hubFileClass").value||subjectMeta.data?.class_id||null;
       const classMeta=selectedClassId?await sb().from("classes").select("level_id").eq("id",selectedClassId).maybeSingle():{data:null,error:null};
       if(classMeta.error)return notify(classMeta.error.message||"Could not read class classification.","err");
@@ -245,6 +246,7 @@
     const subjectId=$("hubLinkSubject").value||null;
     const subjectMeta=subjectId?await sb().from("subjects").select("class_id").eq("id",subjectId).maybeSingle():{data:null,error:null};
     if(subjectMeta.error)return notify(subjectMeta.error.message||"Could not read subject classification.","err");
+    if($("hubLinkClass").value&&subjectMeta.data?.class_id&&$("hubLinkClass").value!==subjectMeta.data.class_id)return notify("Choose a subject belonging to the selected class, or clear the class selection.","err");
     const selectedClassId=$("hubLinkClass").value||subjectMeta.data?.class_id||null;
     const classMeta=selectedClassId?await sb().from("classes").select("level_id").eq("id",selectedClassId).maybeSingle():{data:null,error:null};
     if(classMeta.error)return notify(classMeta.error.message||"Could not read class classification.","err");
