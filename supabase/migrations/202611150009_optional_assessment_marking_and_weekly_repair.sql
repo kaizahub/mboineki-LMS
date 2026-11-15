@@ -2,27 +2,33 @@
 -- server-side automatic marking and reliable weekly-outline repair.
 -- Additive and safe for existing assessments, attempts and learning content.
 
-ALTER TABLE public.global_assessments
-  ADD COLUMN IF NOT EXISTS rubric_documents jsonb NOT NULL DEFAULT '[]'::jsonb,
-  ADD COLUMN IF NOT EXISTS rubric_html text NOT NULL DEFAULT '';
-
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint
-    WHERE conname='global_assessments_rubric_documents_array'
-      AND conrelid='public.global_assessments'::regclass
-  ) THEN
-    ALTER TABLE public.global_assessments
-      ADD CONSTRAINT global_assessments_rubric_documents_array
-      CHECK (jsonb_typeof(rubric_documents)='array');
-  END IF;
-END $$;
-
-COMMENT ON COLUMN public.global_assessments.rubric_documents IS
-  'Private Root Master Super Admin scoring-guide documents for the global assessment.';
-COMMENT ON COLUMN public.global_assessments.rubric_html IS
-  'Root Master Super Admin authored or pasted scoring guide; never returned to learner assessment payloads.';
+CREATE TABLE IF NOT EXISTS public.global_assessment_marking_guides (
+  assessment_id uuid PRIMARY KEY REFERENCES public.global_assessments(id) ON DELETE CASCADE,
+  rubric_documents jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(rubric_documents)='array'),
+  rubric_html text NOT NULL DEFAULT '',
+  created_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.global_assessment_marking_guides ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS global_assessment_marking_guides_read ON public.global_assessment_marking_guides;
+CREATE POLICY global_assessment_marking_guides_read
+ON public.global_assessment_marking_guides FOR SELECT TO authenticated
+USING (
+  public.is_master_super_admin()
+  OR EXISTS (
+    SELECT 1 FROM public.global_assessment_targets t
+    WHERE t.assessment_id=global_assessment_marking_guides.assessment_id
+      AND public.academic_can_manage(t.school_id,'manage_assessments')
+  )
+);
+DROP POLICY IF EXISTS global_assessment_marking_guides_master_write ON public.global_assessment_marking_guides;
+CREATE POLICY global_assessment_marking_guides_master_write
+ON public.global_assessment_marking_guides FOR ALL TO authenticated
+USING (public.is_master_super_admin())
+WITH CHECK (public.is_master_super_admin());
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.global_assessment_marking_guides TO authenticated;
+COMMENT ON TABLE public.global_assessment_marking_guides IS
+  'Root Master Super Admin-controlled marking guides; visible only to the Root Master and delegated assessment managers, never learners.';
 
 -- Global question papers and scoring guides are uploaded only by the Root Master Super Admin.
 DROP POLICY IF EXISTS academic_assessment_resource_upload ON storage.objects;
@@ -64,6 +70,7 @@ USING (
     public.is_master_super_admin()
     OR (
       (storage.foldername(name))[1]='global'
+      AND (storage.foldername(name))[3]='questions'
       AND EXISTS (
         SELECT 1 FROM public.global_assessment_targets t
         JOIN public.global_assessments a ON a.id=t.assessment_id
@@ -72,6 +79,15 @@ USING (
           AND t.published=true
           AND a.status='PUBLISHED'
           AND public.academic_is_school_member(t.school_id)
+      )
+    )
+    OR (
+      (storage.foldername(name))[1]='global'
+      AND (storage.foldername(name))[3]='rubrics'
+      AND EXISTS (
+        SELECT 1 FROM public.global_assessment_targets t
+        WHERE t.assessment_id::text=(storage.foldername(name))[2]
+          AND public.academic_can_manage(t.school_id,'manage_assessments')
       )
     )
     OR (
@@ -325,7 +341,7 @@ BEGIN
         SELECT count(*) INTO v_hits
         FROM jsonb_array_elements_text(a->'answer') x
         WHERE x IN (SELECT value FROM jsonb_array_elements_text(q.correct_answer));
-        IF a->'answer'=q.correct_answer THEN
+        IF v_hits=v_correct AND v_selected=v_correct THEN
           v_points:=v_marks;
         ELSIF coalesce((v_rubric->>'partial_credit')::boolean,false) AND v_correct>0 THEN
           v_wrong:=greatest(0,v_selected-v_hits);
