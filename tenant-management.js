@@ -334,7 +334,7 @@
         const canDelete = master() ? !isMasterAccount : schoolAdmin() && isLearner && can("manage_learners");
         const canGrant = (master() || can("grant_content_access")) && isLearner;
         const status = String(p.status || "ACTIVE").toUpperCase();
-        return `<div class="item" style="align-items:flex-start">
+        return `<div class="item" style="align-items:flex-start;${p.id===targetUserId?"border:2px solid #8b5cf6;background:#20183a":""}">
           <div style="min-width:0;flex:1">
             <strong>${escHtml(p.name || "User")}</strong><br>
             <small class="muted">${escHtml(p.email || "")} · ${escHtml(p.platform_role === "MASTER_SUPER_ADMIN" ? "MASTER SUPER ADMIN" : p.platform_role === "SCHOOL_ADMIN" ? "SCHOOL ADMIN" : (p.role || "STUDENT"))}</small><br>
