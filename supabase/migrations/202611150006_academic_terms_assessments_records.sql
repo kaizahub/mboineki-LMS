@@ -668,7 +668,7 @@ BEGIN
   UPDATE public.academic_activity_submissions SET score=p_score,feedback=left(coalesce(p_feedback,''),3000),
     status='REVIEWED',graded_by=auth.uid(),graded_at=now() WHERE id=v.id;
   RETURN jsonb_build_object('id',v.id,'status','REVIEWED','score',p_score);
-END; $;
+END; $$;
 
 GRANT EXECUTE ON FUNCTION public.accept_global_academic_term(uuid,date,date,uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.start_school_assessment(uuid) TO authenticated;
