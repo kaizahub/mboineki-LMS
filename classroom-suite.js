@@ -290,7 +290,7 @@ function sanitizeEditorHtml(html){
  return parsed.body.innerHTML;
 }
 function buildDocumentEditor(){
- const card=canvas?.closest('.classroom-board-card');if(!card||documentEditor)return;
+ const card=canvas?.closest('.classroom-board-card');if(!card)return;if(documentEditor&&card.contains(documentEditor))return;documentEditor=null;pendingRemoteDocument=null;
  const section=document.createElement('section');section.className='classroom-document-workspace';
  const heading=document.createElement('div');heading.className='classroom-document-heading';
  heading.innerHTML='<div><strong>📝 Collaborative writing page</strong><small>Type directly, select text and format it like a document. Changes are shared with this classroom.</small></div><span class="classroom-document-status" id="classroomDocumentStatus">Ready</span>';
@@ -320,7 +320,7 @@ function scheduleDocumentSync(){
  clearTimeout(documentSyncTimer);documentSyncTimer=setTimeout(()=>{const html=sanitizeEditorHtml(documentEditor.innerHTML);broadcast('classroom-board',{type:'document',html:html});if(status)status.textContent='Shared just now';},350);
 }
 function buildGraphPanel(){
- const card=canvas?.closest('.classroom-board-card');if(!card||graphPanel)return;
+ const card=canvas?.closest('.classroom-board-card');if(!card)return;if(graphPanel&&card.contains(graphPanel))return;graphPanel=null;
  graphPanel=document.createElement('div');graphPanel.className='classroom-graph-panel hidden';graphPanel.innerHTML='<div class="classroom-graph-head"><strong>📈 Function plotter</strong><button type="button" class="btn" data-graph-close>Close</button></div><p class="small muted">Plot multiple expressions on the same coordinate plane. Examples: x^2, sin(x), cos(x), 2*x+1, sqrt(x), log(x).</p><div class="classroom-graph-controls"><label>Expressions (one per line)<textarea id="classroomGraphExpressions" rows="4">x^2\nsin(x)\ncos(x)</textarea></label><label>x minimum<input id="classroomGraphXMin" type="number" value="-10"></label><label>x maximum<input id="classroomGraphXMax" type="number" value="10"></label><label>y minimum<input id="classroomGraphYMin" type="number" value="-8"></label><label>y maximum<input id="classroomGraphYMax" type="number" value="8"></label><button type="button" class="btn primary" data-graph-plot>Plot functions</button></div><small class="muted">The graph is inserted into the shared drawing board. Use graph-paper background and extend the board in either direction for larger investigations.</small>';
  const toolbarNode=el('classroomToolbar');if(toolbarNode)toolbarNode.insertAdjacentElement('afterend',graphPanel);graphPanel.addEventListener('click',async e=>{if(e.target.closest('[data-graph-close]'))graphPanel.classList.add('hidden');if(e.target.closest('[data-graph-plot]'))await plotGraphPanel();});
 }
