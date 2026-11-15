@@ -63,6 +63,10 @@
       }
       const alpha = (a,b) => String(a||"").localeCompare(String(b||""),undefined,{sensitivity:"base",numeric:true});
       const subjects = [...(subjectsResult.data || [])].sort((a,b)=>alpha(a.name,b.name));
+      const subjectNameKey = value => String(value||"").trim().replace(/\\s+/g," ").toLocaleLowerCase();
+      const subjectNameCounts = new Map();
+      subjects.forEach(subject => { const key=subjectNameKey(subject.name); subjectNameCounts.set(key,(subjectNameCounts.get(key)||0)+1); });
+      const duplicateSubjectNames = [...subjectNameCounts.values()].filter(count=>count>1).length;
       const topics = [...(topicsResult.data || [])].sort((a,b)=>alpha(a.title,b.title));
       const subtopics = [...(subtopicsResult.data || [])].sort((a,b)=>alpha(a.title,b.title));
       const levels = new Map((state.levelRows || []).map(row => [row.id, row.name]));
@@ -72,11 +76,11 @@
         const level = cls ? levels.get(cls.level_id) : "";
         const subjectTopics = topics.filter(topic => topic.subject_id === subject.id);
         return `
-          <section class="panel" style="margin:12px 0">
+          <section class="panel" data-global-subject-card data-subject-name="${esc(subjectNameKey(subject.name))}" style="margin:12px 0">
             <div class="row wrap" style="justify-content:space-between">
               <div>
-                <h3 style="margin:0">📘 ${esc(subject.name)}</h3>
-                <small class="muted">${esc(level || "Global curriculum")} · ${esc(cls?.name || "Class")}</small>
+                <h3 style="margin:0">📘 ${esc(subject.name)} ${(subjectNameCounts.get(subjectNameKey(subject.name))||0)>1?'<span class="status" title="This subject name is used by more than one class">Same subject name · '+subjectNameCounts.get(subjectNameKey(subject.name))+' class records</span>':''}</h3>
+                <small class="muted">Education level: ${esc(level || "Not assigned")} · Class: ${esc(cls?.name || subject.classes?.name || "Not assigned")} · Record: ${esc(String(subject.id).slice(0,8))}</small>
               </div>
               <span class="status">${subjectTopics.length} topic(s)</span>
             </div>
@@ -123,12 +127,14 @@
         <p class="muted">Every existing and newly created global subject is listed here. Add topics under a subject, then add subtopics under each topic. Nothing is created automatically; you control the curriculum structure.</p>
         <div class="notice"><strong>Structure:</strong> Subject → Topic → Subtopic. Add learning material in the appropriate subtopic after organising the subject.</div>
         <div class="row wrap" style="justify-content:space-between;margin-top:14px">
-          <strong>${subjects.length} global subject(s)</strong>
+          <div><strong>${subjects.length} class-specific subject record(s)</strong><div class="muted small">${subjectNameCounts.size} distinct subject name(s) · ${duplicateSubjectNames} name(s) shared across multiple class records</div></div>
           <button class="btn" type="button" onclick="openSubjectHierarchyManager()">↻ Refresh</button>
         </div>
+        <div class="row wrap" style="margin:10px 0"><input id="globalSubjectSearch" type="search" placeholder="Search by subject, education level or class…" aria-label="Search global subjects" style="flex:1;min-width:220px"></div>
         <div style="max-height:65vh;overflow:auto;margin-top:10px">
           ${subjectCards || '<div class="empty">No global subjects exist yet. Create subjects in Curriculum Management; they will appear here automatically.</div>'}
         </div>
+        <script>document.getElementById('globalSubjectSearch')?.addEventListener('input',function(){const q=this.value.trim().toLocaleLowerCase();document.querySelectorAll('[data-global-subject-card]').forEach(card=>{card.hidden=!card.textContent.toLocaleLowerCase().includes(q);});});</script>
         <div class="row" style="justify-content:flex-end;margin-top:16px">
           <button class="btn" type="button" onclick="closeModal()">Close</button>
         </div>
