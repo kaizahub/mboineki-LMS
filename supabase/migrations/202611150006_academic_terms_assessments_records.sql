@@ -634,10 +634,10 @@ BEGIN
   WHERE g.school_id=v_attempt.school_id AND v_percentage>=coalesce((r->>'min')::numeric,0)
   ORDER BY (r->>'min')::numeric DESC LIMIT 1;
   UPDATE public.assessment_attempts SET responses=p_responses,score=v_score,objective_score=v_score,max_score=v_max,percentage=v_percentage,grade=v_grade,
-    status=CASE WHEN v_pending THEN 'PENDING_REVIEW' ELSE 'GRADED' END,passed=(v_percentage>=v_pass_mark),submitted_at=now(),
+    status=CASE WHEN v_pending THEN 'PENDING_REVIEW' ELSE 'GRADED' END,passed=CASE WHEN v_pending THEN NULL ELSE (v_percentage>=v_pass_mark) END,submitted_at=now(),
     feedback=CASE WHEN v_pending THEN 'Objective questions have been auto-marked. Written responses are awaiting teacher review.' ELSE 'Automatically graded.' END
   WHERE id=v_attempt.id;
-  RETURN jsonb_build_object('score',v_score,'max_score',v_max,'percentage',v_percentage,'grade',v_grade,'passed',(v_percentage>=v_pass_mark),'status',CASE WHEN v_pending THEN 'PENDING_REVIEW' ELSE 'GRADED' END);
+  RETURN jsonb_build_object('score',v_score,'max_score',v_max,'percentage',v_percentage,'grade',v_grade,'passed',CASE WHEN v_pending THEN NULL ELSE (v_percentage>=v_pass_mark) END,'status',CASE WHEN v_pending THEN 'PENDING_REVIEW' ELSE 'GRADED' END);
 END; $$;
 
 CREATE OR REPLACE FUNCTION public.teacher_grade_assessment_attempt(p_attempt_id uuid,p_written_score numeric,p_feedback text DEFAULT '')
