@@ -94,6 +94,89 @@ CREATE TRIGGER schools_seed_learning_spaces
 AFTER INSERT ON public.schools
 FOR EACH ROW EXECUTE FUNCTION public.seed_school_learning_spaces();
 
+-- Curated external resources complement uploaded files: virtual experiments,
+-- interactive maps, reference atlases, podcasts and trusted video lessons.
+CREATE TABLE IF NOT EXISTS public.learning_space_links (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id uuid NOT NULL REFERENCES public.schools(id) ON DELETE CASCADE,
+  space_id uuid NOT NULL REFERENCES public.global_learning_spaces(id) ON DELETE CASCADE,
+  title text NOT NULL,
+  description text NOT NULL DEFAULT '',
+  url text NOT NULL CHECK (url ~* '^https://'),
+  link_type text NOT NULL DEFAULT 'REFERENCE'
+    CHECK (link_type IN ('SIMULATION','MAP','VIDEO','PODCAST','REFERENCE','VIRTUAL_LAB')),
+  status text NOT NULL DEFAULT 'PENDING'
+    CHECK (status IN ('PENDING','APPROVED','REJECTED','ARCHIVED')),
+  created_by uuid NOT NULL REFERENCES public.profiles(id) ON DELETE RESTRICT,
+  reviewed_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS learning_space_links_school_space_idx
+  ON public.learning_space_links(school_id, space_id, created_at DESC);
+ALTER TABLE public.learning_space_links ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS learning_space_links_read ON public.learning_space_links;
+CREATE POLICY learning_space_links_read
+ON public.learning_space_links FOR SELECT TO authenticated
+USING (
+  public.is_master_super_admin()
+  OR (
+    school_id = public.current_user_school_id()
+    AND public.is_active_school_member()
+    AND public.can_access_learning_space(space_id, 'view')
+    AND (status = 'APPROVED' OR created_by = auth.uid()
+      OR public.has_school_permission('manage_school_content')
+      OR public.has_school_permission('approve_content'))
+  )
+);
+
+DROP POLICY IF EXISTS learning_space_links_insert ON public.learning_space_links;
+CREATE POLICY learning_space_links_insert
+ON public.learning_space_links FOR INSERT TO authenticated
+WITH CHECK (
+  created_by = auth.uid()
+  AND public.can_access_learning_space(space_id, 'upload')
+  AND (
+    public.is_master_super_admin()
+    OR (school_id = public.current_user_school_id()
+      AND public.is_active_school_member()
+      AND EXISTS (
+        SELECT 1 FROM public.global_learning_spaces g
+        WHERE g.id = space_id
+          AND (g.school_id IS NULL OR g.school_id = school_id)
+      ))
+  )
+);
+
+DROP POLICY IF EXISTS learning_space_links_update ON public.learning_space_links;
+CREATE POLICY learning_space_links_update
+ON public.learning_space_links FOR UPDATE TO authenticated
+USING (
+  public.is_master_super_admin()
+  OR (school_id = public.current_user_school_id()
+    AND public.is_active_school_member()
+    AND public.can_access_learning_space(space_id, 'manage'))
+)
+WITH CHECK (
+  public.is_master_super_admin()
+  OR (school_id = public.current_user_school_id()
+    AND public.is_active_school_member()
+    AND public.can_access_learning_space(space_id, 'manage'))
+);
+
+DROP POLICY IF EXISTS learning_space_links_delete ON public.learning_space_links;
+CREATE POLICY learning_space_links_delete
+ON public.learning_space_links FOR DELETE TO authenticated
+USING (
+  public.is_master_super_admin()
+  OR (school_id = public.current_user_school_id()
+    AND public.is_active_school_member()
+    AND public.can_access_learning_space(space_id, 'manage'))
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.learning_space_links TO authenticated;
+
 -- A newly-created global workspace is added to every school as disabled.
 CREATE OR REPLACE FUNCTION public.seed_global_space_for_schools()
 RETURNS trigger
