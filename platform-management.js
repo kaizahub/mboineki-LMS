@@ -50,12 +50,15 @@
     }catch(error){return notify("Could not load school workspaces: "+(error.message||"Unknown error"),"err");}
     const active=schools.find(s=>s.id===selectedSchool())||schools[0];
     if(active)state().activeSchoolId=active.id;
+    let academicEnabled=false;
+    if(active){try{const access=await sb().from("school_academic_centre_access").select("enabled").eq("school_id",active.id).maybeSingle();if(access.error)throw access.error;academicEnabled=access.data?.enabled===true;}catch(error){console.warn("Academic Centre grant table unavailable; apply migration 0007:",error.message);}}
     const options=schools.map(s=>'<option value="'+esc(s.id)+'" '+(active?.id===s.id?"selected":"")+'>'+esc(s.name)+' · '+esc(s.status)+'</option>').join("");
     const schoolSelect='<section class="pm-school-select"><div><label for="pmSchoolSelect">Active school workspace</label><select id="pmSchoolSelect">'+(options||'<option value="">No schools registered</option>')+'</select></div><button class="btn" type="button" id="pmRefresh">Refresh workspace list</button></section>';
     const card=(icon,title,desc,label,fn,args="")=>'<article class="pm-card"><div class="pm-icon">'+icon+'</div><h4>'+title+'</h4><p>'+desc+'</p><button class="btn primary" type="button" onclick="'+(fn==="openExisting"?"window.openPlatformManagementAction":fn)+'('+args+')">'+label+'</button></article>';
     const body='<div class="pm-wrap">'+
       '<header class="pm-hero"><h2>🛡️ Master Super Admin · Platform Management</h2><p>One central command centre for the entire Mboineki LMS platform. Each management area has one clear responsibility: school and account administration, platform settings, global learning spaces, school-specific authorisation, school resources, or curriculum. Avoid duplicate entry points; each area uses its existing secure management and school-authorisation workflow.</p><div class="pm-meta"><span class="pm-chip">Platform-wide authority</span><span class="pm-chip">'+schools.length+' school workspace(s)</span><span class="pm-chip">Master Super Admin access</span></div></header>'+
       schoolSelect+
+      '<section class="pm-section"><div class="pm-section-head"><h3>🎓 Academic Centre access for selected school</h3><p>The Academic Centre is disabled for every school by default. Only the Master Super Admin can grant or revoke access. School portal menus appear only after this grant and the relevant user permissions are in place.</p></div><div class="pm-card" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap"><div><h4>'+(active?esc(active.name):"No school selected")+'</h4><p>'+(academicEnabled?'<span class="pm-chip">Enabled for this school</span>':'<span class="pm-chip">Not enabled</span>')+'</p></div><button class="btn '+(academicEnabled?"danger":"success")+'" type="button" '+(!active?"disabled":"")+' onclick="window.setAcademicCentreAccess('+(academicEnabled?"false":"true")+')">'+(academicEnabled?"Revoke Academic Centre":"Grant Academic Centre")+'</button></div></section>'+
       '<section class="pm-section"><div class="pm-section-head"><h3>🏛️ Platform governance & security</h3><p>Manage school registration, administrator appointments, user accounts, account status and administrator permissions together in one dedicated administration workspace.</p></div><div class="pm-grid">'+
       card("🏫","Schools, accounts & appointments","Register schools, appoint school administrators, create accounts, set temporary passwords, suspend accounts and manage access.","Manage schools and accounts","openExisting","'openTenantManagementPortal','overview'")+
       card("⚙️","Platform settings","Control platform-wide configuration, registration, platform behaviour and account-level defaults.","Platform settings","openExisting","'openPlatformSettings'")+
@@ -81,6 +84,19 @@
     $("pmSchoolSelect")?.addEventListener("change",e=>{state().activeSchoolId=e.target.value;render();});
     $("pmRefresh")?.addEventListener("click",()=>render());
   }
+
+  window.setAcademicCentreAccess=async enabled=>{
+    if(!master())return notify("Only the Master Super Admin can grant Academic Centre access.","err");
+    const schoolId=selectedSchool();if(!schoolId)return notify("Select a school first.","err");
+    try{
+      const payload={school_id:schoolId,enabled:!!enabled,updated_at:new Date().toISOString()};
+      if(enabled){payload.granted_by=state().profile?.id||null;payload.granted_at=new Date().toISOString();}
+      const {error}=await sb().from("school_academic_centre_access").upsert(payload,{onConflict:"school_id"});
+      if(error)throw error;
+      notify(enabled?"Academic Centre granted to the selected school.":"Academic Centre access revoked for the selected school.");
+      await render();
+    }catch(error){notify("Could not update Academic Centre access: "+(error.message||"Apply migration 0007 first."),"err");}
+  };
 
   function installButton(){
     const tools=$("adminTools");
