@@ -76,9 +76,9 @@ CREATE POLICY academic_subject_results_insert ON public.academic_subject_results
     AND public.academic_can_manage(school_id,'manage_results')
     AND EXISTS (
       SELECT 1 FROM public.academic_learner_subjects r
-      WHERE r.id=registration_id AND r.school_id=school_id
-        AND r.learner_id=learner_id AND r.subject_id=subject_id
-        AND r.school_academic_term_id IS NOT DISTINCT FROM school_academic_term_id
+      WHERE r.id=academic_subject_results.registration_id AND r.school_id=academic_subject_results.school_id
+        AND r.learner_id=academic_subject_results.learner_id AND r.subject_id=academic_subject_results.subject_id
+        AND r.school_academic_term_id IS NOT DISTINCT FROM academic_subject_results.school_academic_term_id
     )
   );
 
