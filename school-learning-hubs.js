@@ -225,42 +225,74 @@
   window.openLearningSpace=openSpace;
 
   window.uploadLearningSpaceFile=async(event,id,spaceId)=>{
-    event.preventDefault();const file=$("hubFile")?.files?.[0];if(!file)return notify("Choose a file to upload.","err");const title=$("hubFileTitle").value.trim()||file.name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ");
+    event.preventDefault();
+    const file=$("hubFile")?.files?.[0];
+    if(!file)return notify("Choose a file to upload.","err");
     if(file.size>500*1048576)return notify("The maximum file size is 500 MB.","err");
-    const space=await sb().from("global_learning_spaces").select("slug").eq("id",spaceId).single();if(space.error)return notify(space.error.message,"err");
-    if(!has("upload_content")||(!has("manage_learning_spaces")&&!has("manage_school_content")&&!has(spacePermission(space.data.slug))))return notify("Your Master Super Admin has not authorised uploads to this learning space.","err");
-    const user=state().profile.id,path=id+"/"+user+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+    const user=state().profile.id;
+    let path=null;
     try{
-      const up=await sb().storage.from("school-content").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});if(up.error)throw up.error;
-      const publish=master()||has("publish_content");
+      const space=await sb().from("global_learning_spaces").select("slug,school_id").eq("id",spaceId).single();
+      if(space.error)throw space.error;
+      if(!has("upload_content")||(!has("manage_learning_spaces")&&!has("manage_school_content")&&!has(spacePermission(space.data.slug))))throw new Error("Your Master Super Admin has not authorised uploads to this learning space.");
+      const scope=master()&&space.data.school_id===null&&$("hubFileScope")?.value==="global"?"global":"school";
+      if(scope==="global"&&!master())throw new Error("Only the Master Super Admin can publish global resources.");
+      path=(scope==="global"?"global":id)+"/"+user+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+      const up=await sb().storage.from("school-content").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});
+      if(up.error)throw up.error;
       const subjectId=$("hubFileSubject").value||null;
       const subjectMeta=subjectId?await sb().from("subjects").select("class_id").eq("id",subjectId).maybeSingle():{data:null,error:null};
-      if(subjectMeta.error)return notify(subjectMeta.error.message||"Could not read subject classification.","err");
-      if($("hubFileClass").value&&subjectMeta.data?.class_id&&$("hubFileClass").value!==subjectMeta.data.class_id)return notify("Choose a subject belonging to the selected class, or clear the class selection.","err");
+      if(subjectMeta.error)throw subjectMeta.error;
+      if($("hubFileClass").value&&subjectMeta.data?.class_id&&$("hubFileClass").value!==subjectMeta.data.class_id)throw new Error("Choose a subject belonging to the selected class, or clear the class selection.");
       const selectedClassId=$("hubFileClass").value||subjectMeta.data?.class_id||null;
       const classMeta=selectedClassId?await sb().from("classes").select("level_id").eq("id",selectedClassId).maybeSingle():{data:null,error:null};
-      if(classMeta.error)return notify(classMeta.error.message||"Could not read class classification.","err");
-      const selectedClass=classMeta.data;
-      const saved=await sb().from("content_resources").insert({school_id:id,uploaded_by:user,space_id:spaceId,title,description:$("hubFileDescription").value.trim()||null,category:$("hubFileCategory").value||"GENERAL",education_level_id:selectedClass?.level_id||null,class_id:selectedClassId,subject_id:subjectId,file_name:file.name,storage_path:path,mime_type:file.type||"application/octet-stream",file_size:file.size,status:publish?"APPROVED":"PENDING",published_at:publish?new Date().toISOString():null});
-      if(saved.error){await sb().storage.from("school-content").remove([path]);throw saved.error;}
-      notify(publish?"Resource uploaded and published.":"Resource submitted for approval.");await openSpace(id,spaceId);
-    }catch(error){notify(error.message||"Upload failed.","err");}
+      if(classMeta.error)throw classMeta.error;
+      const title=$("hubFileTitle").value.trim()||file.name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ");
+      const publish=master()||has("publish_content");
+      const saved=await sb().from("content_resources").insert({
+        school_id:scope==="global"?null:id,uploaded_by:user,space_id:spaceId,title,
+        description:$("hubFileDescription").value.trim()||null,category:$("hubFileCategory").value||"GENERAL",
+        education_level_id:classMeta.data?.level_id||null,class_id:selectedClassId,subject_id:subjectId,
+        file_name:file.name,storage_path:path,mime_type:file.type||"application/octet-stream",
+        file_size:file.size,status:publish?"APPROVED":"PENDING",published_at:publish?new Date().toISOString():null
+      });
+      if(saved.error)throw saved.error;
+      notify(scope==="global"?"Resource uploaded globally and published.":publish?"Resource uploaded and published.":"Resource submitted for approval.");
+      await openSpace(id,spaceId);
+    }catch(error){
+      if(path)try{await sb().storage.from("school-content").remove([path]);}catch(cleanupError){console.warn("Resource upload cleanup failed:",cleanupError);}
+      notify(error.message||"Upload failed.","err");
+    }
   };
 
   window.addLearningSpaceLink=async(event,id,spaceId)=>{
-    event.preventDefault();if(!has("upload_content"))return notify("Upload permission is required.","err");
-    const url=$("hubLinkUrl").value.trim();if(!/^https:\/\//i.test(url))return notify("Only secure HTTPS links are accepted.","err");
-    const publish=master()||has("publish_content");
-    const subjectId=$("hubLinkSubject").value||null;
-    const subjectMeta=subjectId?await sb().from("subjects").select("class_id").eq("id",subjectId).maybeSingle():{data:null,error:null};
-    if(subjectMeta.error)return notify(subjectMeta.error.message||"Could not read subject classification.","err");
-    if($("hubLinkClass").value&&subjectMeta.data?.class_id&&$("hubLinkClass").value!==subjectMeta.data.class_id)return notify("Choose a subject belonging to the selected class, or clear the class selection.","err");
-    const selectedClassId=$("hubLinkClass").value||subjectMeta.data?.class_id||null;
-    const classMeta=selectedClassId?await sb().from("classes").select("level_id").eq("id",selectedClassId).maybeSingle():{data:null,error:null};
-    if(classMeta.error)return notify(classMeta.error.message||"Could not read class classification.","err");
-    const selectedClass=classMeta.data;
-    const {error}=await sb().from("learning_space_links").insert({school_id:id,space_id:spaceId,title:$("hubLinkTitle").value.trim(),description:$("hubLinkDescription").value.trim()||null,url,link_type:$("hubLinkType").value||"REFERENCE",education_level_id:selectedClass?.level_id||null,class_id:selectedClassId,subject_id:subjectId,status:publish?"APPROVED":"PENDING",created_by:state().profile.id});
-    if(error)return notify(error.message,"err");notify(publish?"Online resource added.":"Online resource submitted for approval.");await openSpace(id,spaceId);
+    event.preventDefault();
+    if(!has("upload_content"))return notify("Upload permission is required.","err");
+    const url=$("hubLinkUrl").value.trim();
+    if(!/^https:\/\//i.test(url))return notify("Only secure HTTPS links are accepted.","err");
+    try{
+      const space=await sb().from("global_learning_spaces").select("school_id").eq("id",spaceId).single();
+      if(space.error)throw space.error;
+      const scope=master()&&space.data.school_id===null&&$("hubLinkScope")?.value==="global"?"global":"school";
+      if(scope==="global"&&!master())throw new Error("Only the Master Super Admin can publish global links.");
+      const subjectId=$("hubLinkSubject").value||null;
+      const subjectMeta=subjectId?await sb().from("subjects").select("class_id").eq("id",subjectId).maybeSingle():{data:null,error:null};
+      if(subjectMeta.error)throw subjectMeta.error;
+      if($("hubLinkClass").value&&subjectMeta.data?.class_id&&$("hubLinkClass").value!==subjectMeta.data.class_id)throw new Error("Choose a subject belonging to the selected class, or clear the class selection.");
+      const selectedClassId=$("hubLinkClass").value||subjectMeta.data?.class_id||null;
+      const classMeta=selectedClassId?await sb().from("classes").select("level_id").eq("id",selectedClassId).maybeSingle():{data:null,error:null};
+      if(classMeta.error)throw classMeta.error;
+      const publish=master()||has("publish_content");
+      const {error}=await sb().from("learning_space_links").insert({
+        school_id:scope==="global"?null:id,space_id:spaceId,title:$("hubLinkTitle").value.trim(),
+        description:$("hubLinkDescription").value.trim()||null,url,link_type:$("hubLinkType").value||"REFERENCE",
+        education_level_id:classMeta.data?.level_id||null,class_id:selectedClassId,subject_id:subjectId,
+        status:publish?"APPROVED":"PENDING",created_by:state().profile.id
+      });
+      if(error)throw error;
+      notify(scope==="global"?"Online resource added globally.":publish?"Online resource added.":"Online resource submitted for approval.");
+      await openSpace(id,spaceId);
+    }catch(error){notify(error.message||"Could not add online resource.","err");}
   };
 
   window.openLearningResource=async resourceId=>{
@@ -278,6 +310,33 @@
     const {error}=await sb().from("content_resources").update({status,reviewed_by:state().profile.id,reviewed_at:new Date().toISOString(),published_at:status==="APPROVED"?new Date().toISOString():null}).eq("id",id);
     if(error)return notify(error.message,"err");notify("Resource "+status.toLowerCase()+".");await openSpace(school,space);
   };
+  window.deleteLearningResource=async(resourceId,school,space)=>{
+    if(!canDeleteResources())return notify("Only an authorised administrator can delete learning resources.","err");
+    if(!window.confirm("Permanently delete this uploaded resource? This cannot be undone."))return;
+    try{
+      const {data:row,error:readError}=await sb().from("content_resources").select("id,school_id,uploaded_by_master,storage_path").eq("id",resourceId).single();
+      if(readError)throw readError;
+      if(!master()&&(row.school_id!==school||row.uploaded_by_master))throw new Error("Only the Master Super Admin can delete global or Master-owned uploads.");
+      const removed=await sb().storage.from("school-content").remove([row.storage_path]);
+      if(removed.error)throw removed.error;
+      const deleted=await sb().from("content_resources").delete().eq("id",resourceId);
+      if(deleted.error)throw deleted.error;
+      notify("Learning resource permanently deleted.");await openSpace(school,space);
+    }catch(error){notify(error.message||"The resource could not be deleted.","err");}
+  };
+  window.deleteLearningLink=async(linkId,school,space)=>{
+    if(!canDeleteResources())return notify("Only an authorised administrator can delete online resources.","err");
+    if(!window.confirm("Permanently delete this online resource link? This cannot be undone."))return;
+    try{
+      const {data:row,error:readError}=await sb().from("learning_space_links").select("id,school_id,created_by_master").eq("id",linkId).single();
+      if(readError)throw readError;
+      if(!master()&&(row.school_id!==school||row.created_by_master))throw new Error("Only the Master Super Admin can delete global or Master-owned links.");
+      const {error}=await sb().from("learning_space_links").delete().eq("id",linkId);
+      if(error)throw error;
+      notify("Online resource link permanently deleted.");await openSpace(school,space);
+    }catch(error){notify(error.message||"The online resource could not be deleted.","err");}
+  };
+
   window.reviewLearningLink=async(id,status,school,space)=>{
     if(!has("approve_content")&&!has("manage_school_content"))return notify("Your account cannot review resources.","err");
     const {error}=await sb().from("learning_space_links").update({status,reviewed_by:state().profile.id,updated_at:new Date().toISOString()}).eq("id",id);
