@@ -268,7 +268,7 @@
   window.academicGenerateDocument=async e=>{e.preventDefault();try{
     const email=$("acDocLearnerEmail").value.trim().toLowerCase(),type=$("acDocType").value,termId=$("acDocTerm").value;
     const learnerProfile=await call("profiles",sb().from("profiles").select("id,name,email").eq("school_id",schoolId()).eq("email",email).single());
-    let query=sb().from("assessment_attempts").select("id,score,max_score,percentage,grade,status,submitted_at,school_assessments(title,school_academic_term_id)").eq("school_id",schoolId()).eq("learner_id",learnerProfile.id).eq("status","GRADED");
+    let query=sb().from("assessment_attempts").select("id,score,max_score,percentage,grade,passed,status,submitted_at,school_assessments(title,school_academic_term_id)").eq("school_id",schoolId()).eq("learner_id",learnerProfile.id).eq("status","GRADED");
     const attempts=await call("assessment_attempts",termId?query.eq("school_assessments.school_academic_term_id",termId):query);
     if(!attempts.length)throw new Error("No graded assessment results were found for this learner and term.");
     const average=attempts.reduce((a,r)=>a+Number(r.percentage||0),0)/attempts.length;
