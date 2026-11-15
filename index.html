@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Mboineki LMS — Enterprise Cloud Learning Platform">
+<meta name="description" content="Mboineki LMS is a secure, multi-school learning platform for academic programmes, digital libraries, assessments, learner records and virtual classrooms."><meta name="robots" content="index,follow,max-image-preview:large"><meta name="theme-color" content="#6d28d9"><meta property="og:type" content="website"><meta property="og:site_name" content="Mboineki LMS"><meta property="og:title" content="Mboineki LMS — Multi-School Learning Platform"><meta property="og:description" content="Academic management, digital learning resources, assessments and learner records for schools."><meta name="twitter:card" content="summary"><script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Mboineki LMS","applicationCategory":"EducationalApplication","operatingSystem":"Web","description":"A secure multi-school learning management platform for academic administration, digital learning resources, assessments and learner records."}</script>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <title id="pageTitle">Mboineki LMS</title>
 
@@ -13,18 +13,18 @@
 
 <style>
 :root{
-  --bg:#0b1220;
-  --surface:#111c2e;
-  --surface2:#17243a;
-  --surface3:#0d1726;
-  --line:#263750;
+  --bg:#160d24;
+  --surface:#211432;
+  --surface2:#302044;
+  --surface3:#1b1028;
+  --line:#49345f;
   --text:#f7f9fc;
-  --muted:#9aa9bd;
-  --primary:#3b82f6;
+  --muted:#c2b3d2;
+  --primary:#8b5cf6;
   --success:#10b981;
   --warn:#f59e0b;
   --danger:#ef4444;
-  --purple:#8b5cf6;
+  --purple:#a78bfa;
 }
 
 *{box-sizing:border-box}
@@ -41,12 +41,12 @@ button,input,select,textarea{font:inherit}
 button{cursor:pointer}
 
 .hidden{display:none!important}
-.brand{color:#60a5fa}
+.brand{color:#c4b5fd}
 .muted{color:var(--muted)}
 .small{font-size:12px}
 .danger-text{color:#ff8b8b}
 .success-text{color:#58e0b2}
-.link{color:#60a5fa;cursor:pointer}
+.link{color:#c4b5fd;cursor:pointer}
 
 .row{
   display:flex;
@@ -86,7 +86,7 @@ input,
 select,
 textarea{
   width:100%;
-  background:#09111e;
+  background:#160d24;
   color:var(--text);
   border:1px solid var(--line);
   border-radius:9px;
@@ -176,7 +176,7 @@ input[type="checkbox"]{
 
 .tree-level{
   color:#7fb0ff;
-  background:#0b1424;
+  background:#251638;
   font-weight:bold;
 }
 
@@ -564,6 +564,7 @@ main{overflow:auto}
   .content{padding:14px}
   .banner{padding:14px}
 }
+@media print{.sidebar,.toolbar,.btn,.notification,.modal{display:none!important}main,.content{overflow:visible!important;width:100%!important;padding:0!important}.card,.panel,.banner{background:#fff!important;color:#111!important;border-color:#ddd!important;break-inside:avoid}}
 </style>
 <link rel="stylesheet" href="classroom-suite.css">
 </head>
@@ -9036,11 +9037,11 @@ window.MboinekiLMS = { sb, state };
   
 </script>
 <script src="tenant-management.js?v=20261115-global-optional-resources" defer></script>
-<script src="school-learning-hubs.js?v=20261115-global-curriculum-uploads" defer></script>
+<script src="school-learning-hubs.js?v=20261115-admin-download-controls" defer></script>
 <script src="school-dashboard.js?v=20261115-master-dashboard-preview" defer></script>
 <script src="classroom-suite.js?v=20261115-realtime-order-fix" defer></script>
 <script src="subject-hierarchy.js?v=20261115-alphabetical-hierarchy" defer></script>
 <script src="platform-management.js?v=20261115-master-dashboard-oversight" defer></script>
-<script src="academic-centre.js?v=20261115-optional-assessment-weekly-repair-v6" defer></script>
+<script src="academic-centre.js?v=20261115-global-learner-self-registration-exports" defer></script>
 </body>
 </html>
