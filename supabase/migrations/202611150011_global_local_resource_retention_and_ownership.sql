@@ -58,12 +58,12 @@ $;
 
 DROP TRIGGER IF EXISTS content_resources_owner_marker ON public.content_resources;
 CREATE TRIGGER content_resources_owner_marker
-BEFORE INSERT OR UPDATE OF uploaded_by ON public.content_resources
+BEFORE INSERT OR UPDATE ON public.content_resources
 FOR EACH ROW EXECUTE FUNCTION public.mark_learning_resource_owner();
 
 DROP TRIGGER IF EXISTS learning_space_links_owner_marker ON public.learning_space_links;
 CREATE TRIGGER learning_space_links_owner_marker
-BEFORE INSERT OR UPDATE OF created_by ON public.learning_space_links
+BEFORE INSERT OR UPDATE ON public.learning_space_links
 FOR EACH ROW EXECUTE FUNCTION public.mark_learning_link_owner();
 
 -- Prevent a school deletion from silently cascading away its curated links.
