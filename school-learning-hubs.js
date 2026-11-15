@@ -5,6 +5,8 @@
   "use strict";
   const app=()=>window.MboinekiLMS, sb=()=>app()?.sb, state=()=>app()?.state||{};
   const master=()=>state().profile?.platform_role==="MASTER_SUPER_ADMIN";
+  const schoolAdmin=()=>state().profile?.platform_role==="SCHOOL_ADMIN"&&String(state().profile?.role||"").toUpperCase()==="ADMIN"&&has("manage_school_content");
+  const canDeleteResources=()=>master()||schoolAdmin();
   const schoolId=()=>master()?(state().activeSchoolId||""):(state().profile?.school_id||"");
   const has=k=>master()||(typeof window.hasPermission==="function"&&window.hasPermission(k));
   const $=id=>document.getElementById(id);
@@ -179,12 +181,16 @@
   async function openSpace(id,spaceId){
     if(!master()&&id!==state().profile?.school_id)return notify("Access to this school is not authorised.","err");
     const space=await sb().from("global_learning_spaces").select("*").eq("id",spaceId).single();if(space.error)return notify(space.error.message,"err");
-    let fileQuery=sb().from("content_resources").select("id,title,description,category,file_name,storage_path,mime_type,file_size,status,subject_id,education_level_id,class_id").eq("school_id",id);
-    if(space.data.slug==="digital-library") fileQuery=fileQuery.or("space_id.eq."+spaceId+",space_id.is.null");
+    let fileQuery=sb().from("content_resources").select("id,school_id,uploaded_by,uploaded_by_master,title,description,category,file_name,storage_path,mime_type,file_size,status,subject_id,education_level_id,class_id");
+    if(space.data.school_id===null)fileQuery=fileQuery.or("school_id.eq."+id+",school_id.is.null");
+    else fileQuery=fileQuery.eq("school_id",id);
+    if(space.data.slug==="digital-library")fileQuery=fileQuery.or("space_id.eq."+spaceId+",space_id.is.null");
     else fileQuery=fileQuery.eq("space_id",spaceId);
+    const linkQuery=sb().from("learning_space_links").select("id,school_id,created_by,created_by_master,title,description,url,link_type,status,subject_id,education_level_id,class_id").eq("space_id",spaceId);
+    const scopedLinkQuery=space.data.school_id===null?linkQuery.or("school_id.eq."+id+",school_id.is.null"):linkQuery.eq("school_id",id);
     const [files,links,subjectResult]=await Promise.all([
       fileQuery.order("title",{ascending:true}).limit(200),
-      sb().from("learning_space_links").select("id,title,description,url,link_type,status,subject_id,education_level_id,class_id").eq("school_id",id).eq("space_id",spaceId).order("title",{ascending:true}).limit(200),
+      scopedLinkQuery.order("title",{ascending:true}).limit(200),
       sb().from("subjects").select("id,name,class_id").order("name",{ascending:true})
     ]);
     if(files.error)return notify(files.error.message,"err");if(links.error)return notify(links.error.message,"err");if(subjectResult.error)return notify(subjectResult.error.message,"err");
@@ -197,9 +203,10 @@
     const classOptions='<option value="">Not specified</option>'+(classesResult.data||[]).map(c=>'<option value="'+esc(c.id)+'">'+esc([levelNames.get(c.level_id),c.name].filter(Boolean).join(" — "))+'</option>').join("");
     const slug=space.data.slug.replace(/-/g,"_"),canUpload=has("upload_content")&&(has("manage_learning_spaces")||has("manage_school_content")||has(spacePermission(space.data.slug)));
     const canReview=has("manage_school_content")||has("approve_content");
+    const canDelete=canDeleteResources();
     const subjectNames=new Map(subjects.map(s=>[s.id,s.name]));
-    const renderFile=r=>'<div class="lh-resource"><div class="lh-row"><h4>'+esc(r.title)+'</h4><span class="lh-pill">'+esc(r.status)+'</span></div><p>'+esc(r.file_name)+' · '+sizeLabel(Number(r.file_size)||0)+' · '+esc(r.category)+'</p><p>'+esc(r.description)+'</p><div class="lh-actions"><button class="btn" onclick="openLearningResource(\''+esc(r.id)+'\')">Open / Play</button>'+(canReview&&r.status==="PENDING"?'<button class="btn success" onclick="reviewLearningResource(\''+esc(r.id)+'\',\'APPROVED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Approve</button><button class="btn warn" onclick="reviewLearningResource(\''+esc(r.id)+'\',\'REJECTED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Reject</button>':"")+'</div></div>';
-    const renderLink=r=>'<div class="lh-resource"><div class="lh-row"><h4>'+esc(r.title)+'</h4><span class="lh-pill">'+esc(r.status)+' · '+esc(r.link_type)+'</span></div><p>'+esc(r.description)+'</p><div class="lh-actions"><a class="btn" href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">Open resource ↗</a>'+(canReview&&r.status==="PENDING"?'<button class="btn success" onclick="reviewLearningLink(\''+esc(r.id)+'\',\'APPROVED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Approve</button><button class="btn warn" onclick="reviewLearningLink(\''+esc(r.id)+'\',\'REJECTED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Reject</button>':"")+'</div></div>';
+    const renderFile=r=>'<div class="lh-resource"><div class="lh-row"><h4>'+esc(r.title)+'</h4><span class="lh-pill">'+esc(r.status)+'</span></div><p>'+esc(r.file_name)+' · '+sizeLabel(Number(r.file_size)||0)+' · '+esc(r.category)+'</p><p>'+esc(r.description)+'</p><div class="lh-actions"><button class="btn" onclick="openLearningResource(\''+esc(r.id)+'\')">Open / Play</button>'+(canReview&&r.status==="PENDING"?'<button class="btn success" onclick="reviewLearningResource(\''+esc(r.id)+'\',\'APPROVED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Approve</button><button class="btn warn" onclick="reviewLearningResource(\''+esc(r.id)+'\',\'REJECTED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Reject</button>':"")+(canDelete&&(master()||(r.school_id!==null&&!r.uploaded_by_master))?'<button class="btn danger" onclick="deleteLearningResource(\''+esc(r.id)+'\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Delete</button>':(canDelete&&r.uploaded_by_master&&!master()?'<span class="lh-muted">Master-owned · protected</span>':""))+'</div></div>';
+    const renderLink=r=>'<div class="lh-resource"><div class="lh-row"><h4>'+esc(r.title)+'</h4><span class="lh-pill">'+esc(r.status)+' · '+esc(r.link_type)+'</span></div><p>'+esc(r.description)+'</p><div class="lh-actions"><a class="btn" href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">Open resource ↗</a>'+(canReview&&r.status==="PENDING"?'<button class="btn success" onclick="reviewLearningLink(\''+esc(r.id)+'\',\'APPROVED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Approve</button><button class="btn warn" onclick="reviewLearningLink(\''+esc(r.id)+'\',\'REJECTED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Reject</button>':"")+(canDelete&&(master()||(r.school_id!==null&&!r.created_by_master))?'<button class="btn danger" onclick="deleteLearningLink(\''+esc(r.id)+'\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Delete</button>':(canDelete&&r.created_by_master&&!master()?'<span class="lh-muted">Master-owned · protected</span>':""))+'</div></div>';
     const grouped=new Map();
     const addGroupedResource=(row,kind)=>{
       const key=[row.education_level_id||"",row.class_id||"",row.subject_id||""].join("|");
@@ -210,49 +217,83 @@
     (files.data||[]).forEach(row=>addGroupedResource(row,"file"));
     (links.data||[]).forEach(row=>addGroupedResource(row,"link"));
     const groupedSections=[...grouped.values()].sort((a,b)=>alpha(a.label,b.label)).map(group=>'<section class="lh-card"><div class="lh-row"><h3>📘 '+esc(group.label)+'</h3><span class="lh-pill">'+group.items.length+' resource(s)</span></div><div class="lh-list">'+group.items.sort((a,b)=>alpha(a.title,b.title)).map(item=>item.html).join("")+'</div></section>').join("");
-    const upload=canUpload?'<section class="lh-card"><h3>Upload learning material</h3><form onsubmit="uploadLearningSpaceFile(event,\''+esc(id)+'\',\''+esc(spaceId)+'\')"><div class="lh-form-grid"><div><label>Resource title (optional)</label><input id="hubFileTitle" maxlength="180" placeholder="Leave blank to use the file name"></div><div><label>Resource type (optional)</label><select id="hubFileCategory"><option value="GENERAL">General</option><option>NOTES</option><option>WORKSHEET</option><option>ASSIGNMENT</option><option>EXAM</option><option>VIDEO</option><option>AUDIO</option><option>PODCAST</option><option>MAP</option><option>EXPERIMENT</option><option>SIMULATION_GUIDE</option><option>PRESENTATION</option></select></div><div><label>Class (optional)</label><select id="hubFileClass">'+classOptions+'</select></div><div><label>Subject (optional)</label><select id="hubFileSubject">'+subjectOptions+'</select></div><div class="full"><label>Description (optional)</label><textarea id="hubFileDescription" rows="2" maxlength="2000"></textarea></div><div class="full"><label>Choose file *</label><input id="hubFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.csv,.md,.mp3,.wav,.ogg,.m4a,.aac,.flac,.mp4,.webm,.mov,.avi,.mpeg,.jpg,.jpeg,.png,.webp,.gif"></div></div><p class="lh-muted">PDF, Word, Excel, PowerPoint, ODT/ODS/ODP, MP3, podcasts, audio, video, images, maps and experiment files. Maximum 500 MB per file. Uploads may require approval.</p><button class="btn primary">Upload resource</button></form></section>':"";
-    const linkForm=canUpload?'<section class="lh-card"><h3>Add an online resource</h3><p>Link to a trusted virtual experiment, interactive map, educational video, podcast or reference. HTTPS links only.</p><form onsubmit="addLearningSpaceLink(event,\''+esc(id)+'\',\''+esc(spaceId)+'\')"><div class="lh-form-grid"><div><label>Title</label><input id="hubLinkTitle" required maxlength="180"></div><div><label>Resource type (optional)</label><select id="hubLinkType"><option value="REFERENCE">Reference resource</option><option value="SIMULATION">Virtual simulation</option><option value="VIRTUAL_LAB">Virtual laboratory</option><option value="MAP">Interactive map</option><option value="VIDEO">Video lesson</option><option value="PODCAST">Podcast</option></select></div><div><label>Class (optional)</label><select id="hubLinkClass">'+classOptions+'</select></div><div><label>Subject (optional)</label><select id="hubLinkSubject">'+subjectOptions+'</select></div><div class="full"><label>HTTPS URL</label><input id="hubLinkUrl" type="url" placeholder="https://" pattern="https://.+" required></div><div class="full"><label>Description (optional)</label><textarea id="hubLinkDescription" rows="2"></textarea></div></div><button class="btn">Add online resource</button></form></section>':"";
+    const scopeControl=master()&&space.data.school_id===null?'<div class="full"><label>Upload scope</label><select id="hubFileScope"><option value="school">This school only</option><option value="global">Global — all schools authorised for this learning space</option></select><p class="lh-muted">Global resources are owned by the Master Super Admin and can only be deleted by the Master Super Admin.</p></div>':"";
+    const linkScopeControl=master()&&space.data.school_id===null?'<div class="full"><label>Link scope</label><select id="hubLinkScope"><option value="school">This school only</option><option value="global">Global — all schools authorised for this learning space</option></select><p class="lh-muted">Global links are owned by the Master Super Admin and can only be deleted by the Master Super Admin.</p></div>':"";
+    const upload=canUpload?'<section class="lh-card"><h3>Upload learning material</h3><form onsubmit="uploadLearningSpaceFile(event,\''+esc(id)+'\',\''+esc(spaceId)+'\')"><div class="lh-form-grid">'+scopeControl+'<div><label>Resource title (optional)</label><input id="hubFileTitle" maxlength="180" placeholder="Leave blank to use the file name"></div><div><label>Resource type (optional)</label><select id="hubFileCategory"><option value="GENERAL">General</option><option>NOTES</option><option>WORKSHEET</option><option>ASSIGNMENT</option><option>EXAM</option><option>VIDEO</option><option>AUDIO</option><option>PODCAST</option><option>MAP</option><option>EXPERIMENT</option><option>SIMULATION_GUIDE</option><option>PRESENTATION</option></select></div><div><label>Class (optional)</label><select id="hubFileClass">'+classOptions+'</select></div><div><label>Subject (optional)</label><select id="hubFileSubject">'+subjectOptions+'</select></div><div class="full"><label>Description (optional)</label><textarea id="hubFileDescription" rows="2" maxlength="2000"></textarea></div><div class="full"><label>Choose file *</label><input id="hubFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.csv,.md,.mp3,.wav,.ogg,.m4a,.aac,.flac,.mp4,.webm,.mov,.avi,.mpeg,.jpg,.jpeg,.png,.webp,.gif"></div></div><p class="lh-muted">PDF, Word, Excel, PowerPoint, ODT/ODS/ODP, MP3, podcasts, audio, video, images, maps and experiment files. Maximum 500 MB per file. Uploads may require approval.</p><button class="btn primary">Upload resource</button></form></section>':"";
+    const linkForm=canUpload?'<section class="lh-card"><h3>Add an online resource</h3><p>Link to a trusted virtual experiment, interactive map, educational video, podcast or reference. HTTPS links only.</p><form onsubmit="addLearningSpaceLink(event,\''+esc(id)+'\',\''+esc(spaceId)+'\')"><div class="lh-form-grid">'+linkScopeControl+'<div><label>Title</label><input id="hubLinkTitle" required maxlength="180"></div><div><label>Resource type (optional)</label><select id="hubLinkType"><option value="REFERENCE">Reference resource</option><option value="SIMULATION">Virtual simulation</option><option value="VIRTUAL_LAB">Virtual laboratory</option><option value="MAP">Interactive map</option><option value="VIDEO">Video lesson</option><option value="PODCAST">Podcast</option></select></div><div><label>Class (optional)</label><select id="hubLinkClass">'+classOptions+'</select></div><div><label>Subject (optional)</label><select id="hubLinkSubject">'+subjectOptions+'</select></div><div class="full"><label>HTTPS URL</label><input id="hubLinkUrl" type="url" placeholder="https://" pattern="https://.+" required></div><div class="full"><label>Description (optional)</label><textarea id="hubLinkDescription" rows="2"></textarea></div></div><button class="btn">Add online resource</button></form></section>':"";
     portalContent(space.data.name,"School learning workspace",'<div class="lh-hero"><div class="lh-icon">'+esc(space.data.icon||iconFor(space.data.space_type))+'</div><h2>'+esc(space.data.name)+'</h2><p>'+esc(space.data.description||"School learning space")+'</p></div>'+upload+linkForm+'<section class="lh-card"><h3>Learning materials, media & online resources</h3><p class="lh-muted">Resources are grouped by education level, class and subject, then alphabetised by title.</p>'+(groupedSections||'<p class="lh-empty">No learning resources have been added yet.</p>')+'</section><button class="btn" onclick="openLearningSpacesPortal(\''+esc(id)+'\')">Back to learning spaces</button>');
   }
   window.openLearningSpace=openSpace;
 
   window.uploadLearningSpaceFile=async(event,id,spaceId)=>{
-    event.preventDefault();const file=$("hubFile")?.files?.[0];if(!file)return notify("Choose a file to upload.","err");const title=$("hubFileTitle").value.trim()||file.name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ");
+    event.preventDefault();
+    const file=$("hubFile")?.files?.[0];
+    if(!file)return notify("Choose a file to upload.","err");
     if(file.size>500*1048576)return notify("The maximum file size is 500 MB.","err");
-    const space=await sb().from("global_learning_spaces").select("slug").eq("id",spaceId).single();if(space.error)return notify(space.error.message,"err");
-    if(!has("upload_content")||(!has("manage_learning_spaces")&&!has("manage_school_content")&&!has(spacePermission(space.data.slug))))return notify("Your Master Super Admin has not authorised uploads to this learning space.","err");
-    const user=state().profile.id,path=id+"/"+user+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+    const user=state().profile.id;
+    let path=null;
     try{
-      const up=await sb().storage.from("school-content").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});if(up.error)throw up.error;
-      const publish=master()||has("publish_content");
+      const space=await sb().from("global_learning_spaces").select("slug,school_id").eq("id",spaceId).single();
+      if(space.error)throw space.error;
+      if(!has("upload_content")||(!has("manage_learning_spaces")&&!has("manage_school_content")&&!has(spacePermission(space.data.slug))))throw new Error("Your Master Super Admin has not authorised uploads to this learning space.");
+      const scope=master()&&space.data.school_id===null&&$("hubFileScope")?.value==="global"?"global":"school";
+      if(scope==="global"&&!master())throw new Error("Only the Master Super Admin can publish global resources.");
+      path=(scope==="global"?"global":id)+"/"+user+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+      const up=await sb().storage.from("school-content").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});
+      if(up.error)throw up.error;
       const subjectId=$("hubFileSubject").value||null;
       const subjectMeta=subjectId?await sb().from("subjects").select("class_id").eq("id",subjectId).maybeSingle():{data:null,error:null};
-      if(subjectMeta.error)return notify(subjectMeta.error.message||"Could not read subject classification.","err");
-      if($("hubFileClass").value&&subjectMeta.data?.class_id&&$("hubFileClass").value!==subjectMeta.data.class_id)return notify("Choose a subject belonging to the selected class, or clear the class selection.","err");
+      if(subjectMeta.error)throw subjectMeta.error;
+      if($("hubFileClass").value&&subjectMeta.data?.class_id&&$("hubFileClass").value!==subjectMeta.data.class_id)throw new Error("Choose a subject belonging to the selected class, or clear the class selection.");
       const selectedClassId=$("hubFileClass").value||subjectMeta.data?.class_id||null;
       const classMeta=selectedClassId?await sb().from("classes").select("level_id").eq("id",selectedClassId).maybeSingle():{data:null,error:null};
-      if(classMeta.error)return notify(classMeta.error.message||"Could not read class classification.","err");
-      const selectedClass=classMeta.data;
-      const saved=await sb().from("content_resources").insert({school_id:id,uploaded_by:user,space_id:spaceId,title,description:$("hubFileDescription").value.trim()||null,category:$("hubFileCategory").value||"GENERAL",education_level_id:selectedClass?.level_id||null,class_id:selectedClassId,subject_id:subjectId,file_name:file.name,storage_path:path,mime_type:file.type||"application/octet-stream",file_size:file.size,status:publish?"APPROVED":"PENDING",published_at:publish?new Date().toISOString():null});
-      if(saved.error){await sb().storage.from("school-content").remove([path]);throw saved.error;}
-      notify(publish?"Resource uploaded and published.":"Resource submitted for approval.");await openSpace(id,spaceId);
-    }catch(error){notify(error.message||"Upload failed.","err");}
+      if(classMeta.error)throw classMeta.error;
+      const title=$("hubFileTitle").value.trim()||file.name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ");
+      const publish=master()||has("publish_content");
+      const saved=await sb().from("content_resources").insert({
+        school_id:scope==="global"?null:id,uploaded_by:user,space_id:spaceId,title,
+        description:$("hubFileDescription").value.trim()||null,category:$("hubFileCategory").value||"GENERAL",
+        education_level_id:classMeta.data?.level_id||null,class_id:selectedClassId,subject_id:subjectId,
+        file_name:file.name,storage_path:path,mime_type:file.type||"application/octet-stream",
+        file_size:file.size,status:publish?"APPROVED":"PENDING",published_at:publish?new Date().toISOString():null
+      });
+      if(saved.error)throw saved.error;
+      notify(scope==="global"?"Resource uploaded globally and published.":publish?"Resource uploaded and published.":"Resource submitted for approval.");
+      await openSpace(id,spaceId);
+    }catch(error){
+      if(path)try{await sb().storage.from("school-content").remove([path]);}catch(cleanupError){console.warn("Resource upload cleanup failed:",cleanupError);}
+      notify(error.message||"Upload failed.","err");
+    }
   };
 
   window.addLearningSpaceLink=async(event,id,spaceId)=>{
-    event.preventDefault();if(!has("upload_content"))return notify("Upload permission is required.","err");
-    const url=$("hubLinkUrl").value.trim();if(!/^https:\/\//i.test(url))return notify("Only secure HTTPS links are accepted.","err");
-    const publish=master()||has("publish_content");
-    const subjectId=$("hubLinkSubject").value||null;
-    const subjectMeta=subjectId?await sb().from("subjects").select("class_id").eq("id",subjectId).maybeSingle():{data:null,error:null};
-    if(subjectMeta.error)return notify(subjectMeta.error.message||"Could not read subject classification.","err");
-    if($("hubLinkClass").value&&subjectMeta.data?.class_id&&$("hubLinkClass").value!==subjectMeta.data.class_id)return notify("Choose a subject belonging to the selected class, or clear the class selection.","err");
-    const selectedClassId=$("hubLinkClass").value||subjectMeta.data?.class_id||null;
-    const classMeta=selectedClassId?await sb().from("classes").select("level_id").eq("id",selectedClassId).maybeSingle():{data:null,error:null};
-    if(classMeta.error)return notify(classMeta.error.message||"Could not read class classification.","err");
-    const selectedClass=classMeta.data;
-    const {error}=await sb().from("learning_space_links").insert({school_id:id,space_id:spaceId,title:$("hubLinkTitle").value.trim(),description:$("hubLinkDescription").value.trim()||null,url,link_type:$("hubLinkType").value||"REFERENCE",education_level_id:selectedClass?.level_id||null,class_id:selectedClassId,subject_id:subjectId,status:publish?"APPROVED":"PENDING",created_by:state().profile.id});
-    if(error)return notify(error.message,"err");notify(publish?"Online resource added.":"Online resource submitted for approval.");await openSpace(id,spaceId);
+    event.preventDefault();
+    if(!has("upload_content"))return notify("Upload permission is required.","err");
+    const url=$("hubLinkUrl").value.trim();
+    if(!/^https:\/\//i.test(url))return notify("Only secure HTTPS links are accepted.","err");
+    try{
+      const space=await sb().from("global_learning_spaces").select("school_id").eq("id",spaceId).single();
+      if(space.error)throw space.error;
+      const scope=master()&&space.data.school_id===null&&$("hubLinkScope")?.value==="global"?"global":"school";
+      if(scope==="global"&&!master())throw new Error("Only the Master Super Admin can publish global links.");
+      const subjectId=$("hubLinkSubject").value||null;
+      const subjectMeta=subjectId?await sb().from("subjects").select("class_id").eq("id",subjectId).maybeSingle():{data:null,error:null};
+      if(subjectMeta.error)throw subjectMeta.error;
+      if($("hubLinkClass").value&&subjectMeta.data?.class_id&&$("hubLinkClass").value!==subjectMeta.data.class_id)throw new Error("Choose a subject belonging to the selected class, or clear the class selection.");
+      const selectedClassId=$("hubLinkClass").value||subjectMeta.data?.class_id||null;
+      const classMeta=selectedClassId?await sb().from("classes").select("level_id").eq("id",selectedClassId).maybeSingle():{data:null,error:null};
+      if(classMeta.error)throw classMeta.error;
+      const publish=master()||has("publish_content");
+      const {error}=await sb().from("learning_space_links").insert({
+        school_id:scope==="global"?null:id,space_id:spaceId,title:$("hubLinkTitle").value.trim(),
+        description:$("hubLinkDescription").value.trim()||null,url,link_type:$("hubLinkType").value||"REFERENCE",
+        education_level_id:classMeta.data?.level_id||null,class_id:selectedClassId,subject_id:subjectId,
+        status:publish?"APPROVED":"PENDING",created_by:state().profile.id
+      });
+      if(error)throw error;
+      notify(scope==="global"?"Online resource added globally.":publish?"Online resource added.":"Online resource submitted for approval.");
+      await openSpace(id,spaceId);
+    }catch(error){notify(error.message||"Could not add online resource.","err");}
   };
 
   window.openLearningResource=async resourceId=>{
@@ -270,6 +311,33 @@
     const {error}=await sb().from("content_resources").update({status,reviewed_by:state().profile.id,reviewed_at:new Date().toISOString(),published_at:status==="APPROVED"?new Date().toISOString():null}).eq("id",id);
     if(error)return notify(error.message,"err");notify("Resource "+status.toLowerCase()+".");await openSpace(school,space);
   };
+  window.deleteLearningResource=async(resourceId,school,space)=>{
+    if(!canDeleteResources())return notify("Only an authorised administrator can delete learning resources.","err");
+    if(!window.confirm("Permanently delete this uploaded resource? This cannot be undone."))return;
+    try{
+      const {data:row,error:readError}=await sb().from("content_resources").select("id,school_id,uploaded_by_master,storage_path").eq("id",resourceId).single();
+      if(readError)throw readError;
+      if(!master()&&(row.school_id!==school||row.uploaded_by_master))throw new Error("Only the Master Super Admin can delete global or Master-owned uploads.");
+      const removed=await sb().storage.from("school-content").remove([row.storage_path]);
+      if(removed.error)throw removed.error;
+      const deleted=await sb().from("content_resources").delete().eq("id",resourceId);
+      if(deleted.error)throw deleted.error;
+      notify("Learning resource permanently deleted.");await openSpace(school,space);
+    }catch(error){notify(error.message||"The resource could not be deleted.","err");}
+  };
+  window.deleteLearningLink=async(linkId,school,space)=>{
+    if(!canDeleteResources())return notify("Only an authorised administrator can delete online resources.","err");
+    if(!window.confirm("Permanently delete this online resource link? This cannot be undone."))return;
+    try{
+      const {data:row,error:readError}=await sb().from("learning_space_links").select("id,school_id,created_by_master").eq("id",linkId).single();
+      if(readError)throw readError;
+      if(!master()&&(row.school_id!==school||row.created_by_master))throw new Error("Only the Master Super Admin can delete global or Master-owned links.");
+      const {error}=await sb().from("learning_space_links").delete().eq("id",linkId);
+      if(error)throw error;
+      notify("Online resource link permanently deleted.");await openSpace(school,space);
+    }catch(error){notify(error.message||"The online resource could not be deleted.","err");}
+  };
+
   window.reviewLearningLink=async(id,status,school,space)=>{
     if(!has("approve_content")&&!has("manage_school_content"))return notify("Your account cannot review resources.","err");
     const {error}=await sb().from("learning_space_links").update({status,reviewed_by:state().profile.id,updated_at:new Date().toISOString()}).eq("id",id);
