@@ -2062,10 +2062,16 @@ async function login(event){
 
   if(error){
 
-    toast(
-      error.message,
-      "err"
-    );
+    const message = String(error.message || "").toLowerCase();
+
+    if(message.includes("invalid login credentials")){
+      toast(
+        "The email or password is incorrect. If you have just registered, check your email for a confirmation link. If you already have an account, use Forgot password to set a new password.",
+        "err"
+      );
+    }else{
+      toast(error.message || "Unable to sign in. Please try again.", "err");
+    }
 
     return;
 
@@ -2126,7 +2132,18 @@ async function signup(event){
   });
 
   if(error){
-    toast(error.message, "err");
+    toast(error.message || "Account registration failed. Please try again.", "err");
+    return;
+  }
+
+  // Supabase may return a deliberately obfuscated user with no identities
+  // when the email is already registered. Do not treat that as a new account.
+  // Keep the response neutral to avoid exposing account existence.
+  if(data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0){
+    $("signupForm")?.reset();
+    $("resetEmail").value = email;
+    showAuth("reset");
+    toast("We could not create a new account with these details. If this email is already registered, use the password-reset instructions. Otherwise check the email address and try again.", "err");
     return;
   }
 
@@ -2137,7 +2154,7 @@ async function signup(event){
   if(data.user && data.session){
     await completeSignIn(data.user);
   }else{
-    toast("Registration received for " + school.name + ". Check your email to confirm your address. Your school administrator must approve your learner account before you can sign in.");
+    toast("Your registration request was received for " + school.name + ". Check your email and complete the confirmation step before signing in. Your school administrator must also approve your learner account.");
   }
 }
 
