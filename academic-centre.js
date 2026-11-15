@@ -18,6 +18,7 @@
   const manageWeeks=()=>has("manage_weekly_content");
   const manageAssessments=()=>has("manage_assessments");
   const manageResults=()=>has("manage_results")||has("view_academic_results");
+  const canManageResults=()=>has("manage_results");
   const manageSignatures=()=>has("manage_signatures");
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -319,7 +320,7 @@
       let docQuery=sb().from("academic_documents").select("*").eq("school_id",schoolId()).order("generated_at",{ascending:false}).limit(30);if(learner())docQuery=docQuery.eq("learner_id",profile().id);
       const docs=await call("academic_documents",docQuery);
       const docHtml='<section class="ac-panel"><h3>Reports, pass-slips and certificates</h3><div class="ac-list">'+(docs.map(d=>'<article class="ac-item"><strong>'+esc(d.document_type)+' · '+esc(d.document_number)+'</strong><p class="ac-muted">'+new Date(d.generated_at).toLocaleString()+'</p><button class="btn" onclick="window.academicPrintSavedDocument(\''+d.id+'\')">Open / print</button></article>').join("")||'<p class="ac-muted">No academic documents have been generated for this account.</p>')+'</div></section>';
-      const generator=manageResults()?'<section class="ac-panel"><h3>Generate learner academic document</h3><form onsubmit="return window.academicGenerateDocument(event)"><div class="ac-grid"><div class="ac-field"><label>Learner email</label><input id="acDocLearnerEmail" type="email" required placeholder="learner@school.org"></div><div class="ac-field"><label>Term</label><select id="acDocTerm"><option value="">All terms</option>'+local.map(t=>'<option value="'+t.id+'">'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("")+'</select></div><div class="ac-field"><label>Document type</label><select id="acDocType"><option value="REPORT">Report</option><option value="PASS_SLIP">Pass-slip</option><option value="CERTIFICATE">Certificate</option></select></div></div><button class="btn primary">Generate official document</button></form></section>':"";
+      const generator=canManageResults()?'<section class="ac-panel"><h3>Generate learner academic document</h3><form onsubmit="return window.academicGenerateDocument(event)"><div class="ac-grid"><div class="ac-field"><label>Learner email</label><input id="acDocLearnerEmail" type="email" required placeholder="learner@school.org"></div><div class="ac-field"><label>Term</label><select id="acDocTerm"><option value="">All terms</option>'+local.map(t=>'<option value="'+t.id+'">'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("")+'</select></div><div class="ac-field"><label>Document type</label><select id="acDocType"><option value="REPORT">Report</option><option value="PASS_SLIP">Pass-slip</option><option value="CERTIFICATE">Certificate</option></select></div></div><button class="btn primary">Generate official document</button></form></section>':"";
       setArea(shell(generator+body+docHtml,"results"));
     }catch(e){setArea(shell('<section class="ac-panel"><h3>Results could not be loaded</h3><p class="ac-muted">'+esc(e.message||"Check Academic Centre access and the Supabase migration.")+'</p></section>',"results"));}
   }
@@ -421,13 +422,12 @@
   window.openAcademicCentre=async tab=>{
     if(!profile().id)return toast("Sign in to access the Academic Centre.","err");
     if(!master()&&!await schoolCentreEnabled())return toast("The Master Super Admin has not enabled the Academic Centre for your school.","err");
-    if(master()&&!schoolId()){const availableSchools=await schools();if(availableSchools[0])state().activeSchoolId=availableSchools[0].id;}
     if(!schoolId()&&!master())return toast("Your account is not assigned to an active school.","err");
-    const target=tab||(["STUDENT","STUDENT_FREE"].includes(role())?"weekly":manageWeeks()?"weekly":manageAssessments()?"assessments":manageResults()?"results":"overview");
+    const target=tab||(master()?"terms":learner()?"weekly":manageWeeks()?"weekly":manageAssessments()?"assessments":manageResults()?"results":"overview");
     await window.academicOpenTab(target);
   };
   async function installButton(){
-    const badge=$("roleBadge"),allowed=!!profile().id&&(master()||await schoolCentreEnabled()&&["STUDENT","STUDENT_FREE","ADMIN","TUTOR"].includes(role())&&(manageTerms()||manageWeeks()||manageAssessments()||manageResults()||manageSignatures()||learner()));
+    const badge=$("roleBadge"),allowed=!!profile().id&&(master()||await schoolCentreEnabled()&&(manageTerms()||manageWeeks()||manageAssessments()||manageResults()||manageSignatures()||learner()));
     let b=$("academicCentreButton");
     if(!allowed){b?.remove();return;}
     if(!badge)return;
