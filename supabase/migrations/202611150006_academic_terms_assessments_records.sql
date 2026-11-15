@@ -530,11 +530,20 @@ CREATE POLICY academic_signature_read ON storage.objects FOR SELECT TO authentic
 USING (bucket_id='academic-signatures' AND (public.is_master_super_admin() OR (storage.foldername(name))[1]=public.current_user_school_id()::text));
 DROP POLICY IF EXISTS academic_signature_update ON storage.objects;
 CREATE POLICY academic_signature_update ON storage.objects FOR UPDATE TO authenticated
-USING (bucket_id='academic-signatures' AND public.academic_can_manage(public.current_user_school_id(),'manage_signatures'))
-WITH CHECK (bucket_id='academic-signatures' AND public.academic_can_manage(public.current_user_school_id(),'manage_signatures'));
+USING (bucket_id='academic-signatures' AND (
+  public.is_master_super_admin()
+  OR ((storage.foldername(name))[1]=public.current_user_school_id()::text AND public.academic_can_manage(public.current_user_school_id(),'manage_signatures'))
+))
+WITH CHECK (bucket_id='academic-signatures' AND (
+  public.is_master_super_admin()
+  OR ((storage.foldername(name))[1]=public.current_user_school_id()::text AND public.academic_can_manage(public.current_user_school_id(),'manage_signatures'))
+));
 DROP POLICY IF EXISTS academic_signature_delete ON storage.objects;
 CREATE POLICY academic_signature_delete ON storage.objects FOR DELETE TO authenticated
-USING (bucket_id='academic-signatures' AND public.academic_can_manage(public.current_user_school_id(),'manage_signatures'));
+USING (bucket_id='academic-signatures' AND (
+  public.is_master_super_admin()
+  OR ((storage.foldername(name))[1]=public.current_user_school_id()::text AND public.academic_can_manage(public.current_user_school_id(),'manage_signatures'))
+));
 
 -- Accept a published global term into the current school without copying or changing the master template.
 CREATE OR REPLACE FUNCTION public.accept_global_academic_term(p_term_id uuid, p_starts_on date DEFAULT NULL, p_ends_on date DEFAULT NULL, p_school_id uuid DEFAULT NULL)
