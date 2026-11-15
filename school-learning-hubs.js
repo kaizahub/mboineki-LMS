@@ -244,10 +244,10 @@
     const publish=master()||has("publish_content");
     const subjectId=$("hubLinkSubject").value||null;
     const subjectMeta=subjectId?await sb().from("subjects").select("class_id").eq("id",subjectId).maybeSingle():{data:null,error:null};
-    if(subjectMeta.error)throw subjectMeta.error;
+    if(subjectMeta.error)return notify(subjectMeta.error.message||"Could not read subject classification.","err");
     const selectedClassId=$("hubLinkClass").value||subjectMeta.data?.class_id||null;
     const classMeta=selectedClassId?await sb().from("classes").select("level_id").eq("id",selectedClassId).maybeSingle():{data:null,error:null};
-    if(classMeta.error)throw classMeta.error;
+    if(classMeta.error)return notify(classMeta.error.message||"Could not read class classification.","err");
     const selectedClass=classMeta.data;
     const {error}=await sb().from("learning_space_links").insert({school_id:id,space_id:spaceId,title:$("hubLinkTitle").value.trim(),description:$("hubLinkDescription").value.trim()||null,url,link_type:$("hubLinkType").value||"REFERENCE",education_level_id:selectedClass?.level_id||null,class_id:selectedClassId,subject_id:subjectId,status:publish?"APPROVED":"PENDING",created_by:state().profile.id});
     if(error)return notify(error.message,"err");notify(publish?"Online resource added.":"Online resource submitted for approval.");await openSpace(id,spaceId);
