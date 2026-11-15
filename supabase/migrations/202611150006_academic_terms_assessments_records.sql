@@ -618,10 +618,10 @@ BEGIN
     ELSIF q.question_type='SHORT_ANSWER' THEN
       v_answer:=lower(trim(coalesce(a->>'answer','')));
       v_key:=lower(trim(coalesce(q.correct_answer->>'text','')));
-      IF v_key<>'' AND regexp_replace(v_answer,'\s+','','g')=regexp_replace(v_key,'\s+','','g') THEN v_points:=q.marks;
+      IF v_key<>'' AND regexp_replace(v_answer,'\s+','','g')=regexp_replace(v_key,'\s+','','g') THEN v_points:=v_marks;
       ELSIF jsonb_typeof(v_rubric->'criteria')='array' THEN
         FOR c IN SELECT value FROM jsonb_array_elements(v_rubric->'criteria') LOOP
-          IF EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(c->'keywords','[]'::jsonb)) k WHERE position(lower(k) in v_answer)>0) THEN v_points:=v_points+least(coalesce((c->>'points')::numeric,0),v_marks); END IF;
+          IF EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(c->'keywords','[]'::jsonb)) k WHERE length(trim(k))>0 AND position(lower(k) in v_answer)>0) THEN v_points:=v_points+least(coalesce((c->>'points')::numeric,0),v_marks); END IF;
         END LOOP;
       END IF;
     ELSE
