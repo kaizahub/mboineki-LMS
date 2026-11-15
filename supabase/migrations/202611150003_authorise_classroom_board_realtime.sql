@@ -1,6 +1,7 @@
--- Authorise the dedicated, tenant-scoped collaborative whiteboard Realtime topic.
--- The whiteboard now has its own channel so its callbacks are registered before
--- subscribe(); this topic must pass the same tenant boundary as chat and media.
+-- Mboineki LMS: tenant-safe authorisation for private Realtime channels.
+-- The current multi-tenant migration does not create policies on realtime.messages.
+-- This migration is self-contained and safe to re-run.
+
 CREATE OR REPLACE FUNCTION public.can_access_mboineki_realtime_topic()
 RETURNS boolean
 LANGUAGE sql
@@ -15,8 +16,8 @@ AS $$
       JOIN public.schools s ON s.id = p.school_id
       WHERE p.id = auth.uid()
         AND p.school_id IS NOT NULL
-        AND upper(coalesce(p.status,'ACTIVE')) = 'ACTIVE'
-        AND upper(coalesce(s.status,'SUSPENDED')) = 'ACTIVE'
+        AND upper(coalesce(p.status, 'ACTIVE')) = 'ACTIVE'
+        AND upper(coalesce(s.status, 'SUSPENDED')) = 'ACTIVE'
         AND (
           realtime.topic() LIKE ('lms-chat-' || p.school_id::text || '-%')
           OR realtime.topic() LIKE ('lms-media-' || p.school_id::text || '-%')
@@ -25,6 +26,29 @@ AS $$
     );
 $$;
 
+DROP POLICY IF EXISTS mboineki_realtime_tenant_allow ON realtime.messages;
+DROP POLICY IF EXISTS mboineki_realtime_tenant_guard ON realtime.messages;
+DROP POLICY IF EXISTS mboineki_realtime_deny_anon ON realtime.messages;
+
+CREATE POLICY mboineki_realtime_tenant_allow
+ON realtime.messages AS PERMISSIVE
+FOR ALL TO authenticated
+USING (public.can_access_mboineki_realtime_topic())
+WITH CHECK (public.can_access_mboineki_realtime_topic());
+
+CREATE POLICY mboineki_realtime_tenant_guard
+ON realtime.messages AS RESTRICTIVE
+FOR ALL TO authenticated
+USING (public.can_access_mboineki_realtime_topic())
+WITH CHECK (public.can_access_mboineki_realtime_topic());
+
+CREATE POLICY mboineki_realtime_deny_anon
+ON realtime.messages AS RESTRICTIVE
+FOR ALL TO anon
+USING (false)
+WITH CHECK (false);
+
+GRANT SELECT, INSERT ON realtime.messages TO authenticated;
 GRANT EXECUTE ON FUNCTION public.can_access_mboineki_realtime_topic() TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
