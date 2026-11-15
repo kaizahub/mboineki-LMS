@@ -175,7 +175,7 @@
     const available=published.filter(a=>!existing.has(a.id));
     const globalCatalog=master()?'<section class="ac-panel"><h3>Global assessment catalogue</h3><div class="ac-list">'+global.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><span class="ac-pill">'+esc(a.status)+'</span><p class="ac-muted">'+esc(a.assessment_type)+' · '+a.max_attempts+' attempt(s) · Pass '+a.pass_mark+'%</p>'+(a.status==="DRAFT"?'<button class="btn success" onclick="window.academicPublishAssessment(&quot;'+a.id+'&quot;)">Publish to assigned schools</button>':'')+'</article>').join("")||'<p class="ac-muted">No global assessments created yet.</p>')+'</div></section>':' ';
     const schoolCatalog=!master()?'<section class="ac-panel"><h3>Global assessments available to this school</h3><div class="ac-list">'+available.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><span class="ac-pill">'+esc(a.assessment_type)+'</span><p class="ac-muted">'+(a.duration_minutes||"Flexible")+' minutes · '+a.max_attempts+' attempt(s) · Pass mark '+a.pass_mark+'%</p><button class="btn primary" onclick="window.academicReceiveAssessment(\''+a.id+'\')">Receive examination</button></article>').join("")||'<p class="ac-muted">No new examinations have been assigned to this school.</p>')+'</div></section>':'';
-    const localList='<section class="ac-panel"><h3>School assessment schedule</h3><div class="ac-list">'+local.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><span class="ac-pill">'+esc(a.status)+'</span><p class="ac-muted">'+(a.available_from?new Date(a.available_from).toLocaleString():"Not scheduled")+' · '+(a.duration_minutes||"Flexible")+' minutes</p>'+(manageAssessments()?'<form class="ac-grid" onsubmit="return window.academicScheduleAssessment(event,\''+a.id+'\')"><div class="ac-field"><label>Opens</label><input type="datetime-local" id="acOpen_'+a.id+'" value="'+(a.available_from?new Date(a.available_from).toISOString().slice(0,16):'')+'" required></div><div class="ac-field"><label>Closes</label><input type="datetime-local" id="acClose_'+a.id+'" value="'+(a.available_until?new Date(a.available_until).toISOString().slice(0,16):'')+'" required></div><button class="btn primary">Save schedule and publish</button></form>':'')+'</article>').join("")||'<p class="ac-muted">No examinations have been received yet.</p>')+'</div></section>';
+    const localList='<section class="ac-panel"><h3>School assessment schedule</h3><div class="ac-list">'+local.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><span class="ac-pill">'+esc(a.status)+'</span><p class="ac-muted">'+(a.available_from?new Date(a.available_from).toLocaleString():"Not scheduled")+' · '+(a.duration_minutes||"Flexible")+' minutes</p>' +(manageAssessments()?'<button class="btn" onclick="window.academicEditRubric(&quot;'+a.id+'&quot;)">Set teacher rubric</button><form class="ac-grid" onsubmit="return window.academicScheduleAssessment(event,\''+a.id+'\')"><div class="ac-field"><label>Opens</label><input type="datetime-local" id="acOpen_'+a.id+'" value="'+(a.available_from?new Date(a.available_from).toISOString().slice(0,16):'')+'" required></div><div class="ac-field"><label>Closes</label><input type="datetime-local" id="acClose_'+a.id+'" value="'+(a.available_until?new Date(a.available_until).toISOString().slice(0,16):'')+'" required></div><button class="btn primary">Save schedule and publish</button></form>':'')+'</article>').join("")||'<p class="ac-muted">No examinations have been received yet.</p>')+'</div></section>';
     setArea(shell(create+globalCatalog+schoolCatalog+localList,"assessments"));
   }
   window.academicPublishAssessment=async id=>{try{const {error}=await sb().from("global_assessments").update({status:"PUBLISHED",updated_at:new Date().toISOString()}).eq("id",id);if(error)throw error;toast("Global assessment published to assigned schools.");renderAssessments();}catch(e){toast(e.message,"err");}};
@@ -188,10 +188,31 @@
     if(targets.length){const tr=await sb().from("global_assessment_targets").insert(targets.map(school_id=>({assessment_id:exam.id,school_id,published:true,assigned_by:profile().id})));if(tr.error)throw tr.error;}
     toast("Assessment draft created. Publish it when the question set is ready.");renderAssessments();
   }catch(err){toast(err.message||"Could not create the assessment.","err");}return false;};
+
+  window.academicEditRubric=async id=>{
+    try{
+      const a=await call("school_assessments",sb().from("school_assessments").select("title,global_assessment_id").eq("id",id).single());
+      const qs=await call("assessment_questions",sb().from("assessment_questions").select("id,question_type,prompt_html,marks,rubric").eq("assessment_id",a.global_assessment_id).order("question_order"));
+      const old=await call("school_assessment_rubrics",sb().from("school_assessment_rubrics").select("question_id,marks,rubric").eq("school_assessment_id",id));
+      const rows=qs.map(q=>{const x=old.find(v=>v.question_id===q.id);return {question_id:q.id,marks:x?.marks??q.marks,rubric:x?.rubric??q.rubric};});
+      const html="<section class='ac-panel'><h3>Teacher marking rubric · "+esc(a.title)+"</h3><p class='ac-muted'>Set marks and scoring criteria for short answers. Keyword criteria are applied automatically; essays remain available for teacher review.</p><textarea id='acRubricJson' rows='15'>"+esc(JSON.stringify(rows,null,2))+"</textarea><button class='btn primary' onclick='window.academicSaveRubric(&quot;"+id+"&quot;)'>Save school rubric</button></section>";
+      setArea(shell(html,"assessments"));
+    }catch(e){toast(e.message,"err");}
+  };
+  window.academicSaveRubric=async id=>{
+    try{
+      const rows=JSON.parse($("acRubricJson").value||"[]");
+      if(!Array.isArray(rows))throw new Error("Rubric must be a JSON array.");
+      const payload=rows.map(r=>({school_assessment_id:id,question_id:r.question_id,marks:Number(r.marks),rubric:r.rubric||{},created_by:profile().id,updated_at:new Date().toISOString()}));
+      const {error}=await sb().from("school_assessment_rubrics").upsert(payload,{onConflict:"school_assessment_id,question_id"});
+      if(error)throw error;
+      toast("School marking rubric saved.");renderAssessments();
+    }catch(e){toast(e.message,"err");}
+  };
   window.academicReceiveAssessment=async id=>{try{const a=await call("global_assessments",sb().from("global_assessments").select("*").eq("id",id).single());const {error}=await sb().from("school_assessments").insert({school_id:schoolId(),global_assessment_id:id,title:a.title,duration_minutes:a.duration_minutes,max_attempts:a.max_attempts,pass_mark:a.pass_mark,status:"RECEIVED",received_by:profile().id});if(error&&error.code!=="23505")throw error;toast("Examination received. Schedule it before publishing to learners.");renderAssessments();}catch(e){toast(e.message,"err");}};
   window.academicScheduleAssessment=async(e,id)=>{e.preventDefault();try{const from=$("acOpen_"+id).value,to=$("acClose_"+id).value;if(new Date(to)<=new Date(from))throw new Error("The closing date must be after the opening date.");const {error}=await sb().from("school_assessments").update({available_from:new Date(from).toISOString(),available_until:new Date(to).toISOString(),status:"PUBLISHED"}).eq("id",id).eq("school_id",schoolId());if(error)throw error;toast("Assessment published on the school schedule.");renderAssessments();}catch(e){toast(e.message,"err");}return false;};
   async function renderResults(){
-    let q=sb().from("assessment_attempts").select("id,school_assessment_id,learner_id,attempt_number,status,score,max_score,percentage,grade,feedback,submitted_at,profiles(name,email),school_assessments(title,school_academic_term_id)").eq("school_id",schoolId()).order("submitted_at",{ascending:false}).limit(100);
+    let q=sb().from("assessment_attempts").select("id,school_assessment_id,learner_id,attempt_number,status,score,objective_score,max_score,percentage,grade,feedback,submitted_at,profiles(name,email),school_assessments(title,school_academic_term_id)").eq("school_id",schoolId()).order("submitted_at",{ascending:false}).limit(100);
     if(learner())q=q.eq("learner_id",profile().id);
     const rows=await call("assessment_attempts",q);
     const local=await loadSchoolTerms();
