@@ -587,7 +587,7 @@
     if(gradeScale.error)throw gradeScale.error;
     const online=onlineRows.filter(r=>!termId||r.school_assessments?.school_academic_term_id===termId);
     const teacherIds=[...new Set(manualRows.map(r=>r.teacher_id).filter(Boolean))];
-    const teachers=teacherIds.length?await call("profiles",sb().from("profiles").select("id,name,email").in("id",teacherIds)):[]; 
+    const teachers=teacherIds.length?await call("profiles",sb().from("profiles").select("id,name,email").in("id",teacherIds)):[];
     const teacherMap=Object.fromEntries(teachers.map(t=>[t.id,t.name||t.email||"Teacher"]));
     const results=registrations.map(reg=>{
       const assessments=[
@@ -626,7 +626,7 @@
     const min=Number(settings.data?.settings?.minimum_percentage??50);
     if(type==="CERTIFICATE"&&average<min)throw new Error("The learner's available subject average is below the school's certificate threshold of "+min+"%.");
     const number="AC-"+new Date().getFullYear()+"-"+crypto.randomUUID().slice(0,8).toUpperCase();
-    const signerRows=(settings.data?.signatory_ids||[]).length?await call("academic_signatories",sb().from("academic_signatories").select("id,full_name,title,signature_path,signature_text").in("id",settings.data.signatory_ids)):[]; 
+    const signerRows=(settings.data?.signatory_ids||[]).length?await call("academic_signatories",sb().from("academic_signatories").select("id,full_name,title,signature_path,signature_text").in("id",settings.data.signatory_ids)):[];
     const specialRegistration=special?registrations[0]:null;
     const specialCertificate=type==="CERTIFICATE"&&special;
     const documentTitle=specialCertificate?"Certificate of Merit in "+specialRegistration.programme_name:(settings.data?.title||type.replace("_"," "));
