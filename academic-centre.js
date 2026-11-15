@@ -253,6 +253,7 @@
   window.academicReceiveAssessment=async id=>{try{const a=await call("global_assessments",sb().from("global_assessments").select("*").eq("id",id).single());const terms=await loadSchoolTerms();const linkedTerm=a.term_id?terms.find(t=>t.global_term_id===a.term_id):null;if(a.term_id&&!linkedTerm)throw new Error("Receive the matching academic term before receiving this term examination.");const {error}=await sb().from("school_assessments").insert({school_id:schoolId(),global_assessment_id:id,school_academic_term_id:linkedTerm?.id||null,title:a.title,duration_minutes:a.duration_minutes,max_attempts:a.max_attempts,pass_mark:a.pass_mark,status:"RECEIVED",received_by:profile().id});if(error&&error.code!=="23505")throw error;toast("Examination received. Schedule it before publishing to learners.");renderAssessments();}catch(e){toast(e.message,"err");}};
   window.academicScheduleAssessment=async(e,id)=>{e.preventDefault();try{const from=$("acOpen_"+id).value,to=$("acClose_"+id).value;if(new Date(to)<=new Date(from))throw new Error("The closing date must be after the opening date.");const {error}=await sb().from("school_assessments").update({available_from:new Date(from).toISOString(),available_until:new Date(to).toISOString(),pass_mark:Number($("acPass_"+id).value),status:"PUBLISHED"}).eq("id",id).eq("school_id",schoolId());if(error)throw error;toast("Assessment published on the school schedule.");renderAssessments();}catch(e){toast(e.message,"err");}return false;};
   async function renderResults(){
+    if(!schoolId())return setArea(shell("<section class=\"ac-panel\">Select a school workspace to view results.</section>"),"results");
     let q=sb().from("assessment_attempts").select("id,school_assessment_id,learner_id,attempt_number,status,score,objective_score,max_score,percentage,grade,passed,feedback,submitted_at,profiles(name,email),school_assessments(title,school_academic_term_id)").eq("school_id",schoolId()).order("submitted_at",{ascending:false}).limit(100);
     if(learner())q=q.eq("learner_id",profile().id);
     const rows=await call("assessment_attempts",q);
@@ -292,6 +293,7 @@
   }
   window.academicPrintSavedDocument=async id=>{try{const d=await call("academic_documents",sb().from("academic_documents").select("data_snapshot").eq("id",id).single());await printSnapshot(d.data_snapshot);}catch(e){toast(e.message,"err");}};
   async function renderSignatures(){
+    if(!schoolId())return setArea(shell("<section class=\"ac-panel\">Select a school workspace to manage signatures and formats.</section>"),"signatures");
     const [signs,settings,grade]=await Promise.all([
       call("academic_signatories",sb().from("academic_signatories").select("*").eq("school_id",schoolId()).order("full_name")),
       call("academic_document_settings",sb().from("academic_document_settings").select("*").eq("school_id",schoolId())),
