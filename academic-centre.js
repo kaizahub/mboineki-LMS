@@ -43,7 +43,7 @@
       .ac-item strong{display:block}.ac-pill{display:inline-block;padding:3px 7px;border-radius:20px;background:#3b82f622;color:#9fc5ff;font-size:10px;margin:4px 4px 0 0}
       .ac-week{border:1px solid var(--line,#263750);border-radius:10px;margin:9px 0;overflow:hidden}.ac-week summary{padding:12px;background:var(--surface2,#17243a);cursor:pointer;font-weight:700}
       .ac-week-body{padding:10px}.ac-child{margin:8px 0 8px 16px;padding:10px;border-left:2px solid #3b82f6;background:#0d1726;border-radius:0 8px 8px 0}
-      .ac-child h5{margin:0 0 5px}.ac-content{line-height:1.65;overflow-wrap:anywhere}.ac-content img{max-width:100%;height:auto}
+      .ac-child h5{margin:0 0 5px}.ac-content{line-height:1.65;overflow-wrap:anywhere}.ac-content img{max-width:100%;height:auto}.ac-editor{min-height:170px;padding:12px;border:1px solid var(--line,#263750);border-radius:9px;background:#fff;color:#172033;overflow:auto}.ac-editor:empty:before{content:attr(data-placeholder);color:#64748b}.ac-editor-tools{display:flex;gap:6px;flex-wrap:wrap;margin:7px 0}.ac-editor-tools button{padding:6px 10px;border:1px solid var(--line,#263750);border-radius:6px;background:var(--surface2,#17243a);color:var(--text,#fff)}
       .ac-content table{border-collapse:collapse;max-width:100%}.ac-content td,.ac-content th{border:1px solid #53657d;padding:5px}
       .ac-question{padding:12px;border:1px solid var(--line,#263750);border-radius:9px;margin:10px 0}.ac-question p{line-height:1.5}
       .ac-signature{max-width:170px;max-height:65px;object-fit:contain;display:block;background:white;padding:5px;border-radius:4px;margin-top:6px}
@@ -151,6 +151,30 @@
     const html='<section class="ac-panel"><h3>Add weekly learning activity</h3><form onsubmit="return window.academicSaveGlobalItem(event,\''+weekId+'\')"><div class="ac-grid"><div class="ac-field"><label>Title</label><input id="acItemTitle" required></div><div class="ac-field"><label>Type</label><select id="acItemType"><option>SECTION</option><option>LESSON</option><option>READING</option><option>VIDEO</option><option>AUDIO</option><option>DISCUSSION</option><option>ASSIGNMENT</option><option>QUIZ</option><option>LIVE_SESSION</option><option>HTML</option></select></div><div class="ac-field"><label>Parent section (optional ID)</label><input id="acItemParent"></div><div class="ac-field"><label>Resource URL (optional)</label><input id="acItemUrl" type="url"></div></div><div class="ac-field"><label>HTML content / learning instructions</label><textarea id="acItemHtml" rows="8" placeholder="Use headings, paragraphs, lists, tables and links. Scripts and unsafe markup are removed when displayed."></textarea></div><label><input type="checkbox" id="acItemRequired"> Required activity</label><button class="btn primary">Save activity</button></form></section>';setArea(shell(html,"weekly"));
   };
   window.academicSaveGlobalItem=async(e,weekId)=>{e.preventDefault();if(!master())return false;try{const {error}=await sb().from("academic_week_items").insert({week_id:weekId,title:$("acItemTitle").value.trim(),item_type:$("acItemType").value,parent_id:$("acItemParent").value.trim()||null,resource_url:$("acItemUrl").value.trim()||null,content_html:$("acItemHtml").value, is_required:$("acItemRequired").checked,created_by:profile().id});if(error)throw error;toast("Global learning activity added.");renderTerms();}catch(e){toast(e.message,"err");}return false;};
+  async function signedResource(item){
+    const path=item?.metadata?.resource_file?.path;
+    if(!path)return "";
+    const {data,error}=await sb().storage.from("academic-weekly-resources").createSignedUrl(path,3600);
+    if(error){console.warn("Weekly resource link:",error.message);return "";}
+    return data?.signedUrl||"";
+  }
+  async function uploadWeeklyResource(file,scope){
+    if(!file)return null;
+    const clean=file.name.replace(/[^a-zA-Z0-9._-]+/g,"_").slice(-120)||"resource";
+    const folder=scope==="global"?"global":schoolId();
+    if(!folder)throw new Error("Select a school before uploading a resource.");
+    const path=folder+"/"+crypto.randomUUID()+"-"+clean;
+    const {error}=await sb().storage.from("academic-weekly-resources").upload(path,file,{contentType:file.type||"application/octet-stream",upsert:false});
+    if(error)throw error;
+    return {path,name:file.name,mime:file.type||"application/octet-stream",size:file.size};
+  }
+  window.academicFormat=(command,value=null)=>{
+    document.execCommand(command,false,value);
+    $("acSchoolEditor")?.focus();$("acItemEditor")?.focus();
+  };
+  function editorMarkup(id,placeholder){
+    return '<div class="ac-editor-tools"><button type="button" onclick="window.academicFormat(\'bold\')"><b>B</b></button><button type="button" onclick="window.academicFormat(\'italic\')"><i>I</i></button><button type="button" onclick="window.academicFormat(\'insertUnorderedList\')">• List</button><button type="button" onclick="window.academicFormat(\'formatBlock\',\'H2\')">Heading</button><button type="button" onclick="window.academicFormat(\'formatBlock\',\'P\')">Paragraph</button></div><div id="'+id+'" class="ac-editor" contenteditable="true" data-placeholder="'+esc(placeholder)+'"></div><p class="ac-muted">Paste directly from Word or a browser, type content, or use the formatting tools. Unsafe scripts and embedded code are removed when displayed.</p>';
+  }
   async function renderWeekly(termId){
     const localTerms=await loadSchoolTerms(),term=localTerms.find(t=>t.id===termId)||localTerms[0];
     if(!term)return setArea(shell('<section class="ac-panel">Receive an academic term before accessing weekly learning.</section>'),"weekly");
@@ -160,20 +184,35 @@
       call("school_week_items",sb().from("school_week_items").select("*").eq("school_academic_term_id",term.id).order("week_number").order("sort_order"))
     ]);
     const globalItems=globalWeeks.length?await call("academic_week_items",sb().from("academic_week_items").select("*").in("week_id",globalWeeks.map(w=>w.id)).eq("is_published",true).order("sort_order")):[];
+    const allItems=[...globalItems,...localItems];
+    const signed=await Promise.all(allItems.map(async item=>[item.id,await signedResource(item)]));
+    const signedMap=Object.fromEntries(signed);
     const weekRows=weeks.map(w=>{
       const gw=globalWeeks.find(x=>x.week_number===w.week_number);
       const gi=globalItems.filter(x=>x.week_id===gw?.id),li=localItems.filter(x=>x.week_number===w.week_number);
-      const renderTree=(items,parent=null,depth=0,globalSource=false)=>items.filter(x=>(x.parent_id||null)===parent).map(x=>'<div class="ac-child" style="margin-left:'+Math.min(depth*12,48)+'px"><h5>'+esc(x.title)+' <span class="ac-pill">'+esc(x.item_type)+'</span></h5><div class="ac-content">'+safeHtml(x.content_html)+'</div>'+(x.item_type==="VIDEO"&&safeUrl(x.resource_url)?'<video controls preload="metadata" style="width:100%;max-height:420px" src="'+esc(safeUrl(x.resource_url))+'"></video>':x.item_type==="AUDIO"&&safeUrl(x.resource_url)?'<audio controls preload="metadata" style="width:100%" src="'+esc(safeUrl(x.resource_url))+'"></audio>':'')+(safeUrl(x.resource_url)?'<p><a target="_blank" rel="noopener" href="'+esc(safeUrl(x.resource_url))+'">Open learning resource</a></p>':'')+(x.item_type==="ASSIGNMENT"&&learner()?'<button class="btn" onclick="window.academicOpenAssignment(&quot;'+term.id+'&quot;,'+w.week_number+','+'&quot;'+x.id+'&quot;,'+globalSource+')">Submit assignment</button>':'')+renderTree(items,x.id,depth+1,globalSource)+'</div>').join("");
-      return '<details class="ac-week" open><summary>Week '+w.week_number+' · '+esc(w.title)+' <span class="ac-muted">'+fmt(w.starts_on)+' – '+fmt(w.ends_on)+'</span></summary><div class="ac-week-body">'+(gw?.objectives?'<p class="ac-muted"><strong>Learning objectives:</strong> '+esc(gw.objectives)+'</p>':'')+renderTree(gi,null,0,true)+renderTree(li,null,0,false)+(gi.length+li.length?"":'<p class="ac-muted">No activities have been published for this week yet.</p>')+'</div></details>';
+      const renderTree=(items,parent=null,depth=0,globalSource=false)=>items.filter(x=>(x.parent_id||null)===parent).map(x=>{
+        const url=signedMap[x.id]||safeUrl(x.resource_url);
+        const mime=x.metadata?.resource_file?.mime||"";
+        const media=mime.startsWith("video/")?'<video controls preload="metadata" style="width:100%;max-height:420px" src="'+esc(url)+'"></video>':mime.startsWith("audio/")?'<audio controls preload="metadata" style="width:100%" src="'+esc(url)+'"></audio>':"";
+        const fileLink=url?'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(url)+'">'+(mime.startsWith("application/pdf")?"Open PDF": "Open / download "+esc(x.metadata?.resource_file?.name||"resource"))+'</a></p>':"";
+        return '<article class="ac-child" style="margin-left:'+Math.min(depth*12,48)+'px"><h5>'+esc(x.title)+' <span class="ac-pill">'+esc(x.item_type)+'</span></h5><div class="ac-content">'+safeHtml(x.content_html)+'</div>'+media+fileLink+(x.item_type==="VIDEO"&&url&&!mime?'<video controls preload="metadata" style="width:100%;max-height:420px" src="'+esc(url)+'"></video>':"")+(x.item_type==="AUDIO"&&url&&!mime?'<audio controls preload="metadata" style="width:100%" src="'+esc(url)+'"></audio>':"")+(safeUrl(x.resource_url)?'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(safeUrl(x.resource_url))+'">Open external link</a></p>':"")+(x.item_type==="ASSIGNMENT"&&learner()?'<button class="btn" onclick="window.academicOpenAssignment(\''+term.id+'\','+w.week_number+',\''+x.id+'\','+globalSource+')">Submit assignment</button>':"")+renderTree(items,x.id,depth+1,globalSource)+'</article>';
+      }).join("");
+      return '<details class="ac-week" open><summary>Week '+w.week_number+' · '+esc(w.title)+' <span class="ac-muted">'+fmt(w.starts_on)+' – '+fmt(w.ends_on)+'</span></summary><div class="ac-week-body">'+(gw?.objectives?'<p class="ac-muted"><strong>Learning objectives:</strong> '+esc(gw.objectives)+'</p>':"")+renderTree(gi,null,0,true)+renderTree(li,null,0,false)+(gi.length+li.length?"":'<p class="ac-muted">No activities have been published for this week yet.</p>')+'</div></details>';
     }).join("");
-    const add=manageWeeks()?'<section class="ac-panel"><h3>Add school weekly activity</h3><form onsubmit="return window.academicSaveSchoolItem(event,\''+term.id+'\')"><div class="ac-grid"><div class="ac-field"><label>Week</label><select id="acSchoolWeek">'+weeks.map(w=>'<option value="'+w.week_number+'">Week '+w.week_number+' · '+esc(w.title)+'</option>').join("")+'</select></div><div class="ac-field"><label>Title</label><input id="acSchoolItemTitle" required></div><div class="ac-field"><label>Activity type</label><select id="acSchoolItemType"><option>SECTION</option><option>LESSON</option><option>READING</option><option>VIDEO</option><option>AUDIO</option><option>DISCUSSION</option><option>ASSIGNMENT</option><option>QUIZ</option><option>LIVE_SESSION</option><option>HTML</option></select></div><div class="ac-field"><label>Parent item ID (optional)</label><input id="acSchoolParent"></div><div class="ac-field"><label>Resource URL (optional)</label><input id="acSchoolUrl" type="url"></div></div><div class="ac-field"><label>HTML learning content</label><textarea id="acSchoolHtml" rows="7"></textarea></div><label><input type="checkbox" id="acSchoolPublish"> Publish to learners immediately</label><button class="btn primary">Add weekly activity</button></form></section>':'';
-
-    const submissions=(manageWeeks()||manageResults())?await call("academic_activity_submissions",sb().from("academic_activity_submissions").select("id,learner_id,response_text,file_path,submitted_at,status,score,feedback,profiles(name,email)").eq("school_id",schoolId()).order("submitted_at",{ascending:false}).limit(60)):[];
-    const submissionRows=(manageWeeks()||manageResults())?submissions.map(x=>'<article class="ac-item"><strong>'+esc(x.profiles?.name||x.profiles?.email||"Learner")+'</strong><span class="ac-pill">'+esc(x.status)+'</span><p class="ac-muted">'+new Date(x.submitted_at).toLocaleString()+'</p><p>'+esc(x.response_text||"File submission")+'</p>'+(x.file_path?'<button class="btn" onclick="window.academicOpenSubmission(&quot;'+x.id+'&quot;)">Open attachment</button>':'')+(manageResults()?'<button class="btn primary" onclick="window.academicGradeActivitySubmission(&quot;'+x.id+'&quot;)">Review submission</button>':'')+'</article>').join(""):"";
-    const submissionPanel=(manageWeeks()||manageResults())?'<section class="ac-panel"><h3>Online assignment submissions</h3><div class="ac-list">'+(submissions.map(x=>'<article class="ac-item"><strong>'+esc(x.profiles?.name||x.profiles?.email||"Learner")+'</strong><span class="ac-pill">'+esc(x.status)+'</span><p class="ac-muted">'+new Date(x.submitted_at).toLocaleString()+'</p><p>'+esc(x.response_text||"File submission")+'</p>'+(x.file_path?'<button class="btn" onclick="window.academicOpenSubmission(&quot;'+x.id+'&quot;)">Open attachment</button>':'')+(manageResults()?'<button class="btn primary" onclick="window.academicGradeActivitySubmission(&quot;'+x.id+'&quot;)">Review submission</button>':'')+'</article>').join("")||'<p class="ac-muted">No assignment submissions have been received.</p>')+'</div></section>':'';
-    setArea(shell('<section class="ac-panel"><h3>'+esc(term.title)+' · Weekly learning plan</h3><p class="ac-muted">Each week is a learning division containing nested lessons, readings, videos, audio, discussions, assignments and other activities. Your institution may add its own school-specific content.</p></section>'+add+'<section class="ac-panel"><h3>Term learning sequence</h3>'+(weekRows||'<p class="ac-muted">No weekly outline has been prepared.</p>')+'</section>'+submissionPanel,"weekly"));
+    const weekOptions=weeks.map(w=>'<option value="'+w.week_number+'">Week '+w.week_number+' · '+esc(w.title)+'</option>').join("");
+    const add=manageWeeks()?'<section class="ac-panel"><h3>Add school weekly learning division</h3><p class="ac-muted">Create an HTML-style section, lesson or activity. Every resource field is optional; a title is the only required field.</p><form onsubmit="return window.academicSaveSchoolItem(event,\''+term.id+'\')"><div class="ac-grid"><div class="ac-field"><label>Week</label><select id="acSchoolWeek">'+weekOptions+'</select></div><div class="ac-field"><label>Title</label><input id="acSchoolItemTitle" required placeholder="e.g. Introduction to the topic"></div><div class="ac-field"><label>Division / activity type</label><select id="acSchoolItemType"><option>SECTION</option><option>LESSON</option><option>READING</option><option>VIDEO</option><option>AUDIO</option><option>DISCUSSION</option><option>ASSIGNMENT</option><option>QUIZ</option><option>LIVE_SESSION</option><option>HTML</option></select></div><div class="ac-field"><label>Place inside division (optional)</label><select id="acSchoolParent"><option value="">Top-level division</option></select></div><div class="ac-field"><label>External link (optional)</label><input id="acSchoolUrl" type="url" placeholder="https://..."></div><div class="ac-field"><label>Upload a resource (optional)</label><input id="acSchoolFile" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.mp3,.mp4,.webm,.ogg,.txt,.png,.jpg,.jpeg,.webp"></div></div><div class="ac-field"><label>Content / notes (optional)</label>'+editorMarkup("acSchoolEditor","Type here or paste formatted content from Word, a web page, or another editor.")+'</div><label><input type="checkbox" id="acSchoolPublish"> Publish to learners immediately</label><button class="btn primary">Save learning division</button></form></section>':"";
+    const submissions=(manageWeeks()||manageResults())?await call("academic_activity_submissions",sb().from("academic_activity_submissions").select("id,learner_id,response_text,file_path,submitted_at,status,score,feedback").eq("school_id",schoolId()).order("submitted_at",{ascending:false}).limit(60)):[];
+    let people={};if(submissions.length){const ids=[...new Set(submissions.map(x=>x.learner_id))];const rows=await call("profiles",sb().from("profiles").select("id,name,email").in("id",ids));people=Object.fromEntries(rows.map(x=>[x.id,x]));}
+    const submissionPanel=(manageWeeks()||manageResults())?'<section class="ac-panel"><h3>Online assignment submissions</h3><div class="ac-list">'+(submissions.map(x=>'<article class="ac-item"><strong>'+esc(people[x.learner_id]?.name||people[x.learner_id]?.email||"Learner")+'</strong><span class="ac-pill">'+esc(x.status)+'</span><p class="ac-muted">'+new Date(x.submitted_at).toLocaleString()+'</p><p>'+esc(x.response_text||"File submission")+'</p>'+(x.file_path?'<button class="btn" onclick="window.academicOpenSubmission(\''+x.id+'\')">Open attachment</button>':"")+(manageResults()?'<button class="btn primary" onclick="window.academicGradeActivitySubmission(\''+x.id+'\')">Review submission</button>':"")+'</article>').join("")||'<p class="ac-muted">No assignment submissions have been received.</p>')+'</div></section>':"";
+    setArea(shell('<section class="ac-panel"><h3>'+esc(term.title)+' · Weekly learning plan</h3><p class="ac-muted">Each week is a clear learning division. Add nested HTML sections, lessons, readings, documents, audio, video, links, assignments and pasted content in an orderly hierarchy.</p></section>'+add+'<section class="ac-panel"><h3>Term learning sequence</h3>'+(weekRows||'<p class="ac-muted">No weekly outline has been prepared.</p>')+'</section>'+submissionPanel,"weekly"));
+    const parentSelect=$("acSchoolParent");if(parentSelect)$("acSchoolWeek")?.addEventListener("change",()=>populateSchoolParents(term.id));
+    await populateSchoolParents(term.id);
   }
-
+  async function populateSchoolParents(termId){
+    const week=Number($("acSchoolWeek")?.value);const select=$("acSchoolParent");if(!select)return;
+    const rows=await call("school_week_items",sb().from("school_week_items").select("id,title,item_type").eq("school_academic_term_id",termId).eq("week_number",week).order("sort_order"));
+    select.innerHTML='<option value="">Top-level division</option>'+rows.filter(x=>["SECTION","HTML"].includes(x.item_type)).map(x=>'<option value="'+x.id+'">'+esc(x.title)+'</option>').join("");
+  }
   window.academicOpenAssignment=(termId,weekNumber,itemId,isGlobal)=>{
     const html="<section class='ac-panel'><h3>Submit weekly assignment</h3><p class='ac-muted'>Submit written work, or attach a document, image, audio or video file. Maximum attachment size: 100 MB.</p><form onsubmit='return window.academicSubmitActivity(event,&quot;"+termId+"&quot;,"+weekNumber+",&quot;"+itemId+"&quot;,"+isGlobal+")'><div class='ac-field'><label>Your response</label><textarea rows='6' placeholder='Write your answer or explain your attachment'></textarea><label>Attachment (optional)</label><input type='file'></div><button class='btn primary'>Submit assignment</button></form></section>";
     setArea(shell(html,"weekly"));
@@ -209,7 +248,11 @@
     try{const {error}=await sb().rpc("grade_academic_activity_submission",{p_submission_id:id,p_score:score,p_feedback:feedback});if(error)throw error;toast("Assignment reviewed.");window.academicOpenTab("weekly");}catch(e){toast(e.message,"err");}
   };
   window.academicOpenWeeklyForTerm=id=>renderWeekly(id);
-  window.academicSaveSchoolItem=async(e,termId)=>{e.preventDefault();try{const {error}=await sb().from("school_week_items").insert({school_id:schoolId(),school_academic_term_id:termId,week_number:Number($("acSchoolWeek").value),title:$("acSchoolItemTitle").value.trim(),item_type:$("acSchoolItemType").value,parent_id:$("acSchoolParent").value.trim()||null,resource_url:$("acSchoolUrl").value.trim()||null,content_html:$("acSchoolHtml").value,is_published:$("acSchoolPublish").checked,created_by:profile().id});if(error)throw error;toast("School learning activity saved.");renderWeekly(termId);}catch(e){toast(e.message,"err");}return false;};
+  window.academicSaveSchoolItem=async(e,termId)=>{e.preventDefault();try{
+    const file=$("acSchoolFile")?.files?.[0]||null,resource_file=await uploadWeeklyResource(file,"school");
+    const {error}=await sb().from("school_week_items").insert({school_id:schoolId(),school_academic_term_id:termId,week_number:Number($("acSchoolWeek").value),title:$("acSchoolItemTitle").value.trim(),item_type:$("acSchoolItemType").value,parent_id:$("acSchoolParent").value||null,resource_url:$("acSchoolUrl").value.trim()||null,content_html:$("acSchoolEditor").innerHTML,is_published:$("acSchoolPublish").checked,metadata:resource_file?{resource_file}:{},created_by:profile().id});
+    if(error)throw error;toast("School learning division saved.");renderWeekly(termId);
+  }catch(e){toast(e.message,"err");}return false;};
   async function renderAssessments(){
     const [global,local,schoolList]=await Promise.all([loadGlobalAssessments(),loadSchoolAssessments(),master()?schools():Promise.resolve([])]);
     const existing=new Set(local.map(x=>x.global_assessment_id));
@@ -255,16 +298,25 @@
   window.academicReceiveAssessment=async id=>{try{const a=await call("global_assessments",sb().from("global_assessments").select("*").eq("id",id).single());const terms=await loadSchoolTerms();const linkedTerm=a.term_id?terms.find(t=>t.global_term_id===a.term_id):null;if(a.term_id&&!linkedTerm)throw new Error("Receive the matching academic term before receiving this term examination.");const {error}=await sb().from("school_assessments").insert({school_id:schoolId(),global_assessment_id:id,school_academic_term_id:linkedTerm?.id||null,title:a.title,duration_minutes:a.duration_minutes,max_attempts:a.max_attempts,pass_mark:a.pass_mark,status:"RECEIVED",received_by:profile().id});if(error&&error.code!=="23505")throw error;toast("Examination received. Schedule it before publishing to learners.");renderAssessments();}catch(e){toast(e.message,"err");}};
   window.academicScheduleAssessment=async(e,id)=>{e.preventDefault();try{const from=$("acOpen_"+id).value,to=$("acClose_"+id).value;if(new Date(to)<=new Date(from))throw new Error("The closing date must be after the opening date.");const {error}=await sb().from("school_assessments").update({available_from:new Date(from).toISOString(),available_until:new Date(to).toISOString(),pass_mark:Number($("acPass_"+id).value),status:"PUBLISHED"}).eq("id",id).eq("school_id",schoolId());if(error)throw error;toast("Assessment published on the school schedule.");renderAssessments();}catch(e){toast(e.message,"err");}return false;};
   async function renderResults(){
-    if(!schoolId())return setArea(shell("<section class=\"ac-panel\">Select a school workspace to view results.</section>"),"results");
-    let q=sb().from("assessment_attempts").select("id,school_assessment_id,learner_id,attempt_number,status,score,objective_score,max_score,percentage,grade,passed,feedback,submitted_at,profiles(name,email),school_assessments(title,school_academic_term_id)").eq("school_id",schoolId()).order("submitted_at",{ascending:false}).limit(100);
-    if(learner())q=q.eq("learner_id",profile().id);
-    const rows=await call("assessment_attempts",q);
-    const local=await loadSchoolTerms();
-    const body='<section class="ac-panel"><h3>Assessment results</h3><p class="ac-muted">Objective questions are marked automatically. Written responses remain pending until an authorised teacher completes the rubric-based review.</p><div class="ac-list">'+(rows.map(r=>'<article class="ac-item"><strong>'+esc(r.school_assessments?.title||"Assessment")+'</strong><span class="ac-pill">'+esc(r.status)+'</span><p class="ac-muted">'+(learner()?"":esc(r.profiles?.name||r.profiles?.email||"Learner")+" · ")+'Attempt '+r.attempt_number+' · '+(r.submitted_at?new Date(r.submitted_at).toLocaleString():"In progress")+'</p><strong>'+(r.score??"—")+' / '+(r.max_score??"—")+' · '+(r.percentage??"—")+'% · '+esc(r.grade||"Pending")+' · '+(r.passed===true?'PASS':r.passed===false?'NOT PASSED':'PENDING')+'</strong>'+(r.feedback?'<p class="ac-muted">'+esc(r.feedback)+'</p>':'')+(manageResults()&&r.status==="PENDING_REVIEW"?'<button class="btn primary" onclick="window.academicGradeAttempt(\''+r.id+'\','+(r.max_score-r.objective_score||r.max_score)+')">Review written responses</button>':'')+'</article>').join("")||'<p class="ac-muted">No assessment results are available yet.</p>')+'</div></section>';
-    let docQuery=sb().from("academic_documents").select("*").eq("school_id",schoolId()).order("generated_at",{ascending:false}).limit(20);if(learner())docQuery=docQuery.eq("learner_id",profile().id);const docs=await call("academic_documents",docQuery);
-    const docHtml='<section class="ac-panel"><h3>My generated reports and certificates</h3><div class="ac-list">'+(docs.map(d=>'<article class="ac-item"><strong>'+esc(d.document_type)+' · '+esc(d.document_number)+'</strong><p class="ac-muted">'+new Date(d.generated_at).toLocaleString()+'</p><button class="btn" onclick="window.academicPrintSavedDocument(\''+d.id+'\')">Open / print</button></article>').join("")||'<p class="ac-muted">No academic documents have been generated for this account.</p>')+'</div></section>';
-    const generator=manageResults()?'<section class="ac-panel"><h3>Generate learner academic document</h3><form onsubmit="return window.academicGenerateDocument(event)"><div class="ac-grid"><div class="ac-field"><label>Learner email</label><input id="acDocLearnerEmail" type="email" required placeholder="learner@school.org"></div><div class="ac-field"><label>Term</label><select id="acDocTerm"><option value="">All terms</option>'+local.map(t=>'<option value="'+t.id+'">'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("")+'</select></div><div class="ac-field"><label>Document type</label><select id="acDocType"><option value="REPORT">Report</option><option value="PASS_SLIP">Pass-slip</option><option value="CERTIFICATE">Certificate</option></select></div></div><button class="btn primary">Generate official document</button></form></section>':'';
-    setArea(shell(generator+body+docHtml,"results"));
+    if(!schoolId())return setArea(shell("<section class=\\"ac-panel\\">Select a school workspace to view results.</section>"),"results");
+    try{
+      let q=sb().from("assessment_attempts").select("id,school_assessment_id,learner_id,attempt_number,status,score,objective_score,written_score,max_score,percentage,grade,passed,feedback,submitted_at").eq("school_id",schoolId()).order("submitted_at",{ascending:false}).limit(150);
+      if(learner())q=q.eq("learner_id",profile().id);
+      const rows=await call("assessment_attempts",q);
+      const assessmentIds=[...new Set(rows.map(r=>r.school_assessment_id))],learnerIds=[...new Set(rows.map(r=>r.learner_id))];
+      const [assessments,profiles,local]=await Promise.all([
+        assessmentIds.length?call("school_assessments",sb().from("school_assessments").select("id,title,school_academic_term_id").in("id",assessmentIds)):Promise.resolve([]),
+        !learner()&&learnerIds.length?call("profiles",sb().from("profiles").select("id,name,email").in("id",learnerIds)):Promise.resolve([]),
+        loadSchoolTerms()
+      ]);
+      const assessmentMap=Object.fromEntries(assessments.map(x=>[x.id,x])),profileMap=Object.fromEntries(profiles.map(x=>[x.id,x]));
+      const body='<section class="ac-panel"><h3>Assessment results</h3><p class="ac-muted">Objective questions are marked automatically. Written responses remain pending until an authorised teacher completes the rubric-based review.</p><div class="ac-list">'+(rows.map(r=>'<article class="ac-item"><strong>'+esc(assessmentMap[r.school_assessment_id]?.title||"Assessment")+'</strong><span class="ac-pill">'+esc(r.status)+'</span><p class="ac-muted">'+(learner()?"":esc(profileMap[r.learner_id]?.name||profileMap[r.learner_id]?.email||"Learner")+" · ")+'Attempt '+r.attempt_number+' · '+(r.submitted_at?new Date(r.submitted_at).toLocaleString():"In progress")+'</p><strong>'+(r.score??"—")+' / '+(r.max_score??"—")+' · '+(r.percentage??"—")+'% · '+esc(r.grade||"Pending")+' · '+(r.passed===true?"PASS":r.passed===false?"NOT PASSED":"PENDING")+'</strong>'+(r.feedback?'<p class="ac-muted">'+esc(r.feedback)+'</p>':"")+(manageResults()&&r.status==="PENDING_REVIEW"?'<button class="btn primary" onclick="window.academicGradeAttempt(\''+r.id+'\','+(Number(r.max_score||0)-Number(r.objective_score||0))+')">Review written responses</button>':"")+'</article>').join("")||'<p class="ac-muted">No assessment results are available yet.</p>')+'</div></section>';
+      let docQuery=sb().from("academic_documents").select("*").eq("school_id",schoolId()).order("generated_at",{ascending:false}).limit(30);if(learner())docQuery=docQuery.eq("learner_id",profile().id);
+      const docs=await call("academic_documents",docQuery);
+      const docHtml='<section class="ac-panel"><h3>Reports, pass-slips and certificates</h3><div class="ac-list">'+(docs.map(d=>'<article class="ac-item"><strong>'+esc(d.document_type)+' · '+esc(d.document_number)+'</strong><p class="ac-muted">'+new Date(d.generated_at).toLocaleString()+'</p><button class="btn" onclick="window.academicPrintSavedDocument(\''+d.id+'\')">Open / print</button></article>').join("")||'<p class="ac-muted">No academic documents have been generated for this account.</p>')+'</div></section>';
+      const generator=manageResults()?'<section class="ac-panel"><h3>Generate learner academic document</h3><form onsubmit="return window.academicGenerateDocument(event)"><div class="ac-grid"><div class="ac-field"><label>Learner email</label><input id="acDocLearnerEmail" type="email" required placeholder="learner@school.org"></div><div class="ac-field"><label>Term</label><select id="acDocTerm"><option value="">All terms</option>'+local.map(t=>'<option value="'+t.id+'">'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("")+'</select></div><div class="ac-field"><label>Document type</label><select id="acDocType"><option value="REPORT">Report</option><option value="PASS_SLIP">Pass-slip</option><option value="CERTIFICATE">Certificate</option></select></div></div><button class="btn primary">Generate official document</button></form></section>':"";
+      setArea(shell(generator+body+docHtml,"results"));
+    }catch(e){setArea(shell('<section class="ac-panel"><h3>Results could not be loaded</h3><p class="ac-muted">'+esc(e.message||"Check Academic Centre access and the Supabase migration.")+'</p></section>',"results"));}
   }
   window.academicGradeAttempt=async(id,maxWritten)=>{const raw=window.prompt("Enter total marks awarded for written responses (maximum "+maxWritten+"):");if(raw===null)return;const score=Number(raw);if(!Number.isFinite(score)||score<0||score>maxWritten)return toast("Enter a valid score within the remaining marks.","err");const feedback=window.prompt("Teacher feedback (optional):")||"";try{const {error}=await sb().rpc("teacher_grade_assessment_attempt",{p_attempt_id:id,p_written_score:score,p_feedback:feedback});if(error)throw error;toast("Written responses graded and final result calculated.");renderResults();}catch(e){toast(e.message,"err");}};
   window.academicGenerateDocument=async e=>{e.preventDefault();try{
@@ -334,8 +386,25 @@
     setArea(shell('<section class="ac-panel"><h3>Available online assessments</h3><p class="ac-muted">Open an examination during its scheduled window. Your attempt is securely associated with your learner account.</p><div class="ac-list">'+(eligible.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><p class="ac-muted">'+(a.duration_minutes||"Flexible")+' minutes · '+a.max_attempts+' permitted attempt(s) · Pass '+a.pass_mark+'%</p><button class="btn primary" onclick="window.academicStartAssessment(\''+a.id+'\')">Start assessment</button></article>').join("")||'<p class="ac-muted">No online assessments are currently open.</p>')+'</div></section>',"assessments"));
   }
   window.academicStartAssessment=startAssessment;
+  function tabAllowed(tab){
+    if(master())return true;
+    if(tab==="overview")return manageTerms()||manageWeeks()||manageAssessments()||manageResults();
+    if(tab==="terms")return manageTerms();
+    if(tab==="weekly")return learner()||manageWeeks();
+    if(tab==="assessments")return learner()||manageAssessments();
+    if(tab==="results")return learner()||manageResults();
+    if(tab==="signatures")return manageSignatures();
+    return false;
+  }
+  async function schoolCentreEnabled(){
+    if(master())return true;
+    const sid=schoolId();if(!sid)return false;
+    try{const {data,error}=await sb().from("school_academic_centre_access").select("enabled").eq("school_id",sid).maybeSingle();if(error)throw error;return data?.enabled===true;}
+    catch(e){console.warn("Academic Centre is not enabled or migration 0007 is missing:",e.message);return false;}
+  }
   window.academicOpenTab=async tab=>{
     try{
+      if(!tabAllowed(tab))return toast("Your account has not been authorised to access this Academic Centre section.","err");
       if(tab==="overview")return renderOverview();
       if(tab==="terms")return renderTerms();
       if(tab==="weekly"){const terms=await loadSchoolTerms();return terms.length?renderWeekly(terms[0].id):renderTerms();}
@@ -346,13 +415,18 @@
   };
   window.openAcademicCentre=async tab=>{
     if(!profile().id)return toast("Sign in to access the Academic Centre.","err");
+    if(!master()&&!await schoolCentreEnabled())return toast("The Master Super Admin has not enabled the Academic Centre for your school.","err");
     if(master()&&!schoolId()){const availableSchools=await schools();if(availableSchools[0])state().activeSchoolId=availableSchools[0].id;}
     if(!schoolId()&&!master())return toast("Your account is not assigned to an active school.","err");
-    await window.academicOpenTab(tab||"overview");
+    const target=tab||(["STUDENT","STUDENT_FREE"].includes(role())?"weekly":manageWeeks()?"weekly":manageAssessments()?"assessments":manageResults()?"results":"overview");
+    await window.academicOpenTab(target);
   };
-  function installButton(){
-    const badge=$("roleBadge");if(!badge||$("academicCentreButton")||!profile().id)return;
-    const b=document.createElement("button");b.id="academicCentreButton";b.type="button";b.className="btn";b.textContent="🎓 Academic Centre";b.addEventListener("click",()=>window.openAcademicCentre());badge.parentNode?.insertBefore(b,badge);
+  async function installButton(){
+    const badge=$("roleBadge"),allowed=!!profile().id&&(master()||await schoolCentreEnabled()&&["STUDENT","STUDENT_FREE","ADMIN","TUTOR"].includes(role())&&(manageTerms()||manageWeeks()||manageAssessments()||manageResults()||manageSignatures()||learner()));
+    let b=$("academicCentreButton");
+    if(!allowed){b?.remove();return;}
+    if(!badge)return;
+    if(!b){b=document.createElement("button");b.id="academicCentreButton";b.type="button";b.className="btn";b.textContent="🎓 Academic Centre";b.addEventListener("click",()=>window.openAcademicCentre());badge.parentNode?.insertBefore(b,badge);}
   }
   const oldBoot=window.bootUI;
   if(typeof oldBoot==="function")window.bootUI=function(...args){const r=oldBoot.apply(this,args);installButton();return r;};
