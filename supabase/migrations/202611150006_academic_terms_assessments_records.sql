@@ -330,9 +330,13 @@ USING (public.academic_can_manage(school_id,'manage_academic_terms'))
 WITH CHECK (public.academic_can_manage(school_id,'manage_academic_terms'));
 
 DROP POLICY IF EXISTS school_week_overrides_school_access ON public.school_week_overrides;
-CREATE POLICY school_week_overrides_school_access ON public.school_week_overrides FOR ALL TO authenticated
-USING (EXISTS (SELECT 1 FROM public.school_academic_terms st WHERE st.id=school_academic_term_id AND public.academic_is_school_member(st.school_id)))
-WITH CHECK (EXISTS (SELECT 1 FROM public.school_academic_terms st WHERE st.id=school_academic_term_id AND public.academic_can_manage(st.school_id,'manage_weekly_content')));
+DROP POLICY IF EXISTS school_week_overrides_school_read ON public.school_week_overrides;
+DROP POLICY IF EXISTS school_week_overrides_manager_write ON public.school_week_overrides;
+CREATE POLICY school_week_overrides_school_read ON public.school_week_overrides FOR SELECT TO authenticated
+USING (EXISTS (SELECT 1 FROM public.school_academic_terms st WHERE st.id=school_academic_term_id AND public.academic_is_school_member(st.school_id)));
+CREATE POLICY school_week_overrides_manager_write ON public.school_week_overrides FOR ALL TO authenticated
+USING (EXISTS (SELECT 1 FROM public.school_academic_terms st WHERE st.id=school_academic_term_id AND public.academic_can_manage(st.school_id,'manage_weekly_content')))
+WITH CHECK (EXISTS (SELECT 1 FROM public.school_academic_terms st WHERE st.id=school_academic_term_id AND (public.is_master_super_admin() OR public.academic_can_manage(st.school_id,'manage_weekly_content'))));
 
 DROP POLICY IF EXISTS school_week_items_school_access ON public.school_week_items;
 CREATE POLICY school_week_items_school_access ON public.school_week_items FOR SELECT TO authenticated
@@ -340,7 +344,7 @@ USING (public.academic_is_school_member(school_id) AND (is_published OR public.a
 DROP POLICY IF EXISTS school_week_items_manager_write ON public.school_week_items;
 CREATE POLICY school_week_items_manager_write ON public.school_week_items FOR ALL TO authenticated
 USING (public.academic_can_manage(school_id,'manage_weekly_content'))
-WITH CHECK (public.academic_can_manage(school_id,'manage_weekly_content') AND school_id=public.current_user_school_id());
+WITH CHECK (public.is_master_super_admin() OR (public.academic_can_manage(school_id,'manage_weekly_content') AND school_id=public.current_user_school_id()));
 
 DROP POLICY IF EXISTS global_assessments_catalog_read ON public.global_assessments;
 CREATE POLICY global_assessments_catalog_read ON public.global_assessments FOR SELECT TO authenticated
@@ -447,11 +451,12 @@ CREATE POLICY academic_signature_delete ON storage.objects FOR DELETE TO authent
 USING (bucket_id='academic-signatures' AND public.academic_can_manage(public.current_user_school_id(),'manage_signatures'));
 
 -- Accept a published global term into the current school without copying or changing the master template.
-CREATE OR REPLACE FUNCTION public.accept_global_academic_term(p_term_id uuid, p_starts_on date DEFAULT NULL, p_ends_on date DEFAULT NULL)
-RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
+CREATE OR REPLACE FUNCTION public.accept_global_academic_term(p_term_id uuid, p_starts_on date DEFAULT NULL, p_ends_on date DEFAULT NULL, p_school_id uuid DEFAULT NULL)
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $
 DECLARE v_school uuid; v_term public.academic_terms%ROWTYPE; v_id uuid;
 BEGIN
   SELECT school_id INTO v_school FROM public.profiles WHERE id=auth.uid() AND upper(coalesce(status,'ACTIVE'))='ACTIVE';
+  IF public.is_master_super_admin() THEN v_school:=coalesce(p_school_id,v_school); END IF;
   IF v_school IS NULL OR NOT public.academic_can_manage(v_school,'manage_academic_terms') THEN RAISE EXCEPTION 'You are not authorised to receive academic terms for this school.'; END IF;
   SELECT * INTO v_term FROM public.academic_terms WHERE id=p_term_id AND status='PUBLISHED';
   IF NOT FOUND THEN RAISE EXCEPTION 'This academic term is not available for adoption.'; END IF;
@@ -542,7 +547,7 @@ BEGIN
   RETURN jsonb_build_object('score',v_total,'max_score',v.max_score,'percentage',v_pct,'grade',v_grade);
 END; $$;
 
-GRANT EXECUTE ON FUNCTION public.accept_global_academic_term(uuid,date,date) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.accept_global_academic_term(uuid,date,date,uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.start_school_assessment(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.submit_school_assessment(uuid,jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.teacher_grade_assessment_attempt(uuid,numeric,text) TO authenticated;
