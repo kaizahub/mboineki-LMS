@@ -148,6 +148,25 @@ CREATE TABLE IF NOT EXISTS public.school_assessments (
 );
 CREATE INDEX IF NOT EXISTS school_assessments_school_status_idx ON public.school_assessments(school_id,status);
 
+CREATE TABLE IF NOT EXISTS public.school_week_items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_id uuid NOT NULL REFERENCES public.schools(id) ON DELETE CASCADE,
+  school_academic_term_id uuid NOT NULL REFERENCES public.school_academic_terms(id) ON DELETE CASCADE,
+  week_number integer NOT NULL CHECK (week_number > 0),
+  parent_id uuid REFERENCES public.school_week_items(id) ON DELETE CASCADE,
+  item_type text NOT NULL DEFAULT 'LESSON' CHECK (item_type IN ('SECTION','LESSON','READING','VIDEO','AUDIO','DISCUSSION','ASSIGNMENT','QUIZ','LIVE_SESSION','HTML')),
+  title text NOT NULL,
+  content_html text NOT NULL DEFAULT '',
+  resource_url text,
+  is_required boolean NOT NULL DEFAULT false,
+  is_published boolean NOT NULL DEFAULT false,
+  sort_order integer NOT NULL DEFAULT 0,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS school_week_items_tree_idx ON public.school_week_items(school_academic_term_id,week_number,parent_id,sort_order);
+
 CREATE TABLE IF NOT EXISTS public.assessment_attempts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   school_id uuid NOT NULL REFERENCES public.schools(id) ON DELETE CASCADE,
@@ -157,6 +176,8 @@ CREATE TABLE IF NOT EXISTS public.assessment_attempts (
   status text NOT NULL DEFAULT 'IN_PROGRESS' CHECK (status IN ('IN_PROGRESS','PENDING_REVIEW','GRADED','VOID')),
   responses jsonb NOT NULL DEFAULT '[]'::jsonb,
   score numeric(10,2),
+  objective_score numeric(10,2) NOT NULL DEFAULT 0,
+  written_score numeric(10,2) NOT NULL DEFAULT 0,
   max_score numeric(10,2),
   percentage numeric(6,2),
   grade text,
@@ -170,6 +191,16 @@ CREATE TABLE IF NOT EXISTS public.assessment_attempts (
 CREATE INDEX IF NOT EXISTS assessment_attempts_learner_idx ON public.assessment_attempts(school_id,learner_id,submitted_at DESC);
 CREATE INDEX IF NOT EXISTS assessment_attempts_assessment_idx ON public.assessment_attempts(school_assessment_id,status);
 
+CREATE TABLE IF NOT EXISTS public.school_assessment_rubrics (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  school_assessment_id uuid NOT NULL REFERENCES public.school_assessments(id) ON DELETE CASCADE,
+  question_id uuid NOT NULL REFERENCES public.assessment_questions(id) ON DELETE CASCADE,
+  rubric jsonb NOT NULL DEFAULT '{}'::jsonb,
+  marks numeric(8,2) NOT NULL DEFAULT 1 CHECK (marks > 0),
+  created_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(school_assessment_id,question_id)
+);
 CREATE TABLE IF NOT EXISTS public.academic_grade_scales (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   school_id uuid NOT NULL REFERENCES public.schools(id) ON DELETE CASCADE UNIQUE,
@@ -257,6 +288,8 @@ ALTER TABLE public.academic_term_weeks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.academic_week_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.school_academic_terms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.school_week_overrides ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.school_week_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.school_assessment_rubrics ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.global_assessments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.global_assessment_targets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.assessment_questions ENABLE ROW LEVEL SECURITY;
@@ -301,6 +334,14 @@ CREATE POLICY school_week_overrides_school_access ON public.school_week_override
 USING (EXISTS (SELECT 1 FROM public.school_academic_terms st WHERE st.id=school_academic_term_id AND public.academic_is_school_member(st.school_id)))
 WITH CHECK (EXISTS (SELECT 1 FROM public.school_academic_terms st WHERE st.id=school_academic_term_id AND public.academic_can_manage(st.school_id,'manage_weekly_content')));
 
+DROP POLICY IF EXISTS school_week_items_school_access ON public.school_week_items;
+CREATE POLICY school_week_items_school_access ON public.school_week_items FOR SELECT TO authenticated
+USING (public.academic_is_school_member(school_id) AND (is_published OR public.academic_can_manage(school_id,'manage_weekly_content')));
+DROP POLICY IF EXISTS school_week_items_manager_write ON public.school_week_items;
+CREATE POLICY school_week_items_manager_write ON public.school_week_items FOR ALL TO authenticated
+USING (public.academic_can_manage(school_id,'manage_weekly_content'))
+WITH CHECK (public.academic_can_manage(school_id,'manage_weekly_content') AND school_id=public.current_user_school_id());
+
 DROP POLICY IF EXISTS global_assessments_catalog_read ON public.global_assessments;
 CREATE POLICY global_assessments_catalog_read ON public.global_assessments FOR SELECT TO authenticated
 USING (status='PUBLISHED' AND (public.is_master_super_admin() OR EXISTS (SELECT 1 FROM public.global_assessment_targets x WHERE x.assessment_id=id AND x.school_id=public.current_user_school_id() AND x.published)))
@@ -336,6 +377,11 @@ DROP POLICY IF EXISTS school_assessments_manager_write ON public.school_assessme
 CREATE POLICY school_assessments_manager_write ON public.school_assessments FOR ALL TO authenticated
 USING (public.academic_can_manage(school_id,'manage_assessments'))
 WITH CHECK (public.academic_can_manage(school_id,'manage_assessments'));
+
+DROP POLICY IF EXISTS school_assessment_rubrics_school_access ON public.school_assessment_rubrics;
+CREATE POLICY school_assessment_rubrics_school_access ON public.school_assessment_rubrics FOR ALL TO authenticated
+USING (EXISTS (SELECT 1 FROM public.school_assessments sa WHERE sa.id=school_assessment_id AND public.academic_can_manage(sa.school_id,'manage_assessments')))
+WITH CHECK (EXISTS (SELECT 1 FROM public.school_assessments sa WHERE sa.id=school_assessment_id AND public.academic_can_manage(sa.school_id,'manage_assessments')));
 
 DROP POLICY IF EXISTS assessment_attempts_read ON public.assessment_attempts;
 CREATE POLICY assessment_attempts_read ON public.assessment_attempts FOR SELECT TO authenticated
@@ -473,7 +519,7 @@ BEGIN
   SELECT r->>'grade' INTO v_grade FROM public.academic_grade_scales g, jsonb_array_elements(g.grade_rules) r
   WHERE g.school_id=v_attempt.school_id AND v_percentage>=coalesce((r->>'min')::numeric,0)
   ORDER BY (r->>'min')::numeric DESC LIMIT 1;
-  UPDATE public.assessment_attempts SET responses=p_responses,score=v_score,max_score=v_max,percentage=v_percentage,grade=v_grade,
+  UPDATE public.assessment_attempts SET responses=p_responses,score=v_score,objective_score=v_score,max_score=v_max,percentage=v_percentage,grade=v_grade,
     status=CASE WHEN v_pending THEN 'PENDING_REVIEW' ELSE 'GRADED' END,submitted_at=now(),
     feedback=CASE WHEN v_pending THEN 'Objective questions have been auto-marked. Written responses are awaiting teacher review.' ELSE 'Automatically graded.' END
   WHERE id=v_attempt.id;
@@ -482,17 +528,18 @@ END; $$;
 
 CREATE OR REPLACE FUNCTION public.teacher_grade_assessment_attempt(p_attempt_id uuid,p_written_score numeric,p_feedback text DEFAULT '')
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
-DECLARE v public.assessment_attempts%ROWTYPE; v_pct numeric; v_grade text;
+DECLARE v public.assessment_attempts%ROWTYPE; v_pct numeric; v_grade text; v_total numeric;
 BEGIN
   SELECT * INTO v FROM public.assessment_attempts WHERE id=p_attempt_id FOR UPDATE;
   IF NOT FOUND OR NOT public.academic_can_manage(v.school_id,'manage_results') THEN RAISE EXCEPTION 'You are not authorised to grade this attempt.'; END IF;
-  IF v.status NOT IN ('PENDING_REVIEW','GRADED') OR p_written_score<0 OR p_written_score>v.max_score THEN RAISE EXCEPTION 'Enter a valid written-response score.'; END IF;
-  v_pct:=round(p_written_score/v.max_score*100,2);
+  IF v.status NOT IN ('PENDING_REVIEW','GRADED') OR p_written_score<0 OR p_written_score>(v.max_score-v.objective_score) THEN RAISE EXCEPTION 'Enter a valid written-response score within the remaining marks.'; END IF;
+  v_total:=v.objective_score+p_written_score;
+  v_pct:=round(v_total/v.max_score*100,2);
   SELECT r->>'grade' INTO v_grade FROM public.academic_grade_scales g, jsonb_array_elements(g.grade_rules) r
   WHERE g.school_id=v.school_id AND v_pct>=coalesce((r->>'min')::numeric,0)
   ORDER BY (r->>'min')::numeric DESC LIMIT 1;
-  UPDATE public.assessment_attempts SET score=p_written_score,percentage=v_pct,grade=v_grade,status='GRADED',feedback=left(coalesce(p_feedback,''),2000),graded_by=auth.uid(),graded_at=now() WHERE id=v.id;
-  RETURN jsonb_build_object('score',p_written_score,'max_score',v.max_score,'percentage',v_pct,'grade',v_grade);
+  UPDATE public.assessment_attempts SET written_score=p_written_score,score=v_total,percentage=v_pct,grade=v_grade,status='GRADED',feedback=left(coalesce(p_feedback,''),2000),graded_by=auth.uid(),graded_at=now() WHERE id=v.id;
+  RETURN jsonb_build_object('score',v_total,'max_score',v.max_score,'percentage',v_pct,'grade',v_grade);
 END; $$;
 
 GRANT EXECUTE ON FUNCTION public.accept_global_academic_term(uuid,date,date) TO authenticated;
@@ -500,6 +547,7 @@ GRANT EXECUTE ON FUNCTION public.start_school_assessment(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.submit_school_assessment(uuid,jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.teacher_grade_assessment_attempt(uuid,numeric,text) TO authenticated;
 
+COMMENT ON TABLE public.school_week_items IS 'Tenant-owned weekly learning content with hierarchical parent/child units.';
 COMMENT ON TABLE public.academic_week_items IS 'Hierarchical weekly course content; item_type SECTION supports nested week divisions and child learning activities.';
 COMMENT ON COLUMN public.academic_week_items.content_html IS 'HTML lesson body. Client rendering must apply a strict allow-list sanitizer before inserting into the DOM.';
 COMMENT ON TABLE public.academic_signatories IS 'School-authorised signatories; signature images are stored privately in academic-signatures.';
