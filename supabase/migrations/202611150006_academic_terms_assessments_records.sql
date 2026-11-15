@@ -607,7 +607,9 @@ BEGIN
     v_max:=v_max+v_marks;
     SELECT value INTO a FROM jsonb_array_elements(p_responses) WHERE value->>'question_id'=q.id::text LIMIT 1;
     v_points:=0;
-    IF q.question_type IN ('SINGLE_CHOICE','TRUE_FALSE') THEN
+    IF q.question_type='TRUE_FALSE' THEN
+      IF a IS NOT NULL AND lower(a->>'answer')=lower(q.correct_answer#>>'{}') THEN v_points:=v_marks; END IF;
+    ELSIF q.question_type='SINGLE_CHOICE' THEN
       IF a IS NOT NULL AND a->'answer'=q.correct_answer THEN v_points:=v_marks; END IF;
     ELSIF q.question_type='MULTIPLE_CHOICE' THEN
       IF jsonb_typeof(a->'answer')='array' AND jsonb_typeof(q.correct_answer)='array'
