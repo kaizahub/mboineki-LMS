@@ -646,7 +646,7 @@ DECLARE v public.assessment_attempts%ROWTYPE; v_pct numeric; v_grade text; v_tot
 BEGIN
   SELECT * INTO v FROM public.assessment_attempts WHERE id=p_attempt_id FOR UPDATE;
   IF NOT FOUND OR NOT public.academic_can_manage(v.school_id,'manage_results') THEN RAISE EXCEPTION 'You are not authorised to grade this attempt.'; END IF;
-  IF v.status NOT IN ('PENDING_REVIEW','GRADED') OR p_written_score<0 OR p_written_score>(v.max_score-v.objective_score) THEN RAISE EXCEPTION 'Enter a valid written-response score within the remaining marks.'; END IF;
+  IF v.status NOT IN ('PENDING_REVIEW','GRADED') OR p_written_score IS NULL OR p_written_score<0 OR p_written_score>(v.max_score-v.objective_score) THEN RAISE EXCEPTION 'Enter a valid written-response score within the remaining marks.'; END IF;
   v_total:=v.objective_score+p_written_score;
   v_pct:=round(v_total/v.max_score*100,2);
   SELECT r->>'grade' INTO v_grade FROM public.academic_grade_scales g, jsonb_array_elements(g.grade_rules) r
