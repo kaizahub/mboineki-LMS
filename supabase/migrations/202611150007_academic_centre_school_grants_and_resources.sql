@@ -100,3 +100,53 @@ USING (
        AND public.academic_can_manage(public.current_user_school_id(),'manage_weekly_content')
   )
 );
+
+-- Reapply the global catalogue policies so non-enabled schools cannot enumerate
+-- academic content through the API before the Master Super Admin grants access.
+DROP POLICY IF EXISTS academic_terms_read ON public.academic_terms;
+CREATE POLICY academic_terms_read ON public.academic_terms FOR SELECT TO authenticated
+USING (public.is_master_super_admin() OR (
+  status='PUBLISHED' AND EXISTS (
+    SELECT 1 FROM public.profiles p
+    WHERE p.id=auth.uid() AND public.academic_school_enabled(p.school_id)
+  )
+));
+DROP POLICY IF EXISTS academic_term_weeks_read ON public.academic_term_weeks;
+CREATE POLICY academic_term_weeks_read ON public.academic_term_weeks FOR SELECT TO authenticated
+USING (EXISTS (
+  SELECT 1 FROM public.academic_terms t
+  WHERE t.id=term_id AND (
+    public.is_master_super_admin() OR (
+      t.status='PUBLISHED' AND EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id=auth.uid() AND public.academic_school_enabled(p.school_id)
+      )
+    )
+  )
+));
+DROP POLICY IF EXISTS academic_week_items_read ON public.academic_week_items;
+CREATE POLICY academic_week_items_read ON public.academic_week_items FOR SELECT TO authenticated
+USING (is_published AND EXISTS (
+  SELECT 1 FROM public.academic_term_weeks w
+  JOIN public.academic_terms t ON t.id=w.term_id
+  WHERE w.id=week_id AND (
+    public.is_master_super_admin() OR (
+      t.status='PUBLISHED' AND EXISTS (
+        SELECT 1 FROM public.profiles p
+        WHERE p.id=auth.uid() AND public.academic_school_enabled(p.school_id)
+      )
+    )
+  )
+));
+
+-- A learner's own report is still school-scoped and must not remain accessible
+-- after the school's Academic Centre grant is revoked.
+DROP POLICY IF EXISTS academic_documents_read ON public.academic_documents;
+CREATE POLICY academic_documents_read ON public.academic_documents FOR SELECT TO authenticated
+USING (
+  public.academic_is_school_member(school_id) AND (
+    learner_id=auth.uid()
+    OR public.academic_can_manage(school_id,'view_academic_results')
+    OR public.academic_can_manage(school_id,'manage_results')
+  )
+);
