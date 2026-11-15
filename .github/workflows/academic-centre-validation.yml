@@ -2,7 +2,7 @@ name: Academic Centre Validation
 
 on:
   push:
-    branches: [feature/academic-terms-assessments-results, fix/academic-centre-weekly-and-assessment-authoring, fix/academic-centre-optional-assessment-and-weekly-repair, feat/consolidated-subject-reports, feat/global-local-content-retention-controls]
+    branches: [feature/academic-terms-assessments-results, fix/academic-centre-weekly-and-assessment-authoring, fix/academic-centre-optional-assessment-and-weekly-repair, feat/consolidated-subject-reports, feat/global-local-content-retention-controls, feat/master-cross-tenant-dashboard-oversight]
     paths:
       - "academic-centre.js"
       - "school-learning-hubs.js"
@@ -16,6 +16,7 @@ on:
       - "tenant-management.js"
       - "supabase/functions/tenant-admin/index.ts"
       - "platform-management.js"
+      - "school-dashboard.js"
       - "index.html"
       - "ACADEMIC_CENTRE_SETUP.md"
       - ".github/workflows/academic-centre-validation.yml"
@@ -55,6 +56,12 @@ jobs:
         run: node --check subject-hierarchy.js
       - name: Check school learning hubs JavaScript syntax
         run: node --check school-learning-hubs.js
+      - name: Check platform management JavaScript syntax
+        run: node --check platform-management.js
+      - name: Check school dashboard JavaScript syntax
+        run: node --check school-dashboard.js
+      - name: Check tenant management JavaScript syntax
+        run: node --check tenant-management.js
       - name: Check patch whitespace
         run: git diff --check origin/main...HEAD
       - name: Check SQL dollar-quote delimiters
