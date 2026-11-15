@@ -162,7 +162,7 @@ WITH CHECK (
   public.is_master_super_admin()
   OR (school_id = public.current_user_school_id()
     AND public.is_active_school_member()
-    AND public.can_access_learning_space(space_id, 'manage'))
+    AND (public.can_access_learning_space(space_id, 'manage') OR public.has_school_permission('approve_content')))
 );
 
 DROP POLICY IF EXISTS learning_space_links_delete ON public.learning_space_links;
