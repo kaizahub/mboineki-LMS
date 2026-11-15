@@ -188,7 +188,7 @@
       }).join("");
       return '<details class="ac-week" open><summary>Week '+w.week_number+' · '+esc(w.title)+' <span class="ac-muted">'+fmt(w.starts_on)+' – '+fmt(w.ends_on)+'</span></summary><div class="ac-week-body">'+(w.objectives?'<p class="ac-muted"><strong>Learning objectives:</strong> '+esc(w.objectives)+'</p>':"")+(tree()||'<p class="ac-muted">No learning divisions have been added to this week yet.</p>')+'<button type="button" class="btn primary" onclick="window.academicAddGlobalItem(\''+w.id+'\')">Add learning activity to this week</button></div></details>';
     }));
-    const termPicker=allTerms.length>1?'<section class="ac-panel"><label>Choose global academic term</label><select onchange="window.academicEditTermWeeks(this.value)">'+allTerms.map(t=>'<option value="'+t.id+'" '+(t.id===term.id?'selected':'')+'>'+esc(t.title)+' · '+esc(t.academic_year)+' · '+esc(t.status)+'</option>').join("")+'</select></section>':"";
+    const termPicker='<section class="ac-panel"><div class="ac-row"><div style="flex:1"><label>Choose global academic term</label><select style="width:100%" onchange="window.academicEditTermWeeks(this.value)">'+allTerms.map(t=>'<option value="'+t.id+'" '+(t.id===term.id?'selected':'')+'">'+esc(t.title)+' · '+esc(t.academic_year)+' · '+esc(t.status)+'</option>').join("")+'</select></div><button type="button" class="btn" onclick="window.academicRefreshWeekly()">Refresh weekly learning</button></div></section>';
     setArea(shell(termPicker+'<section class="ac-panel"><div class="ac-row"><h3>'+esc(term.title)+' · Global weekly outline</h3><span class="ac-pill">'+weeks.length+' weeks</span></div><p class="ac-muted">Expand each week to view its nested divisions, lessons, resources and activities. Add content to the correct week.</p><button type="button" class="btn" onclick="window.academicOpenTab(\'terms\')">Back to academic terms</button><button type="button" class="btn primary" onclick="window.academicGenerateMissingWeeks(\''+termId+'\')">Check / repair missing weeks</button></section><section class="ac-panel"><h3>Teaching weeks</h3>'+rows.join("")+'</section>',"weekly"));
   }
   window.academicEditTermWeeks=async termId=>{
@@ -196,23 +196,9 @@
     catch(e){toast(e.message||"The global weekly outline could not be loaded.","err");}
   };
   window.academicGenerateMissingWeeks=async termId=>{
-    if(!master())return toast("Only the Master Super Admin can generate the global weekly outline.","err");
-    try{
-      const term=await call("academic_terms",sb().from("academic_terms").select("id,starts_on,ends_on").eq("id",termId).single());
-      const existing=await call("academic_term_weeks",sb().from("academic_term_weeks").select("week_number").eq("term_id",termId));
-      if(!term.starts_on||!term.ends_on||term.ends_on<term.starts_on)throw new Error("This term needs valid start and end dates before its weekly outline can be generated.");
-      const existingNumbers=new Set(existing.map(w=>Number(w.week_number)));
-      const start=new Date(term.starts_on+"T00:00:00"),end=new Date(term.ends_on+"T00:00:00");
-      const totalDays=Math.floor((end-start)/86400000)+1,count=Math.max(1,Math.min(52,Math.ceil(totalDays/7))),rows=[];
-      for(let i=0;i<count;i++){
-        if(existingNumbers.has(i+1))continue;
-        const from=new Date(start.getTime()+i*7*86400000),to=new Date(Math.min(end.getTime(),from.getTime()+6*86400000));
-        rows.push({term_id:termId,week_number:i+1,title:"Week "+(i+1),starts_on:from.toISOString().slice(0,10),ends_on:to.toISOString().slice(0,10),sort_order:i+1});
-      }
-      if(!rows.length){toast("All weekly divisions for this term already exist.");return renderGlobalWeekly(termId);}
-      await call("academic_term_weeks",sb().from("academic_term_weeks").upsert(rows,{onConflict:"term_id,week_number",ignoreDuplicates:true}));
-      toast("Generated "+rows.length+" missing weekly divisions; existing weeks and learning activities were preserved.");return renderGlobalWeekly(termId);
-    }catch(e){toast(e.message||"Could not generate the weekly outline.","err");}
+    if(!master())return toast("Only the Root Master Super Admin can repair the global weekly outline.","err");
+    try{const {data,error}=await sb().rpc("repair_global_academic_term_weeks",{p_term_id:termId});if(error)throw error;toast("Weekly outline checked. "+Number(data?.inserted||0)+" missing week(s) created; existing content was preserved.");return await renderGlobalWeekly(termId);}
+    catch(e){toast(e.message||"Could not repair the global weekly outline.","err");}
   };
   window.academicAddGlobalItem=async weekId=>{
     const items=await call("academic_week_items",sb().from("academic_week_items").select("id,title,item_type").eq("week_id",weekId).order("sort_order"));
@@ -282,7 +268,7 @@
     const submissions=(manageWeeks()||manageResults())?await call("academic_activity_submissions",sb().from("academic_activity_submissions").select("id,learner_id,response_text,file_path,submitted_at,status,score,feedback").eq("school_id",schoolId()).order("submitted_at",{ascending:false}).limit(60)):[];
     let people={};if(submissions.length){const ids=[...new Set(submissions.map(x=>x.learner_id))];const rows=await call("profiles",sb().from("profiles").select("id,name,email").in("id",ids));people=Object.fromEntries(rows.map(x=>[x.id,x]));}
     const submissionPanel=(manageWeeks()||manageResults())?'<section class="ac-panel"><h3>Online assignment submissions</h3><div class="ac-list">'+(submissions.map(x=>'<article class="ac-item"><strong>'+esc(people[x.learner_id]?.name||people[x.learner_id]?.email||"Learner")+'</strong><span class="ac-pill">'+esc(x.status)+'</span><p class="ac-muted">'+new Date(x.submitted_at).toLocaleString()+'</p><p>'+esc(x.response_text||"File submission")+'</p>'+(x.file_path?'<button class="btn" onclick="window.academicOpenSubmission(\''+x.id+'\')">Open attachment</button>':"")+(canManageResults()?'<button class="btn primary" onclick="window.academicGradeActivitySubmission(\''+x.id+'\')">Review submission</button>':"")+'</article>').join("")||'<p class="ac-muted">No assignment submissions have been received.</p>')+'</div></section>':"";
-    const termSelector=localTerms.length>1?'<section class="ac-panel"><label>Choose academic term</label><select onchange="window.academicOpenWeeklyForTerm(this.value)">'+localTerms.map(t=>'<option value="'+t.id+'" '+(t.id===term.id?'selected':'')+'>'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("")+'</select></section>':"";
+    const termSelector='<section class="ac-panel"><div class="ac-row"><div style="flex:1"><label>Choose academic term</label><select style="width:100%" onchange="window.academicOpenWeeklyForTerm(this.value)">'+localTerms.map(t=>'<option value="'+t.id+'" '+(t.id===term.id?'selected':'')+'">'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("")+'</select></div><button type="button" class="btn" onclick="window.academicRefreshWeekly()">Refresh weekly learning</button></div></section>';
     const repairButton=manageWeeks()?'<button class="btn primary" onclick="window.academicRepairSchoolWeeks(&quot;'+term.id+'&quot;)">Check / repair missing weeks</button>':"";
     const repair=weeks.length?"":'<section class="ac-panel"><h3>Weekly divisions are missing</h3><p class="ac-muted">This adopted term has no school week records. Existing global weeks can be copied into the school workspace. If the global outline is also empty, the system can safely generate weekly divisions from the school term dates. Existing learning content will not be deleted.</p>'+(manageWeeks()?'<p class="ac-muted">Use the repair control above to restore the missing weekly divisions.</p>':'<p class="ac-muted">Ask an authorised school administrator or teacher to repair the weekly outline.</p>')+'</section>';
     setArea(shell(termSelector+'<section class="ac-panel"><div class="ac-row"><h3>'+esc(term.title)+' · Weekly learning plan</h3>'+repairButton+'</div><p class="ac-muted">Each week is a clear learning division. Add nested HTML sections, lessons, readings, documents, audio, video, links, assignments and pasted content in an orderly hierarchy.</p></section>'+repair+add+'<section class="ac-panel"><h3>Term learning sequence</h3>'+(weekRows||'<p class="ac-muted">No weekly outline has been prepared.</p>')+'</section>'+submissionPanel,"weekly"));
@@ -290,31 +276,9 @@
     await populateSchoolParents(term.id);
   }
   window.academicRepairSchoolWeeks=async termId=>{
-    if(!manageWeeks())return toast("You are not authorised to repair this school's weekly outline.","err");
-    try{
-      const term=await call("school_academic_terms",sb().from("school_academic_terms").select("id,global_term_id,starts_on,ends_on").eq("id",termId).eq("school_id",schoolId()).single());
-      const existing=await call("school_week_overrides",sb().from("school_week_overrides").select("week_number").eq("school_academic_term_id",termId));
-      const existingNumbers=new Set(existing.map(w=>Number(w.week_number)));
-      let source=[];
-      if(term.global_term_id)source=await call("academic_term_weeks",sb().from("academic_term_weeks").select("id,week_number,title,starts_on,ends_on").eq("term_id",term.global_term_id).order("week_number"));
-      let desired=[];
-      if(source.length){
-        desired=source.map(w=>({school_academic_term_id:termId,term_week_id:w.id,week_number:w.week_number,title:w.title,starts_on:w.starts_on,ends_on:w.ends_on}));
-      }else{
-        if(!term.starts_on||!term.ends_on||term.ends_on<term.starts_on)throw new Error("The adopted term needs valid start and end dates before weekly divisions can be generated.");
-        const start=new Date(term.starts_on+"T00:00:00"),end=new Date(term.ends_on+"T00:00:00");
-        const totalDays=Math.floor((end-start)/86400000)+1,count=Math.max(1,Math.min(52,Math.ceil(totalDays/7)));
-        for(let i=0;i<count;i++){
-          const from=new Date(start.getTime()+i*7*86400000),to=new Date(Math.min(end.getTime(),from.getTime()+6*86400000));
-          desired.push({school_academic_term_id:termId,week_number:i+1,title:"Week "+(i+1),starts_on:from.toISOString().slice(0,10),ends_on:to.toISOString().slice(0,10)});
-        }
-      }
-      const rows=desired.filter(w=>!existingNumbers.has(Number(w.week_number)));
-      if(!rows.length){toast("All available weekly divisions already exist.");return renderWeekly(termId);}
-      const {error}=await sb().from("school_week_overrides").upsert(rows,{onConflict:"school_academic_term_id,week_number",ignoreDuplicates:true});if(error)throw error;
-      toast("Repaired "+rows.length+" missing school weekly divisions. Existing rows and learning content were preserved.");
-      return renderWeekly(termId);
-    }catch(error){toast(error.message||"Could not repair the school weekly outline.","err");}
+    if(!manageWeeks())return toast("You are not authorised to repair this school weekly outline.","err");
+    try{const {data,error}=await sb().rpc("repair_school_academic_term_weeks",{p_school_academic_term_id:termId});if(error)throw error;toast("School weekly outline checked. "+Number(data?.inserted||0)+" missing week(s) restored; existing content was preserved.");return await renderWeekly(termId);}
+    catch(error){toast(error.message||"Could not repair the school weekly outline.","err");}
   };
   async function populateSchoolParents(termId){
     const week=Number($("acSchoolWeek")?.value);const select=$("acSchoolParent");if(!select)return;
@@ -595,12 +559,32 @@
     try{const {data,error}=await sb().from("school_academic_centre_access").select("enabled").eq("school_id",sid).maybeSingle();if(error)throw error;return data?.enabled===true;}
     catch(e){console.warn("Academic Centre is not enabled or migration 0007 is missing:",e.message);return false;}
   }
+  window.academicOpenWeekly=async(termId=null)=>{
+    setArea(shell('<section class="ac-panel"><h3>Loading weekly learning...</h3><p class="ac-muted">Checking available academic terms and teaching weeks.</p></section>',"weekly"));
+    try{
+      if(master()){
+        const terms=await loadTerms();
+        if(!terms.length){setArea(shell('<section class="ac-panel"><h3>No global academic term is available</h3><p class="ac-muted">Create a global academic term first. Weekly divisions belong to an academic term.</p><button type="button" class="btn primary" onclick="window.academicOpenTab(\'terms\')">Create / view academic terms</button></section>',"weekly"));return;}
+        const selected=terms.find(t=>t.id===termId)||terms[0];
+        return await renderGlobalWeekly(selected.id);
+      }
+      const terms=await loadSchoolTerms();
+      if(!terms.length){setArea(shell('<section class="ac-panel"><h3>No academic term has been adopted by this school</h3><p class="ac-muted">The Root Master Super Admin must publish a term and the school must receive it before weekly learning can be displayed.</p><button type="button" class="btn" onclick="window.academicOpenTab(\'terms\')">View adopted terms</button></section>',"weekly"));return;}
+      const selected=terms.find(t=>t.id===termId)||terms[0];
+      return await renderWeekly(selected.id);
+    }catch(error){
+      console.error("Academic Centre weekly learning:",error);
+      setArea(shell('<section class="ac-panel"><h3>Weekly learning could not be opened</h3><p class="ac-muted">'+esc(error?.message||"The weekly learning request failed.")+'</p><button type="button" class="btn primary" onclick="window.academicOpenWeekly()">Try again</button><button type="button" class="btn" onclick="window.academicOpenTab(\'terms\')">Open academic terms</button><p class="ac-muted">Confirm migrations 0006-0009, the school grant and delegated permissions.</p></section>',"weekly"));
+      toast(error?.message||"Weekly learning could not be opened.","err");
+    }
+  };
+  window.academicRefreshWeekly=()=>window.academicOpenWeekly();
   window.academicOpenTab=async tab=>{
     try{
       if(!tabAllowed(tab))return toast("Your account has not been authorised to access this Academic Centre section.","err");
       if(tab==="overview")return renderOverview();
       if(tab==="terms")return renderTerms();
-      if(tab==="weekly"){if(master()){const terms=await loadTerms();return terms.length?renderGlobalWeekly(terms[0].id):renderTerms();}const terms=await loadSchoolTerms();return terms.length?renderWeekly(terms[0].id):renderTerms();}
+      if(tab==="weekly")return window.academicOpenWeekly();
       if(tab==="assessments")return learner()?renderLearnerAssessments():renderAssessments();
       if(tab==="results")return renderResults();
       if(tab==="signatures")return renderSignatures();
