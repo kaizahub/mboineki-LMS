@@ -37,6 +37,44 @@ Teacher permissions are separately delegated by the Master Super Admin through t
 5. Create a global assessment, add its question array and select the schools that may receive it.
 6. Publish the assessment after assigning at least one school.
 
+### Question format
+
+The global examination builder accepts a JSON array. For example:
+
+```json
+[
+  {
+    "question_type": "SINGLE_CHOICE",
+    "prompt_html": "<p>Which particle has a negative charge?</p>",
+    "options": [
+      {"value": "proton", "label": "Proton"},
+      {"value": "electron", "label": "Electron"},
+      {"value": "neutron", "label": "Neutron"}
+    ],
+    "correct_answer": "electron",
+    "marks": 1
+  },
+  {
+    "question_type": "SHORT_ANSWER",
+    "prompt_html": "<p>Define diffusion.</p>",
+    "correct_answer": {"text": "movement of particles from high to low concentration"},
+    "rubric": {
+      "criteria": [
+        {"points": 2, "keywords": ["high to low concentration"]}
+      ]
+    },
+    "marks": 2
+  },
+  {
+    "question_type": "ESSAY",
+    "prompt_html": "<p>Explain two applications of diffusion.</p>",
+    "marks": 5
+  }
+]
+```
+
+Supported question types are `SINGLE_CHOICE`, `MULTIPLE_CHOICE`, `TRUE_FALSE`, `SHORT_ANSWER` and `ESSAY`. For a multiple-choice answer, `correct_answer` is an array of option values. A school teacher may override marks and short-answer rubric criteria for that school's received examination.
+
 ### School administrator
 
 1. Open **Academic Centre → Academic terms** and receive the published term.
