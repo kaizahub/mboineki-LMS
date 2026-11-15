@@ -200,6 +200,7 @@ CREATE TABLE IF NOT EXISTS public.assessment_attempts (
   max_score numeric(10,2),
   percentage numeric(6,2),
   grade text,
+  passed boolean,
   feedback text,
   started_at timestamptz NOT NULL DEFAULT now(),
   submitted_at timestamptz,
@@ -497,7 +498,7 @@ VALUES ('academic-submissions','academic-submissions',false,104857600,ARRAY[
   'application/vnd.ms-powerpoint','application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'text/plain','image/png','image/jpeg','image/webp','audio/mpeg','audio/mp4','video/mp4','video/webm'
 ])
-ON CONFLICT (id) DO UPDATE SET public=false,file_size_limit=104857600;
+ON CONFLICT (id) DO UPDATE SET public=false,file_size_limit=104857600,allowed_mime_types=EXCLUDED.allowed_mime_types;
 
 DROP POLICY IF EXISTS academic_submission_upload ON storage.objects;
 CREATE POLICY academic_submission_upload ON storage.objects FOR INSERT TO authenticated
@@ -582,12 +583,12 @@ END; $$;
 
 CREATE OR REPLACE FUNCTION public.submit_school_assessment(p_attempt_id uuid,p_responses jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
-DECLARE v_attempt public.assessment_attempts%ROWTYPE; v_global_id uuid; v_score numeric:=0; v_max numeric:=0; v_pending boolean:=false; q record; a jsonb; v_answer text; v_key text; v_points numeric; c jsonb; v_grade text; v_percentage numeric; v_rubric jsonb; v_marks numeric; v_duration integer;
+DECLARE v_attempt public.assessment_attempts%ROWTYPE; v_global_id uuid; v_score numeric:=0; v_max numeric:=0; v_pending boolean:=false; q record; a jsonb; v_answer text; v_key text; v_points numeric; c jsonb; v_grade text; v_percentage numeric; v_rubric jsonb; v_marks numeric; v_duration integer; v_pass_mark numeric;
 BEGIN
   SELECT * INTO v_attempt FROM public.assessment_attempts WHERE id=p_attempt_id AND learner_id=auth.uid() AND status='IN_PROGRESS' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'This assessment attempt is not active or does not belong to you.'; END IF;
   IF jsonb_typeof(p_responses)<>'array' THEN RAISE EXCEPTION 'Assessment responses must be an array.'; END IF;
-  SELECT global_assessment_id,duration_minutes INTO v_global_id,v_duration FROM public.school_assessments WHERE id=v_attempt.school_assessment_id AND school_id=v_attempt.school_id;
+  SELECT global_assessment_id,duration_minutes,pass_mark INTO v_global_id,v_duration,v_pass_mark FROM public.school_assessments WHERE id=v_attempt.school_assessment_id AND school_id=v_attempt.school_id;
   IF v_duration IS NOT NULL AND now()>v_attempt.started_at + make_interval(mins=>v_duration) THEN RAISE EXCEPTION 'The assessment time limit has expired. Contact your teacher if you experienced a technical interruption.'; END IF;
   FOR q IN SELECT * FROM public.assessment_questions WHERE assessment_id=v_global_id LOOP
     SELECT coalesce((SELECT rubric FROM public.school_assessment_rubrics WHERE school_assessment_id=v_attempt.school_assessment_id AND question_id=q.id),q.rubric),
@@ -621,7 +622,7 @@ BEGIN
   WHERE g.school_id=v_attempt.school_id AND v_percentage>=coalesce((r->>'min')::numeric,0)
   ORDER BY (r->>'min')::numeric DESC LIMIT 1;
   UPDATE public.assessment_attempts SET responses=p_responses,score=v_score,objective_score=v_score,max_score=v_max,percentage=v_percentage,grade=v_grade,
-    status=CASE WHEN v_pending THEN 'PENDING_REVIEW' ELSE 'GRADED' END,submitted_at=now(),
+    status=CASE WHEN v_pending THEN 'PENDING_REVIEW' ELSE 'GRADED' END,passed=(v_percentage>=v_pass_mark),submitted_at=now(),
     feedback=CASE WHEN v_pending THEN 'Objective questions have been auto-marked. Written responses are awaiting teacher review.' ELSE 'Automatically graded.' END
   WHERE id=v_attempt.id;
   RETURN jsonb_build_object('score',v_score,'max_score',v_max,'percentage',v_percentage,'grade',v_grade,'status',CASE WHEN v_pending THEN 'PENDING_REVIEW' ELSE 'GRADED' END);
@@ -639,7 +640,7 @@ BEGIN
   SELECT r->>'grade' INTO v_grade FROM public.academic_grade_scales g, jsonb_array_elements(g.grade_rules) r
   WHERE g.school_id=v.school_id AND v_pct>=coalesce((r->>'min')::numeric,0)
   ORDER BY (r->>'min')::numeric DESC LIMIT 1;
-  UPDATE public.assessment_attempts SET written_score=p_written_score,score=v_total,percentage=v_pct,grade=v_grade,status='GRADED',feedback=left(coalesce(p_feedback,''),2000),graded_by=auth.uid(),graded_at=now() WHERE id=v.id;
+  UPDATE public.assessment_attempts SET written_score=p_written_score,score=v_total,percentage=v_pct,grade=v_grade,passed=(v_pct >= (SELECT pass_mark FROM public.school_assessments WHERE id=v.school_assessment_id)),status='GRADED',feedback=left(coalesce(p_feedback,''),2000),graded_by=auth.uid(),graded_at=now() WHERE id=v.id;
   RETURN jsonb_build_object('score',v_total,'max_score',v.max_score,'percentage',v_pct,'grade',v_grade);
 END; $$;
 
