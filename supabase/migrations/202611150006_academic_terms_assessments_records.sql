@@ -236,12 +236,12 @@ SELECT id FROM public.schools
 ON CONFLICT (school_id) DO NOTHING;
 
 CREATE OR REPLACE FUNCTION public.academic_create_default_grade_scale()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 BEGIN
   INSERT INTO public.academic_grade_scales(school_id)
   VALUES(NEW.id) ON CONFLICT (school_id) DO NOTHING;
   RETURN NEW;
-END; $;
+END; $$;
 DROP TRIGGER IF EXISTS academic_default_grade_scale_after_school_insert ON public.schools;
 CREATE TRIGGER academic_default_grade_scale_after_school_insert
 AFTER INSERT ON public.schools
@@ -538,7 +538,7 @@ USING (bucket_id='academic-signatures' AND public.academic_can_manage(public.cur
 
 -- Accept a published global term into the current school without copying or changing the master template.
 CREATE OR REPLACE FUNCTION public.accept_global_academic_term(p_term_id uuid, p_starts_on date DEFAULT NULL, p_ends_on date DEFAULT NULL, p_school_id uuid DEFAULT NULL)
-RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $
+RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE v_school uuid; v_term public.academic_terms%ROWTYPE; v_id uuid;
 BEGIN
   SELECT school_id INTO v_school FROM public.profiles WHERE id=auth.uid() AND upper(coalesce(status,'ACTIVE'))='ACTIVE';
