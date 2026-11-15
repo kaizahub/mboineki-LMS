@@ -166,6 +166,31 @@
     const add=manageWeeks()?'<section class="ac-panel"><h3>Add school weekly activity</h3><form onsubmit="return window.academicSaveSchoolItem(event,\''+term.id+'\')"><div class="ac-grid"><div class="ac-field"><label>Week</label><select id="acSchoolWeek">'+weeks.map(w=>'<option value="'+w.week_number+'">Week '+w.week_number+' · '+esc(w.title)+'</option>').join("")+'</select></div><div class="ac-field"><label>Title</label><input id="acSchoolItemTitle" required></div><div class="ac-field"><label>Activity type</label><select id="acSchoolItemType"><option>SECTION</option><option>LESSON</option><option>READING</option><option>VIDEO</option><option>AUDIO</option><option>DISCUSSION</option><option>ASSIGNMENT</option><option>QUIZ</option><option>LIVE_SESSION</option><option>HTML</option></select></div><div class="ac-field"><label>Parent item ID (optional)</label><input id="acSchoolParent"></div><div class="ac-field"><label>Resource URL (optional)</label><input id="acSchoolUrl" type="url"></div></div><div class="ac-field"><label>HTML learning content</label><textarea id="acSchoolHtml" rows="7"></textarea></div><label><input type="checkbox" id="acSchoolPublish"> Publish to learners immediately</label><button class="btn primary">Add weekly activity</button></form></section>':'';
     setArea(shell('<section class="ac-panel"><h3>'+esc(term.title)+' · Weekly learning plan</h3><p class="ac-muted">Each week is a learning division containing nested lessons, readings, videos, audio, discussions, assignments and other activities. Your institution may add its own school-specific content.</p></section>'+add+'<section class="ac-panel"><h3>Term learning sequence</h3>'+(weekRows||'<p class="ac-muted">No weekly outline has been prepared.</p>')+'</section>',"weekly"));
   }
+
+  window.academicOpenAssignment=(termId,weekNumber,itemId,isGlobal)=>{
+    const html="<section class='ac-panel'><h3>Submit weekly assignment</h3><p class='ac-muted'>Submit written work, or attach a document, image, audio or video file. Maximum attachment size: 100 MB.</p><form onsubmit='return window.academicSubmitActivity(event,&quot;"+termId+"&quot;,"+weekNumber+",&quot;"+itemId+"&quot;,"+isGlobal+")'><div class='ac-field'><label>Your response</label><textarea rows='6' placeholder='Write your answer or explain your attachment'></textarea><label>Attachment (optional)</label><input type='file'></div><button class='btn primary'>Submit assignment</button></form></section>";
+    setArea(shell(html,"weekly"));
+  };
+  window.academicSubmitActivity=async(e,termId,weekNumber,itemId,isGlobal)=>{
+    e.preventDefault();let path=null;
+    try{
+      const form=e.target,response=form.querySelector("textarea")?.value.trim()||"",file=form.querySelector("input[type=file]")?.files?.[0];
+      if(!response&&!file)throw new Error("Write a response or attach a file before submitting.");
+      if(file&&file.size>100*1024*1024)throw new Error("Assignment attachments must not exceed 100 MB.");
+      if(file){
+        const safe=file.name.replace(/[^a-z0-9._-]/gi,"_");
+        path=schoolId()+"/"+profile().id+"/"+crypto.randomUUID()+"-"+safe;
+        const up=await sb().storage.from("academic-submissions").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});
+        if(up.error)throw up.error;
+      }
+      const payload={school_id:schoolId(),learner_id:profile().id,response_text:response,file_path:path,
+        global_week_item_id:isGlobal?itemId:null,school_week_item_id:isGlobal?null:itemId};
+      const {error}=await sb().from("academic_activity_submissions").insert(payload);
+      if(error){if(path)await sb().storage.from("academic-submissions").remove([path]);throw error;}
+      toast("Assignment submitted successfully.");renderWeekly(termId);
+    }catch(err){toast(err.message||"Could not submit the assignment.","err");}
+    return false;
+  };
   window.academicOpenWeeklyForTerm=id=>renderWeekly(id);
   window.academicSaveSchoolItem=async(e,termId)=>{e.preventDefault();try{const {error}=await sb().from("school_week_items").insert({school_id:schoolId(),school_academic_term_id:termId,week_number:Number($("acSchoolWeek").value),title:$("acSchoolItemTitle").value.trim(),item_type:$("acSchoolItemType").value,parent_id:$("acSchoolParent").value.trim()||null,resource_url:$("acSchoolUrl").value.trim()||null,content_html:$("acSchoolHtml").value,is_published:$("acSchoolPublish").checked,created_by:profile().id});if(error)throw error;toast("School learning activity saved.");renderWeekly(termId);}catch(e){toast(e.message,"err");}return false;};
   async function renderAssessments(){
