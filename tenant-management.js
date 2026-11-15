@@ -692,7 +692,7 @@
         ${canUpload ? `<section class="panel">
           <h3>Upload learning material</h3>
           <form onsubmit="tenantUploadLearningResource(event,'${escHtml(schoolId)}')">
-            <label>Title</label><input id="resourceTitle" required maxlength="180" placeholder="e.g. Senior Four Chemistry — Acids">
+            <label>Title (optional)</label><input id="resourceTitle" maxlength="180" placeholder="Leave blank to use the file name" placeholder="e.g. Senior Four Chemistry — Acids">
             <label>Description (optional)</label><textarea id="resourceDescription" rows="2" maxlength="2000"></textarea>
             <label>Education level (optional)</label><select id="resourceLevel" onchange="tenantFilterResourceSubjects()">${levelOptions}</select>
             <label>Class (optional)</label><select id="resourceClass" onchange="tenantFilterResourceSubjects(true)">${classOptions}</select>
