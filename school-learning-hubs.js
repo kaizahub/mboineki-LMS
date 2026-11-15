@@ -181,10 +181,11 @@
   async function openSpace(id,spaceId){
     if(!master()&&id!==state().profile?.school_id)return notify("Access to this school is not authorised.","err");
     const space=await sb().from("global_learning_spaces").select("*").eq("id",spaceId).single();if(space.error)return notify(space.error.message,"err");
-    let fileQuery=sb().from("content_resources").select("id,school_id,uploaded_by,uploaded_by_master,title,description,category,file_name,storage_path,mime_type,file_size,status,subject_id,education_level_id,class_id").eq("space_id",spaceId);
+    let fileQuery=sb().from("content_resources").select("id,school_id,uploaded_by,uploaded_by_master,title,description,category,file_name,storage_path,mime_type,file_size,status,subject_id,education_level_id,class_id");
     if(space.data.school_id===null)fileQuery=fileQuery.or("school_id.eq."+id+",school_id.is.null");
     else fileQuery=fileQuery.eq("school_id",id);
     if(space.data.slug==="digital-library")fileQuery=fileQuery.or("space_id.eq."+spaceId+",space_id.is.null");
+    else fileQuery=fileQuery.eq("space_id",spaceId);
     const linkQuery=sb().from("learning_space_links").select("id,school_id,created_by,created_by_master,title,description,url,link_type,status,subject_id,education_level_id,class_id").eq("space_id",spaceId);
     const scopedLinkQuery=space.data.school_id===null?linkQuery.or("school_id.eq."+id+",school_id.is.null"):linkQuery.eq("school_id",id);
     const [files,links,subjectResult]=await Promise.all([
