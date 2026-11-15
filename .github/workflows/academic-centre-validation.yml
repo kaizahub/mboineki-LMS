@@ -63,6 +63,21 @@ jobs:
         run: node --check school-dashboard.js
       - name: Check tenant management JavaScript syntax
         run: node --check tenant-management.js
+      - name: Check Master account selector scope
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const source = fs.readFileSync('tenant-management.js', 'utf8');
+          const schoolStart = source.indexOf('const schoolCards =');
+          const schoolEnd = source.indexOf('const schoolDetails =', schoolStart);
+          if (schoolStart < 0 || schoolEnd < 0) throw new Error('School dashboard card block was not found.');
+          const schoolCards = source.slice(schoolStart, schoolEnd);
+          if (/\\bp\\./.test(schoolCards)) throw new Error('Account-row variable p must not be referenced inside school dashboard cards.');
+          const targetDeclaration = source.indexOf('const targetUserId =');
+          const accountRows = source.indexOf('const accountRows =');
+          if (targetDeclaration < 0 || accountRows < 0 || targetDeclaration > accountRows) throw new Error('Selected account must be declared before account rows are rendered.');
+          console.log('Master account selector scope checks passed.');
+          NODE
       - name: Check patch whitespace
         run: git diff --check origin/main...HEAD
       - name: Check SQL dollar-quote delimiters
