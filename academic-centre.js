@@ -1,4 +1,5 @@
 /* Mboineki LMS — Academic Centre.
+   Build validation refresh.
    Global terms, nested weekly learning, online assessments, automatic grading,
    school grading scales, digital signatures and printable academic records. */
 (() => {
