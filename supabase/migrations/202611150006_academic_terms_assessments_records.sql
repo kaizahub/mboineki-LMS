@@ -657,7 +657,7 @@ BEGIN
 END; $$;
 
 CREATE OR REPLACE FUNCTION public.grade_academic_activity_submission(p_submission_id uuid,p_score numeric DEFAULT NULL,p_feedback text DEFAULT '')
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE v public.academic_activity_submissions%ROWTYPE;
 BEGIN
   SELECT * INTO v FROM public.academic_activity_submissions WHERE id=p_submission_id FOR UPDATE;
