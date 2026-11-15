@@ -225,7 +225,10 @@
     try{
       const up=await sb().storage.from("school-content").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});if(up.error)throw up.error;
       const publish=master()||has("publish_content");
-      const saved=await sb().from("content_resources").insert({school_id:id,uploaded_by:user,space_id:spaceId,title,description:$("hubFileDescription").value.trim()||null,category:$("hubFileCategory").value||"GENERAL",class_id:$("hubFileClass").value||null,subject_id:$("hubFileSubject").value||null,file_name:file.name,storage_path:path,mime_type:file.type||"application/octet-stream",file_size:file.size,status:publish?"APPROVED":"PENDING",published_at:publish?new Date().toISOString():null});
+      const selectedSubject=subjects.find(x=>x.id===$("hubFileSubject").value);
+      const selectedClassId=$("hubFileClass").value||selectedSubject?.class_id||null;
+      const selectedClass=classesResult.data?.find(x=>x.id===selectedClassId);
+      const saved=await sb().from("content_resources").insert({school_id:id,uploaded_by:user,space_id:spaceId,title,description:$("hubFileDescription").value.trim()||null,category:$("hubFileCategory").value||"GENERAL",education_level_id:selectedClass?.level_id||null,class_id:selectedClassId,subject_id:$("hubFileSubject").value||null,file_name:file.name,storage_path:path,mime_type:file.type||"application/octet-stream",file_size:file.size,status:publish?"APPROVED":"PENDING",published_at:publish?new Date().toISOString():null});
       if(saved.error){await sb().storage.from("school-content").remove([path]);throw saved.error;}
       notify(publish?"Resource uploaded and published.":"Resource submitted for approval.");await openSpace(id,spaceId);
     }catch(error){notify(error.message||"Upload failed.","err");}
@@ -235,7 +238,10 @@
     event.preventDefault();if(!has("upload_content"))return notify("Upload permission is required.","err");
     const url=$("hubLinkUrl").value.trim();if(!/^https:\/\//i.test(url))return notify("Only secure HTTPS links are accepted.","err");
     const publish=master()||has("publish_content");
-    const {error}=await sb().from("learning_space_links").insert({school_id:id,space_id:spaceId,title:$("hubLinkTitle").value.trim(),description:$("hubLinkDescription").value.trim()||null,url,link_type:$("hubLinkType").value||"REFERENCE",class_id:$("hubLinkClass").value||null,subject_id:$("hubLinkSubject").value||null,status:publish?"APPROVED":"PENDING",created_by:state().profile.id});
+    const selectedSubject=subjects.find(x=>x.id===$("hubLinkSubject").value);
+    const selectedClassId=$("hubLinkClass").value||selectedSubject?.class_id||null;
+    const selectedClass=classesResult.data?.find(x=>x.id===selectedClassId);
+    const {error}=await sb().from("learning_space_links").insert({school_id:id,space_id:spaceId,title:$("hubLinkTitle").value.trim(),description:$("hubLinkDescription").value.trim()||null,url,link_type:$("hubLinkType").value||"REFERENCE",education_level_id:selectedClass?.level_id||null,class_id:selectedClassId,subject_id:$("hubLinkSubject").value||null,status:publish?"APPROVED":"PENDING",created_by:state().profile.id});
     if(error)return notify(error.message,"err");notify(publish?"Online resource added.":"Online resource submitted for approval.");await openSpace(id,spaceId);
   };
 
