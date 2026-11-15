@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 let BW=1600,BH=900;const SECTION_WIDTH=1600,MAX_BOARD_WIDTH=16000,MAX_BOARD_HEIGHT=9000,MAX_BOARD_PIXELS=32000000,BUCKET='classroom-assets',MAX_FILE=100*1024*1024;
-let canvas,ctx,toolbar,stage,channel,mapInstance=null,mapMarker=null,documentEditor=null,documentSyncTimer=null,graphPanel=null;
+let canvas,ctx,toolbar,stage,channel,mapInstance=null,mapMarker=null,documentEditor=null,documentSyncTimer=null,graphPanel=null,pendingRemoteDocument=null,documentLastLocalEditAt=0;
 let operations=[],redo=[],activeTool='pen',colour='#172033',width=4,bg='plain',draft=null,drawing=false;
 let resources=[],activeResource=null,remoteDrafts=new Map(),imageCache=new Map(),activeDraftId=null,lastBoardPoint={x:180,y:140},selectedOperationIndex=-1,clipboardOperation=null,participantsPanel=null;
 
@@ -211,7 +211,7 @@ function receiveBoard(message){
  const p=message?.payload;if(!p)return;
  if(p.type==='resize'&&p.boardWidth){setBoardWidth(p.boardWidth,false,false);}
  if(p.type==='resize'&&p.boardHeight){setBoardHeight(p.boardHeight,false,false);}
- if(p.type==='document'&&typeof p.html==='string'&&documentEditor){const safe=sanitizeEditorHtml(p.html);if(safe!==documentEditor.innerHTML)documentEditor.innerHTML=safe;}
+ if(p.type==='document'&&typeof p.html==='string'&&documentEditor){const safe=sanitizeEditorHtml(p.html);if(safe!==documentEditor.innerHTML){if(documentEditor.matches(':focus')){pendingRemoteDocument={html:safe,receivedAt:Date.now()};const status=el('classroomDocumentStatus');if(status)status.textContent='A participant has updated the page; your cursor is protected';}else{documentEditor.innerHTML=safe;pendingRemoteDocument=null;}}}
  if(p.type==='background'&&p.background){bg=p.background;const select=el('classroomBackground');if(select)select.value=bg;render();}
  if(p.type==='draft'&&p.draftId&&p.operation){remoteDrafts.set(p.draftId,p.operation);render();}
  if(p.type==='draft-end'&&p.draftId){remoteDrafts.delete(p.draftId);render();}
@@ -309,12 +309,13 @@ function buildDocumentEditor(){
  });
  tools.addEventListener('change',e=>{const command=e.target.dataset.command;if(!command)return;run(command,e.target.value);});
  documentEditor.addEventListener('input',scheduleDocumentSync);
- documentEditor.addEventListener('blur',()=>{const clean=sanitizeEditorHtml(documentEditor.innerHTML);if(clean!==documentEditor.innerHTML)documentEditor.innerHTML=clean;scheduleDocumentSync();});
+ documentEditor.addEventListener('blur',()=>{const pending=pendingRemoteDocument;pendingRemoteDocument=null;if(pending&&documentLastLocalEditAt<=pending.receivedAt){documentEditor.innerHTML=pending.html;const status=el('classroomDocumentStatus');if(status)status.textContent='Updated from classroom';return;}const clean=sanitizeEditorHtml(documentEditor.innerHTML);if(clean!==documentEditor.innerHTML)documentEditor.innerHTML=clean;scheduleDocumentSync();});
  documentEditor.addEventListener('paste',e=>{if(!e.clipboardData)return;const html=e.clipboardData.getData('text/html');if(html){e.preventDefault();const safe=sanitizeEditorHtml(html);document.execCommand('insertHTML',false,safe);scheduleDocumentSync();}});
- el('classroomDocumentImageInput')?.addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;if(!canTeach()){tell('Only authorised tutors or administrators can upload shared page images.','err');return;}if(file.size>8*1024*1024){tell('Page images must be 8 MB or smaller.','err');return;}try{const path=room()+'/'+currentUserId()+'/document-image-'+Date.now()+'-'+file.name.replace(/[^a-z0-9._-]/gi,'_');const up=await sb.storage.from(BUCKET).upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});if(up.error)throw up.error;const signed=await sb.storage.from(BUCKET).createSignedUrl(path,21600);if(signed.error)throw signed.error;documentEditor.focus();document.execCommand('insertImage',false,signed.data.signedUrl);scheduleDocumentSync();}catch(error){console.error('Document image upload failed:',error);tell('Could not upload the page image. Check classroom storage permissions.','err');}finally{e.target.value='';}});
+ el('classroomDocumentImageInput')?.addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;if(!canCollaborate()){tell('You do not have permission to add images to this classroom page.','err');return;}if(file.size>8*1024*1024){tell('Page images must be 8 MB or smaller.','err');return;}try{const path=room()+'/'+currentUserId()+'/document-image-'+Date.now()+'-'+file.name.replace(/[^a-z0-9._-]/gi,'_');const up=await sb.storage.from(BUCKET).upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});if(up.error)throw up.error;const signed=await sb.storage.from(BUCKET).createSignedUrl(path,21600);if(signed.error)throw signed.error;documentEditor.focus();document.execCommand('insertImage',false,signed.data.signedUrl);scheduleDocumentSync();}catch(error){console.error('Document image upload failed:',error);tell('Could not upload the page image. Check classroom storage permissions.','err');}finally{e.target.value='';}});
 }
 function scheduleDocumentSync(){
  if(!documentEditor||!canCollaborate())return;
+ documentLastLocalEditAt=Date.now();
  const status=el('classroomDocumentStatus');if(status)status.textContent='Editing…';
  clearTimeout(documentSyncTimer);documentSyncTimer=setTimeout(()=>{const html=sanitizeEditorHtml(documentEditor.innerHTML);broadcast('classroom-board',{type:'document',html:html});if(status)status.textContent='Shared just now';},350);
 }
