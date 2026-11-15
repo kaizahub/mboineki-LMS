@@ -721,13 +721,13 @@
       if(selected?.dataset.levelId) levelSelect.value=selected.dataset.levelId;
     }
     const selectedLevel=levelSelect?.value||"";
-    const selectedClass=classSelect.value;
     Array.from(classSelect.options).forEach(option=>{
       if(!option.value)return;
       const visible=!selectedLevel||!option.dataset.levelId||option.dataset.levelId===selectedLevel;
       option.hidden=!visible;option.disabled=!visible;
     });
     if(classSelect.selectedOptions[0]?.hidden) classSelect.value="";
+    const selectedClass=classSelect.value;
     Array.from(subjectSelect.options).forEach(option=>{
       if(!option.value)return;
       const visible=(!selectedLevel||!option.dataset.levelId||option.dataset.levelId===selectedLevel)&&(!selectedClass||!option.dataset.classId||option.dataset.classId===selectedClass);
