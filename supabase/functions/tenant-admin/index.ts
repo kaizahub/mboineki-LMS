@@ -350,7 +350,19 @@ Deno.serve(async (req: Request) => {
     const { data: updated, error } = await admin.from("schools")
       .update({ dashboard_enabled: enabled, dashboard_settings: settings, updated_at: new Date().toISOString() })
       .eq("id", schoolId).select("id").maybeSingle();
-    if (error) return json({ error: error.message }, 400);
+    if (error) {
+      const missingDashboardColumn = error.code === "42703" ||
+        /dashboard_enabled|dashboard_settings|column .* does not exist/i.test(error.message || "");
+      return json({
+        error: missingDashboardColumn
+          ? "The live schools table is missing dashboard settings columns. Apply the dashboard settings repair migration, then retry."
+          : error.message,
+        code: error.code || null,
+        details: error.details || null,
+        hint: error.hint || null,
+        action: "update_school_dashboard_settings"
+      }, missingDashboardColumn ? 500 : 400);
+    }
     if (!updated) return json({ error: "The selected school was not found." }, 404);
     await audit(schoolId, "school.dashboard_settings_updated", schoolId, {
       dashboard_enabled: enabled, dashboard_settings: settings
