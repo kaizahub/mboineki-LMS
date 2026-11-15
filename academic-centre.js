@@ -330,7 +330,7 @@
   async function renderLearnerAssessments(){
     const local=await loadSchoolAssessments();const now=Date.now();
     const eligible=local.filter(a=>a.status==="PUBLISHED"&&(!a.available_from||new Date(a.available_from).getTime()<=now)&&(!a.available_until||new Date(a.available_until).getTime()>=now));
-    setArea(shell('<section class="ac-panel"><h3>Available online assessments</h3><p class="ac-muted">Open an examination during its scheduled window. Your attempt is securely associated with your learner account.</p><div class="ac-list">'+eligible.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><p class="ac-muted">'+(a.duration_minutes||"Flexible")+' minutes · '+a.max_attempts+' permitted attempt(s) · Pass '+a.pass_mark+'%</p><button class="btn primary" onclick="window.academicStartAssessment(\''+a.id+'\')">Start assessment</button></article>').join("")||'<p class="ac-muted">No online assessments are currently open.</p>')+'</div></section>',"assessments"));
+    setArea(shell('<section class="ac-panel"><h3>Available online assessments</h3><p class="ac-muted">Open an examination during its scheduled window. Your attempt is securely associated with your learner account.</p><div class="ac-list">'+(eligible.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><p class="ac-muted">'+(a.duration_minutes||"Flexible")+' minutes · '+a.max_attempts+' permitted attempt(s) · Pass '+a.pass_mark+'%</p><button class="btn primary" onclick="window.academicStartAssessment(\''+a.id+'\')">Start assessment</button></article>').join("")||'<p class="ac-muted">No online assessments are currently open.</p>')+'</div></section>',"assessments"));
   }
   window.academicStartAssessment=startAssessment;
   window.academicOpenTab=async tab=>{
