@@ -2,7 +2,7 @@ name: Academic Centre Validation
 
 on:
   push:
-    branches: [feature/academic-terms-assessments-results, fix/academic-centre-weekly-and-assessment-authoring, fix/academic-centre-optional-assessment-and-weekly-repair, feat/consolidated-subject-reports]
+    branches: [feature/academic-terms-assessments-results, fix/academic-centre-weekly-and-assessment-authoring, fix/academic-centre-optional-assessment-and-weekly-repair, feat/consolidated-subject-reports, feat/global-local-content-retention-controls]
     paths:
       - "academic-centre.js"
       - "school-learning-hubs.js"
