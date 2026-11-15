@@ -37,7 +37,13 @@
     ["manage_space_science_lab", "Manage the digital science laboratory"],
     ["manage_space_geography_lab", "Manage the geography laboratory"],
     ["manage_space_podcast_studio", "Manage the podcast studio"],
-    ["manage_space_other_departments", "Manage other authorised departments"]
+    ["manage_space_other_departments", "Manage other authorised departments"],
+    ["manage_academic_terms", "Receive and manage school academic terms"],
+    ["manage_weekly_content", "Create and publish weekly learning content"],
+    ["manage_assessments", "Schedule assessments and manage assessment rubrics"],
+    ["view_academic_results", "View learner assessment results"],
+    ["manage_results", "Grade assessments and generate academic records"],
+    ["manage_signatures", "Manage official digital signatures"]
   ];
 
   const DEFAULT_ADMIN_PERMISSIONS = Object.fromEntries(
