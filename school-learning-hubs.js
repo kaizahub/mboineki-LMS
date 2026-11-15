@@ -13,6 +13,7 @@
   const modal=h=>window.openModalContent?window.openModalContent(h):(($("modalBox").innerHTML=h),$("modal").classList.add("open"));
   const slugify=v=>String(v||"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60);
   const iconFor=t=>({LIBRARY:"📚",LAB:"🧪",DEPARTMENT:"🏛️",PODCAST:"🎙️",OTHER:"🗂️"}[t]||"📚");
+  const spacePermission=slug=>["digital_library","science_lab","geography_lab","podcast_studio"].includes(slug.replace(/-/g,"_"))?"manage_space_"+slug.replace(/-/g,"_"):"manage_space_other_departments";
   const sizeLabel=n=>n<1048576?Math.max(1,Math.round(n/1024))+" KB":(n/1048576).toFixed(1)+" MB";
 
   function styles(){
@@ -103,7 +104,9 @@
     const {data:target,error:loadError}=await sb().from("profiles").select("permissions,platform_role").eq("id",id).single();
     if(loadError||target?.platform_role!=="SCHOOL_ADMIN")return notify(loadError?.message||"The selected school administrator was not found.","err");
     const permissions={...(target.permissions||{})};document.querySelectorAll("[data-hub-admin-perm]").forEach(el=>permissions[el.dataset.hubAdminPerm]=el.checked);
-    const {error}=await sb().from("profiles").update({permissions}).eq("id",id);if(error)return notify(error.message,"err");
+    const result=await sb().functions.invoke("tenant-admin",{body:{action:"set_school_admin_permissions",user_id:id,permissions}});
+    if(result.error)return notify(result.error.message,"err");
+    if(result.data?.error)return notify(result.data.error,"err");
     notify("Administrator permissions saved. Access remains limited to this school’s authorised spaces.");
   };
 
@@ -143,7 +146,7 @@
       const school=await sb().from("schools").select("id,name,status").eq("id",id).single();if(school.error)throw school.error;
       const spaces=await loadSpaces(id),canCreate=!master()&&has("manage_learning_spaces");
       const cards=spaces.map(s=>{
-        const upload=has("upload_content")&&(has("manage_learning_spaces")||has("manage_school_content")||has("manage_space_"+s.slug.replace(/-/g,"_")));
+        const upload=has("upload_content")&&(has("manage_learning_spaces")||has("manage_school_content")||has(spacePermission(s.slug)));
         return'<article class="lh-card"><div class="lh-icon">'+esc(s.icon||iconFor(s.space_type))+'</div><h3>'+esc(s.name)+'</h3><p>'+esc(s.description||"Learning resources and interactive materials for this department.")+'</p><div class="lh-row"><span class="lh-pill">'+esc(s.space_type)+'</span><button class="btn primary" type="button" onclick="openLearningSpace(\\''+esc(id)+'\\',\\''+esc(s.id)+'\\')">Open workspace</button></div>'+(upload?'<p class="lh-meta">Upload permission available</p>':"")+'</article>';
       }).join("");
       const create=canCreate?'<section class="lh-card"><h3>➕ Add a school department or laboratory</h3><p>This department belongs only to this school. It will not appear in other schools.</p><form onsubmit="createLocalLearningSpace(event,\\''+esc(id)+'\\')"><div class="lh-form-grid"><div><label>Name</label><input id="localSpaceName" required maxlength="100"></div><div><label>Type</label><select id="localSpaceType"><option value="DEPARTMENT">Department</option><option value="LAB">Laboratory</option><option value="OTHER">Other</option></select></div><div><label>Icon</label><input id="localSpaceIcon" value="🏛️" maxlength="8"></div><div class="full"><label>Description</label><textarea id="localSpaceDescription" rows="2"></textarea></div></div><button class="btn primary" style="margin-top:10px">Create school space</button></form></section>':"";
@@ -166,7 +169,7 @@
       sb().from("learning_space_links").select("id,title,description,url,link_type,status").eq("school_id",id).eq("space_id",spaceId).order("created_at",{ascending:false}).limit(80)
     ]);
     if(files.error)return notify(files.error.message,"err");if(links.error)return notify(links.error.message,"err");
-    const slug=space.data.slug.replace(/-/g,"_"),canUpload=has("upload_content")&&(has("manage_learning_spaces")||has("manage_school_content")||has("manage_space_"+slug));
+    const slug=space.data.slug.replace(/-/g,"_"),canUpload=has("upload_content")&&(has("manage_learning_spaces")||has("manage_school_content")||has(spacePermission(space.data.slug)));
     const canReview=has("manage_school_content")||has("approve_content");
     const fileRows=(files.data||[]).map(r=>'<div class="lh-resource"><div class="lh-row"><h4>'+esc(r.title)+'</h4><span class="lh-pill">'+esc(r.status)+'</span></div><p>'+esc(r.file_name)+' · '+sizeLabel(Number(r.file_size)||0)+' · '+esc(r.category)+'</p><p>'+esc(r.description)+'</p><div class="lh-actions"><button class="btn" onclick="openLearningResource(\\''+esc(r.id)+'\\')">Open / Play</button>'+(canReview&&r.status==="PENDING"?'<button class="btn success" onclick="reviewLearningResource(\\''+esc(r.id)+'\\',\\'APPROVED\\',\\''+esc(id)+'\\',\\''+esc(spaceId)+'\\')">Approve</button><button class="btn warn" onclick="reviewLearningResource(\\''+esc(r.id)+'\\',\\'REJECTED\\',\\''+esc(id)+'\\',\\''+esc(spaceId)+'\\')">Reject</button>':"")+'</div></div>').join("");
     const linkRows=(links.data||[]).map(r=>'<div class="lh-resource"><div class="lh-row"><h4>'+esc(r.title)+'</h4><span class="lh-pill">'+esc(r.status)+' · '+esc(r.link_type)+'</span></div><p>'+esc(r.description)+'</p><div class="lh-actions"><a class="btn" href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">Open resource ↗</a>'+(canReview&&r.status==="PENDING"?'<button class="btn success" onclick="reviewLearningLink(\\''+esc(r.id)+'\\',\\'APPROVED\\',\\''+esc(id)+'\\',\\''+esc(spaceId)+'\\')">Approve</button><button class="btn warn" onclick="reviewLearningLink(\\''+esc(r.id)+'\\',\\'REJECTED\\',\\''+esc(id)+'\\',\\''+esc(spaceId)+'\\')">Reject</button>':"")+'</div></div>').join("");
@@ -180,7 +183,7 @@
     event.preventDefault();const file=$("hubFile")?.files?.[0],title=$("hubFileTitle").value.trim();if(!file||!title)return notify("Choose a file and enter its title.","err");
     if(file.size>500*1048576)return notify("The maximum file size is 500 MB.","err");
     const space=await sb().from("global_learning_spaces").select("slug").eq("id",spaceId).single();if(space.error)return notify(space.error.message,"err");
-    if(!has("upload_content")||(!has("manage_learning_spaces")&&!has("manage_school_content")&&!has("manage_space_"+space.data.slug.replace(/-/g,"_"))))return notify("Your Master Super Admin has not authorised uploads to this learning space.","err");
+    if(!has("upload_content")||(!has("manage_learning_spaces")&&!has("manage_school_content")&&!has(spacePermission(space.data.slug))))return notify("Your Master Super Admin has not authorised uploads to this learning space.","err");
     const user=state().profile.id,path=id+"/"+user+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
     try{
       const up=await sb().storage.from("school-content").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});if(up.error)throw up.error;
