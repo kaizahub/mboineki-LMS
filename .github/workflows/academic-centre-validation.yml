@@ -21,6 +21,7 @@ on:
     branches: [main]
     paths:
       - "academic-centre.js"
+      - "subject-hierarchy.js"
       - "supabase/migrations/202611150006_academic_terms_assessments_records.sql"
       - "supabase/migrations/202611150007_academic_centre_school_grants_and_resources.sql"
       - "supabase/migrations/202611150008_assessment_documents_google_forms_and_rubrics.sql"
