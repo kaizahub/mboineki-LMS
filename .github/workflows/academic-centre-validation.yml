@@ -9,6 +9,7 @@ on:
       - "supabase/migrations/202611150007_academic_centre_school_grants_and_resources.sql"
       - "supabase/migrations/202611150008_assessment_documents_google_forms_and_rubrics.sql"
       - "supabase/migrations/202611150009_optional_assessment_marking_and_weekly_repair.sql"
+      - "supabase/migrations/202611150009_optional_assessment_marking_and_weekly_repair.sql"
       - "tenant-management.js"
       - "supabase/functions/tenant-admin/index.ts"
       - "platform-management.js"
@@ -22,6 +23,7 @@ on:
       - "supabase/migrations/202611150006_academic_terms_assessments_records.sql"
       - "supabase/migrations/202611150007_academic_centre_school_grants_and_resources.sql"
       - "supabase/migrations/202611150008_assessment_documents_google_forms_and_rubrics.sql"
+      - "supabase/migrations/202611150009_optional_assessment_marking_and_weekly_repair.sql"
       - "tenant-management.js"
       - "supabase/functions/tenant-admin/index.ts"
       - "platform-management.js"
@@ -51,7 +53,8 @@ jobs:
           for (const file of [
             'supabase/migrations/202611150006_academic_terms_assessments_records.sql',
             'supabase/migrations/202611150007_academic_centre_school_grants_and_resources.sql',
-            'supabase/migrations/202611150008_assessment_documents_google_forms_and_rubrics.sql'
+            'supabase/migrations/202611150008_assessment_documents_google_forms_and_rubrics.sql',
+            'supabase/migrations/202611150009_optional_assessment_marking_and_weekly_repair.sql'
           ]) {
             if (!fs.existsSync(file)) continue;
             const sql = fs.readFileSync(file, 'utf8');
