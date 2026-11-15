@@ -3,7 +3,7 @@
    multimedia library workspaces and curated links without replacing LMS modules. */
 (() => {
   "use strict";
-  const app=()=>window.MboinekiLMS, sb=()=>app()?.sb?.(), state=()=>app()?.state||{};
+  const app=()=>window.MboinekiLMS, sb=()=>app()?.sb, state=()=>app()?.state||{};
   const master=()=>state().profile?.platform_role==="MASTER_SUPER_ADMIN";
   const schoolId=()=>master()?(state().activeSchoolId||""):(state().profile?.school_id||"");
   const has=k=>master()||(typeof window.hasPermission==="function"&&window.hasPermission(k));
@@ -65,6 +65,7 @@
 
   async function openMasterSchoolControl(id){
     if(!master())return notify("Only the Master Super Admin can manage school dashboards and feature authorisations.","err");
+    if(!id)return notify("Select a school workspace first.","err");
     const school=await sb().from("schools").select("*").eq("id",id).single();if(school.error)return notify(school.error.message,"err");
     const spaces=await sb().from("global_learning_spaces").select("id,name,slug,space_type,description,icon,is_active").is("school_id",null).order("sort_order").order("name");if(spaces.error)return notify(spaces.error.message,"err");
     const grants=await sb().from("school_learning_spaces").select("space_id,enabled").eq("school_id",id);if(grants.error)return notify(grants.error.message,"err");
@@ -143,7 +144,7 @@
     ]);
     if(spaces.error)throw spaces.error;if(grants.error&&!master())throw grants.error;
     const enabled=new Set((grants.data||[]).filter(x=>x.enabled).map(x=>x.space_id));
-    return(spaces.data||[]).filter(s=>s.school_id===id||(s.school_id===null&&(master()||enabled.has(s.id)))).sort((a,b)=>alpha(a.name,b.name));
+    return(spaces.data||[]).filter(s=>s.school_id===id||(s.school_id===null&&enabled.has(s.id))).sort((a,b)=>alpha(a.name,b.name));
   }
 
   async function openSpaces(targetId){
