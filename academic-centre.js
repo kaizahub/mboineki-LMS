@@ -513,35 +513,151 @@
       let docQuery=sb().from("academic_documents").select("*").eq("school_id",schoolId()).order("generated_at",{ascending:false}).limit(30);if(learner())docQuery=docQuery.eq("learner_id",profile().id);
       const docs=await call("academic_documents",docQuery);
       const docHtml='<section class="ac-panel"><h3>Reports, pass-slips and certificates</h3><div class="ac-list">'+(docs.map(d=>'<article class="ac-item"><strong>'+esc(d.document_type)+' · '+esc(d.document_number)+'</strong><p class="ac-muted">'+new Date(d.generated_at).toLocaleString()+'</p><button class="btn" onclick="window.academicPrintSavedDocument(\''+d.id+'\')">Open / print</button></article>').join("")||'<p class="ac-muted">No academic documents have been generated for this account.</p>')+'</div></section>';
-      const generator=canManageResults()?'<section class="ac-panel"><h3>Generate learner academic document</h3><form onsubmit="return window.academicGenerateDocument(event)"><div class="ac-grid"><div class="ac-field"><label>Learner email</label><input id="acDocLearnerEmail" type="email" required placeholder="learner@school.org"></div><div class="ac-field"><label>Term</label><select id="acDocTerm"><option value="">All terms</option>'+local.map(t=>'<option value="'+t.id+'">'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("")+'</select></div><div class="ac-field"><label>Document type</label><select id="acDocType"><option value="REPORT">Report</option><option value="PASS_SLIP">Pass-slip</option><option value="CERTIFICATE">Certificate</option></select></div></div><button class="btn primary">Generate official document</button></form></section>':"";
+      const subjectCatalog=await call("subjects",sb().from("subjects").select("id,name").order("name"));
+      const termOptions='<option value="">All terms / no term</option>'+local.map(t=>'<option value="'+t.id+'">'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("");
+      const subjectOptions=subjectCatalog.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join("");
+      const generator=canManageResults()?'<section class="ac-panel"><h3>Register learner subjects / special programmes</h3><p class="ac-muted">Register every subject the learner is taking. For a special course, project or school-designated programme, choose its type and enter the school-approved programme name.</p><form onsubmit="return window.academicRegisterSubject(event)"><div class="ac-grid"><div class="ac-field"><label>Learner email</label><input id="acRegLearnerEmail" type="email" required></div><div class="ac-field"><label>Subject / course</label><select id="acRegSubject" required>'+subjectOptions+'</select></div><div class="ac-field"><label>Academic term</label><select id="acRegTerm">'+termOptions+'</select></div><div class="ac-field"><label>Registration type</label><select id="acRegType"><option value="NORMAL">Normal academic subject</option><option value="SPECIAL_COURSE">Special course</option><option value="PROJECT">Project</option><option value="SCHOOL_DESIGNATED">School-designated programme</option></select></div><div class="ac-field"><label>Special course / project name (required for special programmes)</label><input id="acRegProgramme" placeholder="e.g. Certificate in Digital Literacy"></div></div><button class="btn primary">Register subject for learner</button></form></section><section class="ac-panel"><h3>Enter a subject result</h3><p class="ac-muted">Different teachers can submit separate assessments for the same learner. Published results are consolidated; drafts are not printed as final marks.</p><form onsubmit="return window.academicRecordSubjectResult(event)"><div class="ac-grid"><div class="ac-field"><label>Learner email</label><input id="acResLearnerEmail" type="email" required></div><div class="ac-field"><label>Subject</label><select id="acResSubject" required>'+subjectOptions+'</select></div><div class="ac-field"><label>Academic term</label><select id="acResTerm">'+termOptions+'</select></div><div class="ac-field"><label>Assessment name</label><input id="acResTitle" required placeholder="Mid-term test, practical, project..."></div><div class="ac-field"><label>Marks obtained</label><input id="acResMarks" type="number" min="0" step="0.01" required></div><div class="ac-field"><label>Maximum marks</label><input id="acResMaximum" type="number" min="0.01" step="0.01" required></div></div><div class="ac-field"><label>Teacher comment (optional)</label><textarea id="acResComment"></textarea></div><label><input id="acResPublished" type="checkbox" checked> Publish this result for official records</label><button class="btn primary">Save subject result</button></form></section><section class="ac-panel"><h3>Generate learner academic document</h3><form onsubmit="return window.academicGenerateDocument(event)"><div class="ac-grid"><div class="ac-field"><label>Learner email</label><input id="acDocLearnerEmail" type="email" required placeholder="learner@school.org"></div><div class="ac-field"><label>Term</label><select id="acDocTerm">'+termOptions+'</select></div><div class="ac-field"><label>Document type</label><select id="acDocType"><option value="REPORT">Report</option><option value="PASS_SLIP">Pass-slip</option><option value="CERTIFICATE">Certificate</option></select></div></div><button class="btn primary">Generate official document</button></form></section>':"";
       setArea(shell(generator+body+docHtml,"results"));
     }catch(e){setArea(shell('<section class="ac-panel"><h3>Results could not be loaded</h3><p class="ac-muted">'+esc(e.message||"Check Academic Centre access and the Supabase migration.")+'</p></section>',"results"));}
   }
   window.academicGradeAttempt=async(id,maxWritten)=>{const raw=window.prompt("Enter total marks awarded for written responses (maximum "+maxWritten+"):");if(raw===null)return;const score=Number(raw);if(!Number.isFinite(score)||score<0||score>maxWritten)return toast("Enter a valid score within the remaining marks.","err");const feedback=window.prompt("Teacher feedback (optional):")||"";try{const {error}=await sb().rpc("teacher_grade_assessment_attempt",{p_attempt_id:id,p_written_score:score,p_feedback:feedback});if(error)throw error;toast("Written responses graded and final result calculated.");renderResults();}catch(e){toast(e.message,"err");}};
+  window.academicRegisterSubject=async e=>{
+    e.preventDefault();
+    try{
+      const email=$("acRegLearnerEmail").value.trim().toLowerCase();
+      const subjectId=$("acRegSubject").value;
+      const termId=$("acRegTerm").value||null;
+      const registrationType=$("acRegType").value;
+      const programmeName=$("acRegProgramme").value.trim();
+      if(registrationType!=="NORMAL"&&!programmeName)throw new Error("Name the special course, project or school-designated programme.");
+      const learnerProfile=await call("profiles",sb().from("profiles").select("id").eq("school_id",schoolId()).eq("email",email).single());
+      const {error}=await sb().from("academic_learner_subjects").insert({
+        school_id:schoolId(),learner_id:learnerProfile.id,subject_id:subjectId,
+        school_academic_term_id:termId,registration_type:registrationType,
+        programme_name:registrationType==="NORMAL"?null:programmeName,registered_by:profile().id
+      });
+      if(error)throw error;
+      toast("Learner subject registration saved.");
+      renderResults();
+    }catch(err){toast(err.message||"Could not register the learner's subject.","err");}
+    return false;
+  };
+  window.academicRecordSubjectResult=async e=>{
+    e.preventDefault();
+    try{
+      const email=$("acResLearnerEmail").value.trim().toLowerCase();
+      const subjectId=$("acResSubject").value;
+      const termId=$("acResTerm").value||null;
+      const marks=Number($("acResMarks").value),maximum=Number($("acResMaximum").value);
+      if(!Number.isFinite(marks)||!Number.isFinite(maximum)||maximum<=0||marks<0||marks>maximum)throw new Error("Enter valid marks: score must be between zero and the maximum marks.");
+      const learnerProfile=await call("profiles",sb().from("profiles").select("id").eq("school_id",schoolId()).eq("email",email).single());
+      let registrationQuery=sb().from("academic_learner_subjects").select("id").eq("school_id",schoolId()).eq("learner_id",learnerProfile.id).eq("subject_id",subjectId);
+      registrationQuery=termId?registrationQuery.eq("school_academic_term_id",termId):registrationQuery.is("school_academic_term_id",null);
+      const registration=await call("academic_learner_subjects",registrationQuery.single());
+      const {error}=await sb().from("academic_subject_results").insert({
+        school_id:schoolId(),registration_id:registration.id,learner_id:learnerProfile.id,
+        subject_id:subjectId,school_academic_term_id:termId,
+        assessment_title:$("acResTitle").value.trim(),marks,maximum_marks:maximum,
+        teacher_id:profile().id,teacher_comment:$("acResComment").value.trim(),
+        status:$("acResPublished").checked?"PUBLISHED":"DRAFT"
+      });
+      if(error)throw error;
+      toast("Subject result saved with your teacher account as its author.");
+      renderResults();
+    }catch(err){toast(err.message||"Could not save the subject result.","err");}
+    return false;
+  };
   window.academicGenerateDocument=async e=>{e.preventDefault();try{
-    const email=$("acDocLearnerEmail").value.trim().toLowerCase(),type=$("acDocType").value,termId=$("acDocTerm").value;
+    const email=$("acDocLearnerEmail").value.trim().toLowerCase(),type=$("acDocType").value,termId=$("acDocTerm").value||null;
     const learnerProfile=await call("profiles",sb().from("profiles").select("id,name,email").eq("school_id",schoolId()).eq("email",email).single());
-    let query=sb().from("assessment_attempts").select("id,score,max_score,percentage,grade,passed,status,submitted_at,school_assessments(title,school_academic_term_id)").eq("school_id",schoolId()).eq("learner_id",learnerProfile.id).eq("status","GRADED");
-    const attempts=await call("assessment_attempts",termId?query.eq("school_assessments.school_academic_term_id",termId):query);
-    if(!attempts.length)throw new Error("No graded assessment results were found for this learner and term.");
-    const average=attempts.reduce((a,r)=>a+Number(r.percentage||0),0)/attempts.length;
-    const settings=await sb().from("academic_document_settings").select("*").eq("school_id",schoolId()).eq("document_type",type).maybeSingle();
+    let regQuery=sb().from("academic_learner_subjects").select("id,subject_id,school_academic_term_id,registration_type,programme_name,subjects(name)").eq("school_id",schoolId()).eq("learner_id",learnerProfile.id);
+    regQuery=termId?regQuery.eq("school_academic_term_id",termId):regQuery.is("school_academic_term_id",null);
+    const registrations=await call("academic_learner_subjects",regQuery.order("registered_at"));
+    if(!registrations.length)throw new Error("No registered subjects or courses were found for this learner and period.");
+    const registrationIds=registrations.map(x=>x.id),subjectIds=registrations.map(x=>x.subject_id);
+    const [manualRows,onlineRows,settings,school,term,gradeScale]=await Promise.all([
+      call("academic_subject_results",sb().from("academic_subject_results").select("id,registration_id,subject_id,assessment_title,marks,maximum_marks,teacher_id,teacher_comment,submitted_at,status").eq("school_id",schoolId()).eq("learner_id",learnerProfile.id).in("registration_id",registrationIds).eq("status","PUBLISHED").order("submitted_at")),
+      call("assessment_attempts",sb().from("assessment_attempts").select("id,score,max_score,percentage,grade,passed,status,submitted_at,school_assessments!inner(title,subject_id,school_academic_term_id)").eq("school_id",schoolId()).eq("learner_id",learnerProfile.id).eq("status","GRADED").in("school_assessments.subject_id",subjectIds)),
+      sb().from("academic_document_settings").select("*").eq("school_id",schoolId()).eq("document_type",type).maybeSingle(),
+      call("schools",sb().from("schools").select("name,logo_path").eq("id",schoolId()).single()),
+      termId?call("school_academic_terms",sb().from("school_academic_terms").select("title,academic_year").eq("id",termId).single()):Promise.resolve(null),
+      sb().from("academic_grade_scales").select("grade_rules").eq("school_id",schoolId()).maybeSingle()
+    ]);
+    if(settings.error)throw settings.error;
+    if(gradeScale.error)throw gradeScale.error;
+    const online=onlineRows.filter(r=>!termId||r.school_assessments?.school_academic_term_id===termId);
+    const teacherIds=[...new Set(manualRows.map(r=>r.teacher_id).filter(Boolean))];
+    const teachers=teacherIds.length?await call("profiles",sb().from("profiles").select("id,name,email").in("id",teacherIds)):[]; 
+    const teacherMap=Object.fromEntries(teachers.map(t=>[t.id,t.name||t.email||"Teacher"]));
+    const results=registrations.map(reg=>{
+      const assessments=[
+        ...manualRows.filter(r=>r.registration_id===reg.id).map(r=>({
+          assessment:r.assessment_title,score:Number(r.marks),max_score:Number(r.maximum_marks),
+          percentage:Number((Number(r.marks)/Number(r.maximum_marks)*100).toFixed(2)),
+          teacher:teacherMap[r.teacher_id]||"Teacher",teacher_comment:r.teacher_comment||"",
+          date:r.submitted_at,source:"Teacher result"
+        })),
+        ...online.filter(r=>r.school_assessments?.subject_id===reg.subject_id).map(r=>({
+          assessment:r.school_assessments?.title||"Online assessment",score:r.score,max_score:r.max_score,
+          percentage:r.percentage,grade:r.grade,passed:r.passed,date:r.submitted_at,
+          teacher:"Online assessment",source:"LMS assessment"
+        }))
+      ];
+      const valid=assessments.filter(a=>Number.isFinite(Number(a.percentage)));
+      const percentage=valid.length?Number((valid.reduce((sum,a)=>sum+Number(a.percentage),0)/valid.length).toFixed(2)):null;
+      const rules=Array.isArray(gradeScale.data?.grade_rules)?[...gradeScale.data.grade_rules].sort((a,b)=>Number(b.min)-Number(a.min)):[];
+      const grade=percentage===null?"—":(rules.find(rule=>percentage>=Number(rule.min))?.grade||"");
+      return {
+        subject:reg.subjects?.name||"Registered subject",subject_id:reg.subject_id,
+        registration_type:reg.registration_type,programme_name:reg.programme_name,
+        status:valid.length?"RESULT RECORDED":"MISSED ASSESSMENT",
+        score:valid.length?Number(valid.reduce((sum,a)=>sum+Number(a.score||0),0).toFixed(2)):null,
+        max_score:valid.length?Number(valid.reduce((sum,a)=>sum+Number(a.max_score||0),0).toFixed(2)):null,
+        percentage,grade,assessments:valid
+      };
+    });
+    const available=results.filter(r=>r.percentage!==null);
+    const special=registrations.length===1&&registrations[0].registration_type!=="NORMAL";
+    if(type==="CERTIFICATE"&&special===false&&registrations.length<2)throw new Error("A normal academic certificate requires more than one registered subject. A single-subject certificate is available for a school-designated special course or project.");
+    if(!available.length)throw new Error("No published subject results are available. Save at least one subject result before generating this document.");
+    if(!special&&registrations.length<2)throw new Error("A report or pass-slip requires more than one registered subject. Single-subject certificates are reserved for school-designated special courses and projects.");
+    const average=Number((available.reduce((sum,r)=>sum+Number(r.percentage),0)/available.length).toFixed(2));
     const min=Number(settings.data?.settings?.minimum_percentage??50);
-    if(type==="CERTIFICATE"&&average<min)throw new Error("This learner does not meet the institution's certificate threshold of "+min+"%.");
-    const school=await call("schools",sb().from("schools").select("name,logo_path").eq("id",schoolId()).single());
-    const term=termId?await call("school_academic_terms",sb().from("school_academic_terms").select("title,academic_year").eq("id",termId).single()):null;
+    if(type==="CERTIFICATE"&&average<min)throw new Error("The learner's available subject average is below the school's certificate threshold of "+min+"%.");
     const number="AC-"+new Date().getFullYear()+"-"+crypto.randomUUID().slice(0,8).toUpperCase();
-    const signerRows=(settings.data?.signatory_ids||[]).length?await call("academic_signatories",sb().from("academic_signatories").select("id,full_name,title,signature_path,signature_text").in("id",settings.data.signatory_ids)):[];const snapshot={school_name:school.name,learner_name:learnerProfile.name,learner_email:learnerProfile.email,document_type:type,document_title:settings.data?.title||type.replace("_"," "),document_number:number,term_title:term?.title||"Academic record",academic_year:term?.academic_year||"",average_percentage:Number(average.toFixed(2)),results:attempts.map(r=>({assessment:r.school_assessments?.title,score:r.score,max_score:r.max_score,percentage:r.percentage,grade:r.grade,passed:r.passed,date:r.submitted_at})),signatories:signerRows.map(x=>({full_name:x.full_name,title:x.title,signature_path:x.signature_path,signature_text:x.signature_text})),issued_at:new Date().toISOString(),school_logo_path:school.logo_path||null};
-    const {error}=await sb().from("academic_documents").insert({school_id:schoolId(),learner_id:learnerProfile.id,school_academic_term_id:termId||null,document_type:type,document_number:number,data_snapshot:snapshot,generated_by:profile().id});if(error)throw error;
+    const signerRows=(settings.data?.signatory_ids||[]).length?await call("academic_signatories",sb().from("academic_signatories").select("id,full_name,title,signature_path,signature_text").in("id",settings.data.signatory_ids)):[]; 
+    const specialRegistration=special?registrations[0]:null;
+    const documentTitle=type==="CERTIFICATE"&&special?"Certificate of Merit in "+specialRegistration.programme_name:(settings.data?.title||type.replace("_"," "));
+    const snapshot={
+      school_name:school.name,learner_name:learnerProfile.name,learner_email:learnerProfile.email,
+      document_type:type,document_title:documentTitle,document_number:number,
+      term_title:term?.title||"Academic record",academic_year:term?.academic_year||"",
+      average_percentage:average,registered_subject_count:registrations.length,
+      assessed_subject_count:available.length,results,programme_name:specialRegistration?.programme_name||null,
+      certificate_kind:special?"SPECIAL_COURSE_MERIT":null,
+      signatories:signerRows.map(x=>({full_name:x.full_name,title:x.title,signature_path:x.signature_path,signature_text:x.signature_text})),
+      issued_at:new Date().toISOString(),school_logo_path:school.logo_path||null
+    };
+    const {error}=await sb().from("academic_documents").insert({
+      school_id:schoolId(),learner_id:learnerProfile.id,school_academic_term_id:termId,
+      document_type:type,document_number:number,data_snapshot:snapshot,generated_by:profile().id
+    });
+    if(error)throw error;
     await printSnapshot(snapshot);toast(type+" generated and saved.");renderResults();
   }catch(err){toast(err.message||"Could not generate the document.","err");}return false;};
   async function printSnapshot(snap){
-    let sign=Array.isArray(snap.signatories)?snap.signatories:[];if(!sign.length&&snap.signatory_ids?.length){sign=await call("academic_signatories",sb().from("academic_signatories").select("*").in("id",snap.signatory_ids).eq("active",true));}
+    let sign=Array.isArray(snap.signatories)?snap.signatories:[];
+    if(!sign.length&&snap.signatory_ids?.length){sign=await call("academic_signatories",sb().from("academic_signatories").select("*").in("id",snap.signatory_ids).eq("active",true));}
     const signatureImgs=await Promise.all(sign.map(async s=>{if(!s.signature_path)return {s,url:""};const r=await sb().storage.from("academic-signatures").createSignedUrl(s.signature_path,600);return {s,url:r.data?.signedUrl||""};}));
-    const table=snap.results.map(r=>'<tr><td>'+esc(r.assessment)+'</td><td>'+esc(r.score)+' / '+esc(r.max_score)+'</td><td>'+esc(r.percentage)+'%</td><td>'+esc(r.grade)+'</td></tr>').join("");
+    const rows=Array.isArray(snap.results)?snap.results:[];
+    const table=rows.map(r=>{
+      const detail=(r.assessments||[]).map(a=>esc(a.assessment)+": "+esc(a.score)+" / "+esc(a.max_score)+" ("+esc(a.percentage)+"%)"+(a.teacher?" · "+esc(a.teacher):"")).join("<br>");
+      return "<tr><td>"+esc(r.subject)+"</td><td>"+(detail||esc(r.status))+"</td><td>"+(r.percentage===null?"—":esc(r.score)+" / "+esc(r.max_score))+"</td><td>"+(r.percentage===null?"—":esc(r.percentage)+"%")+"</td><td>"+esc(r.grade||"—")+"</td><td>"+esc(r.status)+"</td></tr>";
+    }).join("");
     const signHtml=signatureImgs.map(({s,url})=>'<div style="min-width:180px;text-align:center;margin-top:36px">'+(url?'<img src="'+esc(url)+'" style="max-width:150px;max-height:65px;object-fit:contain"><br>':'')+'<strong>'+esc(s.full_name)+'</strong><br><small>'+esc(s.title)+'</small><hr></div>').join("");
+    const specialCertificate=snap.certificate_kind==="SPECIAL_COURSE_MERIT";
     const w=window.open("","_blank");if(!w)throw new Error("Allow pop-ups to print the academic document.");
-    w.document.write('<!doctype html><html><head><title>'+esc(snap.document_title)+'</title><style>body{font:14px Arial;color:#172033;padding:35px}h1,h2{text-align:center}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{border:1px solid #9aa6b5;padding:9px;text-align:left}.sign{display:flex;gap:35px;flex-wrap:wrap;justify-content:space-around;margin-top:35px}.meta{text-align:center;color:#46556a}@media print{button{display:none}}</style></head><body><h1>'+esc(snap.school_name)+'</h1><h2>'+esc(snap.document_title)+'</h2><p class="meta">'+esc(snap.term_title)+' · '+esc(snap.academic_year)+'</p><p><strong>Learner:</strong> '+esc(snap.learner_name)+' · '+esc(snap.learner_email)+'</p>'+(snap.document_type==="CERTIFICATE"?'<h2>This certifies that '+esc(snap.learner_name)+' has successfully completed the stated academic programme.</h2>':'<table><thead><tr><th>Assessment</th><th>Score</th><th>Percentage</th><th>Grade</th></tr></thead><tbody>'+table+'</tbody></table><h3>Overall average: '+snap.average_percentage+'%</h3>')+'<div class="sign">'+signHtml+'</div><p class="meta">Document No: '+esc(snap.document_number)+' · Issued '+new Date(snap.issued_at).toLocaleDateString()+'</p><button onclick="window.print()">Print / Save as PDF</button></body></html>');
+    w.document.write('<!doctype html><html><head><title>'+esc(snap.document_title)+'</title><style>body{font:14px Arial;color:#172033;padding:35px}h1,h2{text-align:center}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{border:1px solid #9aa6b5;padding:9px;text-align:left}.sign{display:flex;gap:35px;flex-wrap:wrap;justify-content:space-around;margin-top:35px}.meta{text-align:center;color:#46556a}@media print{button{display:none}}</style></head><body><h1>'+esc(snap.school_name)+'</h1><h2>'+esc(snap.document_title)+'</h2><p class="meta">'+esc(snap.term_title)+' · '+esc(snap.academic_year)+'</p><p><strong>Learner:</strong> '+esc(snap.learner_name)+' · '+esc(snap.learner_email)+'</p>'+(snap.document_type==="CERTIFICATE"?(specialCertificate?'<h2>This certifies that '+esc(snap.learner_name)+' has demonstrated merit in '+esc(snap.programme_name)+'.</h2><p class="meta">Achievement average: '+esc(snap.average_percentage)+'%</p>':'<h2>This certifies that '+esc(snap.learner_name)+' has successfully completed the stated academic programme.</h2>'):'<table><thead><tr><th>Registered subject</th><th>Assessment details / teacher</th><th>Total</th><th>Average</th><th>Grade</th><th>Status</th></tr></thead><tbody>'+table+'</tbody></table><h3>Overall average of assessed subjects: '+esc(snap.average_percentage)+'%</h3><p>'+esc(snap.assessed_subject_count)+' of '+esc(snap.registered_subject_count)+' registered subjects have published results. Subjects without results are explicitly marked MISSED ASSESSMENT.</p>')+'<div class="sign">'+signHtml+'</div><p class="meta">Document No: '+esc(snap.document_number)+' · Issued '+new Date(snap.issued_at).toLocaleDateString()+'</p><button onclick="window.print()">Print / Save as PDF</button></body></html>');
     w.document.close();setTimeout(()=>w.print(),500);
   }
   window.academicPrintSavedDocument=async id=>{try{const d=await call("academic_documents",sb().from("academic_documents").select("data_snapshot").eq("id",id).single());await printSnapshot(d.data_snapshot);}catch(e){toast(e.message,"err");}};
