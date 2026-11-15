@@ -5,6 +5,7 @@ on:
     branches: [feature/academic-terms-assessments-results, fix/academic-centre-weekly-and-assessment-authoring, fix/academic-centre-optional-assessment-and-weekly-repair, feat/consolidated-subject-reports]
     paths:
       - "academic-centre.js"
+      - "subject-hierarchy.js"
       - "supabase/migrations/202611150006_academic_terms_assessments_records.sql"
       - "supabase/migrations/202611150007_academic_centre_school_grants_and_resources.sql"
       - "supabase/migrations/202611150008_assessment_documents_google_forms_and_rubrics.sql"
@@ -20,6 +21,7 @@ on:
     branches: [main]
     paths:
       - "academic-centre.js"
+      - "subject-hierarchy.js"
       - "supabase/migrations/202611150006_academic_terms_assessments_records.sql"
       - "supabase/migrations/202611150007_academic_centre_school_grants_and_resources.sql"
       - "supabase/migrations/202611150008_assessment_documents_google_forms_and_rubrics.sql"
@@ -45,6 +47,8 @@ jobs:
           node-version: "24"
       - name: Check Academic Centre JavaScript syntax
         run: node --check academic-centre.js
+      - name: Check global subject hierarchy JavaScript syntax
+        run: node --check subject-hierarchy.js
       - name: Check patch whitespace
         run: git diff --check origin/main...HEAD
       - name: Check SQL dollar-quote delimiters
