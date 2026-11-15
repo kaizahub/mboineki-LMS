@@ -1,0 +1,38 @@
+name: Academic Centre Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "academic-centre.js"
+      - "supabase/migrations/202611150006_academic_terms_assessments_records.sql"
+      - "tenant-management.js"
+      - "supabase/functions/tenant-admin/index.ts"
+      - "platform-management.js"
+      - "index.html"
+      - "ACADEMIC_CENTRE_SETUP.md"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check Academic Centre JavaScript syntax
+        run: node --check academic-centre.js
+      - name: Check patch whitespace
+        run: git diff --check origin/main...HEAD
+      - name: Check SQL dollar-quote delimiters
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const sql = fs.readFileSync('supabase/migrations/202611150006_academic_terms_assessments_records.sql', 'utf8');
+          const count = (sql.match(/\$\$/g) || []).length;
+          if (count % 2 !== 0) throw new Error('Unbalanced SQL dollar-quote delimiters');
+          if (/\bAS \$(?!\$)/.test(sql)) throw new Error('Found an incomplete SQL dollar-quote opener');
+          console.log('SQL dollar-quote delimiters are balanced.');
+          NODE
