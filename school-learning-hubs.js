@@ -179,17 +179,21 @@
   async function openSpace(id,spaceId){
     if(!master()&&id!==state().profile?.school_id)return notify("Access to this school is not authorised.","err");
     const space=await sb().from("global_learning_spaces").select("*").eq("id",spaceId).single();if(space.error)return notify(space.error.message,"err");
-    let fileQuery=sb().from("content_resources").select("id,title,description,category,file_name,storage_path,mime_type,file_size,status,subject_id").eq("school_id",id);
+    let fileQuery=sb().from("content_resources").select("id,title,description,category,file_name,storage_path,mime_type,file_size,status,subject_id,education_level_id,class_id").eq("school_id",id);
     if(space.data.slug==="digital-library") fileQuery=fileQuery.or("space_id.eq."+spaceId+",space_id.is.null");
     else fileQuery=fileQuery.eq("space_id",spaceId);
     const [files,links,subjectResult]=await Promise.all([
       fileQuery.order("title",{ascending:true}).limit(200),
-      sb().from("learning_space_links").select("id,title,description,url,link_type,status,subject_id").eq("school_id",id).eq("space_id",spaceId).order("title",{ascending:true}).limit(200),
-      sb().from("subjects").select("id,name").order("name",{ascending:true})
+      sb().from("learning_space_links").select("id,title,description,url,link_type,status,subject_id,education_level_id,class_id").eq("school_id",id).eq("space_id",spaceId).order("title",{ascending:true}).limit(200),
+      sb().from("subjects").select("id,name,class_id").order("name",{ascending:true})
     ]);
     if(files.error)return notify(files.error.message,"err");if(links.error)return notify(links.error.message,"err");if(subjectResult.error)return notify(subjectResult.error.message,"err");
+    const classesResult=await sb().from("classes").select("id,name,level_id").order("name");if(classesResult.error)return notify(classesResult.error.message,"err");
+    const levelsResult=await sb().from("education_levels").select("id,name").order("name");if(levelsResult.error)return notify(levelsResult.error.message,"err");
+    const classNames=new Map((classesResult.data||[]).map(x=>[x.id,x.name]));
+    const levelNames=new Map((levelsResult.data||[]).map(x=>[x.id,x.name]));
     const subjects=[...(subjectResult.data||[])].sort((a,b)=>alpha(a.name,b.name));
-    const subjectOptions='<option value="">General / Cross-curricular</option>'+subjects.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("");
+    const subjectOptions='<option value="">General / Cross-curricular</option>'+subjects.map(s=>{const c=classesResult.data?.find(x=>x.id===s.class_id);return '<option value="'+esc(s.id)+'">'+esc([levelNames.get(c?.level_id),c?.name,s.name].filter(Boolean).join(' — '))+'</option>';}).join("");
     const slug=space.data.slug.replace(/-/g,"_"),canUpload=has("upload_content")&&(has("manage_learning_spaces")||has("manage_school_content")||has(spacePermission(space.data.slug)));
     const canReview=has("manage_school_content")||has("approve_content");
     const subjectNames=new Map(subjects.map(s=>[s.id,s.name]));
