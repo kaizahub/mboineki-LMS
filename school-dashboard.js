@@ -274,6 +274,7 @@
   }
 
   window.showSchoolDashboard = showSchoolDashboard;
+  window.renderSchoolDashboard = showSchoolDashboard;
   window.schoolDashboardRefresh = showSchoolDashboard;
   window.schoolDashboardOpenCurriculum = () => {
     const context = api();
