@@ -3,7 +3,7 @@
    multimedia library workspaces and curated links without replacing LMS modules. */
 (() => {
   "use strict";
-  const app=()=>window.MboinekiLMS, sb=()=>app()?.sb, state=()=>app()?.state||{};
+  const app=()=>window.MboinekiLMS, sb=()=>app()?.sb?.(), state=()=>app()?.state||{};
   const master=()=>state().profile?.platform_role==="MASTER_SUPER_ADMIN";
   const schoolId=()=>master()?(state().activeSchoolId||""):(state().profile?.school_id||"");
   const has=k=>master()||(typeof window.hasPermission==="function"&&window.hasPermission(k));
