@@ -34,6 +34,10 @@
       ".pm-card .btn{align-self:flex-start}.pm-school-select{display:grid;grid-template-columns:minmax(220px,1fr) auto;gap:10px;align-items:end;padding:14px;border:1px solid var(--border,#2b3c55);border-radius:12px;background:var(--panel,#101d30)}",
       ".pm-school-select label{display:block;font-size:12px;margin-bottom:6px;color:var(--muted,#9aabc1)}.pm-school-select select{width:100%;min-height:40px}",
       ".pm-footer{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}",
+      ".pm-dashboard-tools{display:grid;gap:12px;padding:16px;border:1px solid var(--border,#2b3c55);border-radius:13px;background:var(--panel,#101d30)}",
+      ".pm-dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}",
+      ".pm-dashboard-actions{display:flex;gap:8px;flex-wrap:wrap}",
+      ".pm-dashboard-tools label{display:block;font-size:12px;color:var(--muted,#9aabc1);margin-bottom:6px}",
       "@media(max-width:600px){.pm-school-select{grid-template-columns:1fr}.pm-hero h2{font-size:20px}}"
     ].join("");
     document.head.appendChild(style);
@@ -42,22 +46,35 @@
   async function render(){
     if(!master())return notify("Only the Master Super Admin can access the platform command centre.","err");
     styles();
-    let schools=[];
+    let schools=[],profiles=[],profileLoadError="";
     try{
       const result=await sb().from("schools").select("id,name,status").order("name",{ascending:true});
       if(result.error)throw result.error;
       schools=result.data||[];
     }catch(error){return notify("Could not load school workspaces: "+(error.message||"Unknown error"),"err");}
+    try{
+      const result=await sb().from("profiles").select("id,name,email,role,platform_role,school_id,status").order("name",{ascending:true});
+      if(result.error)throw result.error;
+      profiles=result.data||[];
+    }catch(error){profileLoadError=error.message||"Account directory is unavailable.";console.warn("Master account directory:",error);}
     const active=schools.find(s=>s.id===selectedSchool())||schools[0];
     if(active)state().activeSchoolId=active.id;
     let academicEnabled=false;
     if(active){try{const access=await sb().from("school_academic_centre_access").select("enabled").eq("school_id",active.id).maybeSingle();if(access.error)throw access.error;academicEnabled=access.data?.enabled===true;}catch(error){console.warn("Academic Centre grant table unavailable; apply migration 0007:",error.message);}}
     const options=schools.map(s=>'<option value="'+esc(s.id)+'" '+(active?.id===s.id?"selected":"")+'>'+esc(s.name)+' · '+esc(s.status)+'</option>').join("");
     const schoolSelect='<section class="pm-school-select"><div><label for="pmSchoolSelect">Active school workspace</label><select id="pmSchoolSelect">'+(options||'<option value="">No schools registered</option>')+'</select></div><button class="btn" type="button" id="pmRefresh">Refresh workspace list</button></section>';
+    const schoolMap=new Map(schools.map(s=>[s.id,s]));
+    const accountOptions=profiles.map(profile=>{
+      const schoolName=schoolMap.get(profile.school_id)?.name||(profile.platform_role==="MASTER_SUPER_ADMIN"?"Platform account":"No school assigned");
+      const role=profile.platform_role==="MASTER_SUPER_ADMIN"?"MASTER SUPER ADMIN":profile.platform_role==="SCHOOL_ADMIN"?"SCHOOL ADMIN":String(profile.role||"LEARNER").replace(/_/g," ");
+      return '<option value="'+esc(profile.id)+'">'+esc((profile.name||profile.email||"Unnamed account")+" · "+role+" · "+schoolName+" · "+String(profile.status||"ACTIVE"))+'</option>';
+    }).join("");
+    const dashboardTools='<section class="pm-dashboard-tools"><div class="pm-section-head"><h3>🧭 Master dashboard & account oversight</h3><p>Open any school dashboard or inspect a selected account dashboard without signing in as that person. Account previews are read-only and never replace the Master Super Admin session.</p></div><div class="pm-dashboard-grid"><div><label for="pmAccountSearch">Find an account by name, email, role or school</label><input id="pmAccountSearch" type="search" placeholder="Search all school accounts…"><label for="pmDashboardAccount">Select account</label><select id="pmDashboardAccount"><option value="">Select an account…</option>'+accountOptions+'</select></div><div><label>Current school selection</label><div class="pm-chip">'+esc(active?.name||"No school selected")+'</div><p class="small muted">'+schools.length+' school(s) · '+profiles.length+' account(s) loaded</p></div></div>'+(profileLoadError?'<p class="small danger-text">Account directory could not be loaded: '+esc(profileLoadError)+'</p>':'')+'<div class="pm-dashboard-actions"><button class="btn primary" type="button" id="pmViewSchoolDashboard" '+(!active?'disabled':'')+'>View selected school dashboard</button><button class="btn purple" type="button" id="pmViewAccountDashboard" '+(!profiles.length?'disabled':'')+'>View selected account dashboard</button><button class="btn" type="button" id="pmManageSelectedSchool" '+(!active?'disabled':'')+'>Manage selected school</button><button class="btn" type="button" id="pmManageSelectedAccount" '+(!profiles.length?'disabled':'')+'>Manage selected account</button></div></section>';
     const card=(icon,title,desc,label,fn,args="")=>'<article class="pm-card"><div class="pm-icon">'+icon+'</div><h4>'+title+'</h4><p>'+desc+'</p><button class="btn primary" type="button" onclick="'+(fn==="openExisting"?"window.openPlatformManagementAction":fn)+'('+args+')">'+label+'</button></article>';
     const body='<div class="pm-wrap">'+
       '<header class="pm-hero"><h2>🛡️ Master Super Admin · Platform Management</h2><p>One central command centre for the entire Mboineki LMS platform. Each management area has one clear responsibility: school and account administration, platform settings, global learning spaces, school-specific authorisation, school resources, or curriculum. Avoid duplicate entry points; each area uses its existing secure management and school-authorisation workflow.</p><div class="pm-meta"><span class="pm-chip">Platform-wide authority</span><span class="pm-chip">'+schools.length+' school workspace(s)</span><span class="pm-chip">Master Super Admin access</span></div></header>'+
       schoolSelect+
+      dashboardTools+
       '<section class="pm-section"><div class="pm-section-head"><h3>🎓 Academic Centre access for selected school</h3><p>The Academic Centre is disabled for every school by default. Only the Master Super Admin can grant or revoke access. School portal menus appear only after this grant and the relevant user permissions are in place.</p></div><div class="pm-card" style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap"><div><h4>'+(active?esc(active.name):"No school selected")+'</h4><p>'+(academicEnabled?'<span class="pm-chip">Enabled for this school</span>':'<span class="pm-chip">Not enabled</span>')+'</p></div><button class="btn '+(academicEnabled?"danger":"success")+'" type="button" '+(!active?"disabled":"")+' onclick="window.setAcademicCentreAccess('+(academicEnabled?"false":"true")+')">'+(academicEnabled?"Revoke Academic Centre":"Grant Academic Centre")+'</button></div></section>'+
       '<section class="pm-section"><div class="pm-section-head"><h3>🏛️ Platform governance & security</h3><p>Manage school registration, administrator appointments, user accounts, account status and administrator permissions together in one dedicated administration workspace.</p></div><div class="pm-grid">'+
       card("🏫","Schools, accounts & appointments","Register schools, appoint school administrators, create accounts, set temporary passwords, suspend accounts and manage access.","Manage schools and accounts","openExisting","'openTenantManagementPortal','overview'")+
@@ -83,6 +100,14 @@
     window.openModalContent(body);
     $("pmSchoolSelect")?.addEventListener("change",e=>{state().activeSchoolId=e.target.value;render();});
     $("pmRefresh")?.addEventListener("click",()=>render());
+    $("pmAccountSearch")?.addEventListener("input",e=>{
+      const query=String(e.target.value||"").trim().toLowerCase();
+      $("pmDashboardAccount")?.querySelectorAll("option").forEach((option,index)=>{option.hidden=index>0&&!option.textContent.toLowerCase().includes(query);});
+    });
+    $("pmViewSchoolDashboard")?.addEventListener("click",()=>window.masterViewSelectedSchoolDashboard?.());
+    $("pmViewAccountDashboard")?.addEventListener("click",()=>window.masterViewSelectedAccountDashboard?.($("pmDashboardAccount")?.value));
+    $("pmManageSelectedSchool")?.addEventListener("click",()=>window.masterManageSelectedSchool?.());
+    $("pmManageSelectedAccount")?.addEventListener("click",()=>window.masterManageSelectedAccount?.($("pmDashboardAccount")?.value));
   }
 
   window.setAcademicCentreAccess=async enabled=>{
@@ -130,6 +155,54 @@
     return result;
   };
   document.addEventListener("DOMContentLoaded",installButton,{once:true});
+
+  async function openMasterDashboardPreview(profile){
+    if(!master())return notify("Only the Master Super Admin can open cross-school dashboard previews.","err");
+    if(!profile?.id)return notify("Select a valid account first.","err");
+    const current=state();
+    if(current.dashboardPreviewProfile)current.dashboardPreviewProfile=null;
+    if(current.dashboardPreviewPreviousSchoolId===undefined)current.dashboardPreviewPreviousSchoolId=current.activeSchoolId||"";
+    current.dashboardPreviewProfile=profile;
+    current.activeSchoolId=profile.school_id||"";
+    try{
+      if(profile.school_id && typeof window.refreshData==="function")await window.refreshData();
+      window.closeModal?.();
+      if(typeof window.showSchoolDashboard!=="function")throw new Error("The school dashboard module is not available.");
+      await window.showSchoolDashboard();
+    }catch(error){notify("Could not open the selected account dashboard: "+(error.message||"Unknown error"),"err");}
+  }
+  window.masterViewSelectedSchoolDashboard=async()=>{
+    if(!master())return notify("Only the Master Super Admin can view school dashboards.","err");
+    const id=selectedSchool();if(!id)return notify("Select a school first.","err");
+    const current=state();current.dashboardPreviewProfile=null;delete current.dashboardPreviewPreviousSchoolId;current.activeSchoolId=id;
+    try{if(typeof window.refreshData==="function")await window.refreshData();window.closeModal?.();await window.showSchoolDashboard?.();}
+    catch(error){notify("Could not open the school dashboard: "+(error.message||"Unknown error"),"err");}
+  };
+  window.masterViewSelectedAccountDashboard=async userId=>{
+    if(!master())return notify("Only the Master Super Admin can view account dashboards.","err");
+    if(!userId)return notify("Choose an account first.","err");
+    try{
+      const {data,error}=await sb().from("profiles").select("id,name,email,role,platform_role,school_id,status,permissions").eq("id",userId).maybeSingle();
+      if(error)throw error;if(!data)throw new Error("The selected account could not be found.");
+      await openMasterDashboardPreview(data);
+    }catch(error){notify("Could not load the selected account: "+(error.message||"Unknown error"),"err");}
+  };
+  window.masterManageSelectedSchool=()=>{
+    if(!master())return notify("Only the Master Super Admin can manage schools.","err");
+    const id=selectedSchool();if(!id)return notify("Select a school first.","err");
+    if(typeof window.openMasterSchoolControl==="function")return window.openMasterSchoolControl(id);
+    if(typeof window.openTenantManagementPortal==="function")return window.openTenantManagementPortal("overview");
+    return notify("School management is not available.","err");
+  };
+  window.masterManageSelectedAccount=userId=>{
+    if(!master())return notify("Only the Master Super Admin can manage accounts.","err");
+    if(!userId)return notify("Choose an account first.","err");
+    state().masterTargetUserId=userId;
+    window.closeModal?.();
+    if(typeof window.openTenantManagementPortal==="function")return window.openTenantManagementPortal("users");
+    return notify("Account management is not available.","err");
+  };
+
   window.openPlatformManagementAction=(name,...args)=>openExisting(name,...args);
   window.openPlatformManagementConsole=render;
 })();

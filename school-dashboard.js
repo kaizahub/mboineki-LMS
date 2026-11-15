@@ -155,10 +155,19 @@
     if (!context?.sb || !context?.state?.profile) return;
     const { sb, state } = context;
     if (!can("viewDashboard")) return window.toast?.("Your account does not have permission to view the dashboard.", "err");
-    const schoolId = schoolIdFor(state);
+    const previewProfile = isMaster() ? (state.dashboardPreviewProfile || null) : null;
+    const activeProfile = previewProfile || state.profile;
+    const schoolId = previewProfile ? (previewProfile.school_id || "") : schoolIdFor(state);
     const area = $("lessonArea");
     if (!area) return;
     if (!schoolId) {
+      if(previewProfile){
+        const previewRole=String(previewProfile.platform_role||previewProfile.role||"LEARNER").replace(/_/g," ").toUpperCase();
+        area.innerHTML=`<section class="card"><div class="row wrap" style="justify-content:space-between"><div><h2>Account dashboard preview</h2><p class="muted">Platform account · ${esc(previewRole)} · ${esc(previewProfile.status||"ACTIVE")}</p></div><button class="btn" type="button" onclick="window.masterExitDashboardPreview?.()">Exit preview</button></div><h3>${esc(previewProfile.name||previewProfile.email||"Selected account")}</h3><p>${esc(previewProfile.email||"No email recorded")}</p><p class="muted">This account is not assigned to a school. The Master Super Admin can manage its account from the Master Management Portal. This is a read-only preview; your authenticated session has not changed.</p></section>`;
+        const heading=$("heading");if(heading)heading.textContent="Account Dashboard Preview";
+        const subheading=$("subheading");if(subheading)subheading.textContent=previewProfile.name||previewProfile.email||"Platform account";
+        return;
+      }
       area.innerHTML = '<section class="card"><h2>School dashboard</h2><p class="muted">Select a school from the Master Management Portal to view its dashboard.</p></section>';
       return;
     }
@@ -190,15 +199,15 @@
       const dashboardSettings = school.dashboard_settings || {};
       const totalLearners = learners === null || freeLearners === null ? null : learners + freeLearners;
       const lessons = state.lessons || [];
-      const role = isMaster() ? "MASTER SUPER ADMIN" :
-        String(state.profile.platform_role || state.profile.role || "LEARNER").replace(/_/g," ").toUpperCase();
-      const isLearner = !isMaster() && !["SCHOOL_ADMIN","TUTOR"].includes(String(state.profile.platform_role || state.profile.role || "").toUpperCase());
-      const firstName = state.profile.name || state.authUser?.email || "there";
+      const accountRole=String(activeProfile.platform_role||activeProfile.role||"LEARNER").toUpperCase();
+      const role = previewProfile ? accountRole.replace(/_/g," ") : isMaster() ? "MASTER SUPER ADMIN" : accountRole.replace(/_/g," ");
+      const isLearner = previewProfile ? !["MASTER_SUPER_ADMIN","SCHOOL_ADMIN","TUTOR"].includes(accountRole) : !isMaster() && !["SCHOOL_ADMIN","TUTOR"].includes(accountRole);
+      const firstName = activeProfile.name || activeProfile.email || state.authUser?.email || "there";
       const logoUrl = school.logo_path ? sb.storage.from("school-logos").getPublicUrl(school.logo_path).data?.publicUrl : "";
       const activityRows = activityResult?.error ? [] : (activityResult?.data || []);
       const latest = lessons.length ? Math.max(...lessons.map(x => new Date(x.updated_at || x.created_at || 0).getTime()).filter(Number.isFinite)) : 0;
       const updatedText = latest ? new Date(latest).toLocaleDateString() : "No lesson updates yet";
-      const adminShortcuts = [
+      const adminShortcuts = previewProfile ? '<div class="sd-empty">Read-only account dashboard preview. Account actions remain available through the Master Management Portal; no action will run as the selected user.</div>' : [
         shortcut("📚","Curriculum","Browse levels, classes and lessons","window.schoolDashboardOpenCurriculum()"),
         shortcut("🧪","Digital Learning Spaces","Open the school library and laboratories","window.openLearningSpacesPortal?.()"),
         (isMaster() || window.isSchoolAdmin?.() || can("manage_learners") || can("admit_learners"))
@@ -236,13 +245,14 @@
             <div class="sd-identity">
               ${logoUrl ? `<img class="sd-logo" src="${esc(logoUrl)}" alt="${esc(school.name)} logo">` : '<div class="sd-logo sd-logo-placeholder">🏫</div>'}
               <div style="min-width:0">
-                <div class="sd-eyebrow">${esc(role)} · SCHOOL WORKSPACE</div>
+                <div class="sd-eyebrow">${esc(role)} · ${previewProfile ? "ACCOUNT DASHBOARD PREVIEW" : "SCHOOL WORKSPACE"}</div>
                 <h2>${esc(dashboardSettings.title || greeting(firstName))}</h2>
                 <p><strong>${esc(school.name)}</strong> · ${esc(school.status || "ACTIVE")}<br>
-                ${esc(dashboardSettings.welcome_message || "Your school's learning, people and resources in one place.")}</p>
+                ${previewProfile ? "Viewing account: "+esc(activeProfile.name||activeProfile.email||"Selected account")+" · "+esc(activeProfile.status||"ACTIVE")+"<br>" : ""}${esc(dashboardSettings.welcome_message || "Your school's learning, people and resources in one place.")}</p>
               </div>
             </div>
             <div class="sd-hero-actions">
+              ${previewProfile ? '<button class="btn" type="button" onclick="window.masterExitDashboardPreview?.()">Exit account preview</button>' : ""}
               ${isMaster() ? '<button class="btn" type="button" onclick="window.openTenantManagementPortal?.(\'overview\')">Switch school</button>' : ""}
               <button class="btn primary" type="button" onclick="window.schoolDashboardRefresh()">↻ Refresh</button>
             </div>
@@ -279,6 +289,16 @@
     }
   }
 
+  window.masterExitDashboardPreview=async()=>{
+    if(!isMaster())return window.toast?.("Only the Master Super Admin can exit an account preview.","err");
+    const current=api()?.state;if(!current)return;
+    current.dashboardPreviewProfile=null;
+    const previous=current.dashboardPreviewPreviousSchoolId;
+    delete current.dashboardPreviewPreviousSchoolId;
+    if(previous)current.activeSchoolId=previous;
+    try{if(typeof window.refreshData==="function")await window.refreshData();await showSchoolDashboard();}
+    catch(error){window.toast?.("Could not return to the Master dashboard: "+(error.message||"Unknown error"),"err");}
+  };
   window.showSchoolDashboard = showSchoolDashboard;
   window.renderSchoolDashboard = showSchoolDashboard;
   window.schoolDashboardRefresh = showSchoolDashboard;
