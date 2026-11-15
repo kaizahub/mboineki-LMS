@@ -247,6 +247,7 @@ AS $$
             public.has_school_permission('manage_learning_spaces')
             OR public.has_school_permission('manage_school_content')
             OR public.has_school_permission('manage_space_' || replace(g.slug, '-', '_'))
+            OR public.has_school_permission('manage_space_other_departments')
           ELSE
             -- All active members of a school may view spaces the Master has
             -- enabled for that school. Resource rows still enforce publication
@@ -433,6 +434,69 @@ USING (
     AND (
       public.has_school_permission('manage_school_content')
       OR (uploaded_by = auth.uid() AND public.has_school_permission('delete_own_content'))
+    )
+  )
+);
+
+-- Preserve Master Super Admin's global control of private school files while
+-- keeping school administrators confined to their own tenant.
+DROP POLICY IF EXISTS school_content_update ON storage.objects;
+CREATE POLICY school_content_update
+ON storage.objects FOR UPDATE TO authenticated
+USING (
+  bucket_id = 'school-content'
+  AND (
+    (public.is_master_super_admin() AND EXISTS (
+      SELECT 1 FROM public.schools s
+      WHERE s.id::text = (storage.foldername(name))[1]
+    ))
+    OR (
+      (storage.foldername(name))[1] = public.current_user_school_id()::text
+      AND public.is_active_school_member()
+      AND (
+        public.has_school_permission('manage_school_content')
+        OR (
+          (storage.foldername(name))[2] = auth.uid()::text
+          AND public.has_school_permission('edit_own_content')
+        )
+      )
+    )
+  )
+)
+WITH CHECK (
+  bucket_id = 'school-content'
+  AND (
+    (public.is_master_super_admin() AND EXISTS (
+      SELECT 1 FROM public.schools s
+      WHERE s.id::text = (storage.foldername(name))[1]
+    ))
+    OR (
+      (storage.foldername(name))[1] = public.current_user_school_id()::text
+      AND public.is_active_school_member()
+    )
+  )
+);
+
+DROP POLICY IF EXISTS school_content_delete ON storage.objects;
+CREATE POLICY school_content_delete
+ON storage.objects FOR DELETE TO authenticated
+USING (
+  bucket_id = 'school-content'
+  AND (
+    (public.is_master_super_admin() AND EXISTS (
+      SELECT 1 FROM public.schools s
+      WHERE s.id::text = (storage.foldername(name))[1]
+    ))
+    OR (
+      (storage.foldername(name))[1] = public.current_user_school_id()::text
+      AND public.is_active_school_member()
+      AND (
+        public.has_school_permission('manage_school_content')
+        OR (
+          (storage.foldername(name))[2] = auth.uid()::text
+          AND public.has_school_permission('delete_own_content')
+        )
+      )
     )
   )
 );
