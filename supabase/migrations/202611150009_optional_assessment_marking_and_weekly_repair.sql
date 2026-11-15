@@ -176,6 +176,8 @@ DECLARE
   v_inserted integer:=0;
   v_rows integer:=0;
   v_count integer;
+  v_start date;
+  v_end date;
 BEGIN
   SELECT * INTO v_term
   FROM public.school_academic_terms
@@ -190,13 +192,20 @@ BEGIN
     RAISE EXCEPTION 'You are not authorised to repair this school weekly outline.';
   END IF;
 
+  v_start:=v_term.starts_on;
+  v_end:=v_term.ends_on;
   IF v_term.global_term_id IS NOT NULL THEN
+    SELECT coalesce(v_start,t.starts_on),coalesce(v_end,t.ends_on)
+    INTO v_start,v_end
+    FROM public.academic_terms t
+    WHERE t.id=v_term.global_term_id;
+
     INSERT INTO public.school_week_overrides(
       school_academic_term_id,term_week_id,week_number,title,starts_on,ends_on
     )
     SELECT v_term.id,w.id,w.week_number,w.title,
-           coalesce(v_term.starts_on,w.starts_on),
-           coalesce(v_term.ends_on,w.ends_on)
+           w.starts_on,
+           w.ends_on
     FROM public.academic_term_weeks w
     WHERE w.term_id=v_term.global_term_id
     ON CONFLICT(school_academic_term_id,week_number) DO NOTHING;
@@ -204,15 +213,15 @@ BEGIN
     v_inserted:=v_inserted+v_rows;
   END IF;
 
-  IF v_term.starts_on IS NOT NULL AND v_term.ends_on IS NOT NULL
-     AND v_term.ends_on>=v_term.starts_on THEN
-    v_count:=greatest(1,least(52,ceil((v_term.ends_on-v_term.starts_on+1)::numeric/7)::integer));
+  IF v_start IS NOT NULL AND v_end IS NOT NULL
+     AND v_end>=v_start THEN
+    v_count:=greatest(1,least(52,ceil((v_end-v_start+1)::numeric/7)::integer));
     INSERT INTO public.school_week_overrides(
       school_academic_term_id,term_week_id,week_number,title,starts_on,ends_on
     )
     SELECT v_term.id,NULL,gs.week_no,'Week '||gs.week_no,
-           v_term.starts_on+((gs.week_no-1)*7),
-           least(v_term.ends_on,v_term.starts_on+((gs.week_no-1)*7)+6)
+           v_start+((gs.week_no-1)*7),
+           least(v_end,v_start+((gs.week_no-1)*7)+6)
     FROM generate_series(1,v_count) AS gs(week_no)
     ON CONFLICT(school_academic_term_id,week_number) DO NOTHING;
     GET DIAGNOSTICS v_rows=ROW_COUNT;
