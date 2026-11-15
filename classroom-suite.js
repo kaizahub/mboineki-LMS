@@ -176,12 +176,12 @@ async function toolbarClick(e){
  if(a==='map')toggleMap();
  if(a==='extend'){
   if(!canCollaborate())return;
-  if(BW>=MAX_BOARD_WIDTH){tell('The board has reached this browser canvas safety limit.','err');return;}
+  if(BW>=MAX_BOARD_WIDTH||BW+SECTION_WIDTH>Math.floor(MAX_BOARD_PIXELS/(BH*SECTION_WIDTH))*SECTION_WIDTH){tell('The board has reached its safe canvas-size limit.','err');return;}
   setBoardWidth(BW+SECTION_WIDTH,true,true);
  }
  if(a==='extend-down'){
   if(!canCollaborate())return;
-  if(BH>=MAX_BOARD_HEIGHT){tell('The board has reached its vertical safety limit.','err');return;}
+  if(BH>=MAX_BOARD_HEIGHT||BH+900>Math.floor(MAX_BOARD_PIXELS/(BW*900))*900){tell('The board has reached its safe canvas-size limit.','err');return;}
   setBoardHeight(BH+900,true,true);
  }
  if(a==='import')el('classroomFileInput')?.click();
