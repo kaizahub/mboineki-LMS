@@ -401,9 +401,7 @@ WITH CHECK (learner_id=auth.uid() AND school_id=public.current_user_school_id()
     OR (school_week_item_id IS NOT NULL AND EXISTS (
       SELECT 1 FROM public.school_week_items wi WHERE wi.id=school_week_item_id AND wi.school_id=academic_activity_submissions.school_id AND wi.item_type='ASSIGNMENT' AND wi.is_published))));
 DROP POLICY IF EXISTS academic_activity_submissions_teacher_update ON public.academic_activity_submissions;
-CREATE POLICY academic_activity_submissions_teacher_update ON public.academic_activity_submissions FOR UPDATE TO authenticated
-USING (public.academic_can_manage(school_id,'manage_weekly_content') OR public.academic_can_manage(school_id,'manage_results'))
-WITH CHECK (public.academic_can_manage(school_id,'manage_weekly_content') OR public.academic_can_manage(school_id,'manage_results'));
+-- Assignment marks and feedback are written only through the grading RPC below.
 
 DROP POLICY IF EXISTS global_assessments_catalog_read ON public.global_assessments;
 CREATE POLICY global_assessments_catalog_read ON public.global_assessments FOR SELECT TO authenticated
@@ -656,10 +654,25 @@ BEGIN
   RETURN jsonb_build_object('score',v_total,'max_score',v.max_score,'percentage',v_pct,'grade',v_grade,'passed',(v_pct >= (SELECT pass_mark FROM public.school_assessments WHERE id=v.school_assessment_id)));
 END; $$;
 
+CREATE OR REPLACE FUNCTION public.grade_academic_activity_submission(p_submission_id uuid,p_score numeric DEFAULT NULL,p_feedback text DEFAULT '')
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $
+DECLARE v public.academic_activity_submissions%ROWTYPE;
+BEGIN
+  SELECT * INTO v FROM public.academic_activity_submissions WHERE id=p_submission_id FOR UPDATE;
+  IF NOT FOUND OR NOT (public.academic_can_manage(v.school_id,'manage_weekly_content') OR public.academic_can_manage(v.school_id,'manage_results')) THEN
+    RAISE EXCEPTION 'You are not authorised to review this assignment.';
+  END IF;
+  IF p_score IS NOT NULL AND p_score<0 THEN RAISE EXCEPTION 'The score cannot be negative.'; END IF;
+  UPDATE public.academic_activity_submissions SET score=p_score,feedback=left(coalesce(p_feedback,''),3000),
+    status='REVIEWED',graded_by=auth.uid(),graded_at=now() WHERE id=v.id;
+  RETURN jsonb_build_object('id',v.id,'status','REVIEWED','score',p_score);
+END; $;
+
 GRANT EXECUTE ON FUNCTION public.accept_global_academic_term(uuid,date,date,uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.start_school_assessment(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.submit_school_assessment(uuid,jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.teacher_grade_assessment_attempt(uuid,numeric,text) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.grade_academic_activity_submission(uuid,numeric,text) TO authenticated;
 
 COMMENT ON TABLE public.school_week_items IS 'Tenant-owned weekly learning content with hierarchical parent/child units.';
 COMMENT ON TABLE public.academic_week_items IS 'Hierarchical weekly course content; item_type SECTION supports nested week divisions and child learning activities.';
