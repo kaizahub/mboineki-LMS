@@ -253,7 +253,8 @@
   async function renderSignatures(){
     const [signs,settings,grade]=await Promise.all([
       call("academic_signatories",sb().from("academic_signatories").select("*").eq("school_id",schoolId()).order("full_name")),
-      call("academic_document_settings",sb().from("academic_document_settings").select("*").eq("school_id",schoolId()))
+      call("academic_document_settings",sb().from("academic_document_settings").select("*").eq("school_id",schoolId())),
+      call("academic_grade_scales",sb().from("academic_grade_scales").select("*").eq("school_id",schoolId()).maybeSingle())
     ]);
     const gradeForm=manageResults()?'<section class="ac-panel"><h3>Institution grading scale</h3><p class="ac-muted">Set grade thresholds and remarks. The grading engine selects the highest minimum percentage reached.</p><textarea id="acGradeRules" rows="9">'+esc(JSON.stringify(grade?.grade_rules||[],null,2))+'</textarea><button class="btn primary" onclick="window.academicSaveGradeScale()">Save grading scale</button></section>':'';
     const form=manageSignatures()?'<section class="ac-panel"><h3>Add digital signatory</h3><form onsubmit="return window.academicSaveSignatory(event)"><div class="ac-grid"><div class="ac-field"><label>Full name</label><input id="acSignerName" required></div><div class="ac-field"><label>Official title / position</label><input id="acSignerTitle" required placeholder="Head Teacher, Principal, Registrar"></div><div class="ac-field"><label>Signature image (PNG, JPG or WebP; max 2 MB)</label><input id="acSignerImage" type="file" accept="image/png,image/jpeg,image/webp"></div><div class="ac-field"><label>Typed signature (optional)</label><input id="acSignerText" placeholder="Name or approved digital signature text"></div></div><button class="btn primary">Save signatory</button></form></section>':'';
