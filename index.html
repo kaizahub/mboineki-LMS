@@ -8346,7 +8346,7 @@ function initRealtimeMedia(){
         if(state.screenStream) connectScreenToPresentParticipants();
       }else if(status === "CHANNEL_ERROR" || status === "TIMED_OUT"){
         state.mediaReady = false;
-        toast("Live screen connection could not connect to the classroom. Check the network and try again.","err");
+        toast("Live screen Realtime channel failed ("+status+"). Check Supabase Realtime authorisation and project status; this is not necessarily an internet connection problem.","err"); console.error("Live screen Realtime status:",status);
       }
     });
 }
@@ -9038,7 +9038,7 @@ window.MboinekiLMS = { sb, state };
 <script src="tenant-management.js?v=20261115-temporary-passwords" defer></script>
 <script src="school-learning-hubs.js?v=20261115-master-controlled-hubs" defer></script>
 <script src="school-dashboard.js?v=20261115-professional-dashboard" defer></script>
-<script src="classroom-suite.js" defer></script>
+<script src="classroom-suite.js?v=20261115-realtime-order-fix" defer></script>
 <script src="subject-hierarchy.js?v=20261115-manual-topic-inputs" defer></script>
 </body>
 </html>
