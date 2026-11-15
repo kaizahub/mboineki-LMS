@@ -97,10 +97,31 @@
   window.saveMasterSchoolDashboard=async id=>{
     if(!master())return notify("Master Super Admin authorisation required.","err");
     const settings={title:$("hubDashboardTitle").value.trim(),welcome_message:$("hubDashboardWelcome").value.trim(),show_stats:$("hubShowStats").checked,show_activity:$("hubShowActivity").checked,show_learning:$("hubShowLearning").checked};
-    const result=await sb().functions.invoke("tenant-admin",{body:{action:"update_school_dashboard_settings",school_id:id,dashboard_enabled:$("hubDashboardEnabled").checked,dashboard_settings:settings}});
-    if(result.error)return notify(result.error.message,"err");
-    if(result.data?.error)return notify(result.data.error,"err");
-    notify("School dashboard settings saved and recorded in the management audit log.");
+    if(!id)return notify("Select a school workspace before saving dashboard settings.","err");
+    const saveButton=document.querySelector('button[onclick="saveMasterSchoolDashboard(\\''+id+'\\')"]');
+    if(saveButton){saveButton.disabled=true;saveButton.dataset.originalText=saveButton.textContent;saveButton.textContent="Saving…";}
+    try{
+      const result=await sb().functions.invoke("tenant-admin",{body:{action:"update_school_dashboard_settings",school_id:id,dashboard_enabled:$("hubDashboardEnabled").checked,dashboard_settings:settings}});
+      if(result.error){
+        let detail=result.error.message||"The secure management service rejected the save request.";
+        try{
+          const response=result.error.context;
+          if(response&&typeof response.clone==="function"){
+            const payload=await response.clone().json();
+            if(payload?.error)detail=payload.error;
+            if(payload?.code)detail+=" (Database code: "+payload.code+")";
+          }
+        }catch(_){}
+        throw new Error(detail);
+      }
+      if(result.data?.error)throw new Error(result.data.error);
+      notify("School dashboard settings saved and recorded in the management audit log.");
+    }catch(error){
+      console.error("Dashboard settings save failed:",error);
+      notify("Could not save dashboard settings: "+(error.message||"Unknown error"),"err");
+    }finally{
+      if(saveButton){saveButton.disabled=false;saveButton.textContent=saveButton.dataset.originalText||"Save dashboard settings";}
+    }
   };
   window.saveSchoolSpaceAuthorisations=async id=>{
     if(!master())return notify("Master Super Admin authorisation required.","err");
