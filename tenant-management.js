@@ -694,7 +694,7 @@
             <label>Title</label><input id="resourceTitle" required maxlength="180" placeholder="e.g. Senior Four Chemistry — Acids">
             <label>Description (optional)</label><textarea id="resourceDescription" rows="2" maxlength="2000"></textarea>
             <label>Education level</label><select id="resourceLevel">${levelOptions}</select>
-            <label>Class</label><select id="resourceClass">${classOptions}</select>
+            <label>Class</label><select id="resourceClass" onchange="tenantFilterResourceSubjects()">${classOptions}</select>
             <label>Subject</label><select id="resourceSubject" onchange="tenantFilterResourceSubjects()">${subjectOptions}</select>
             <label>Category</label><select id="resourceCategory"><option>GENERAL</option><option>NOTES</option><option>WORKSHEET</option><option>ASSIGNMENT</option><option>VIDEO</option><option>AUDIO</option><option>PODCAST</option><option>EXAM</option><option>PRESENTATION</option></select>
             <label>Choose file</label><input id="resourceFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.mp3,.wav,.ogg,.m4a,.aac,.mp4,.webm,.mov,.avi,.jpg,.jpeg,.png,.webp">
