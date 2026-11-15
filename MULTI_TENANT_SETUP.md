@@ -14,7 +14,7 @@ Take a database backup before changing production data. The migration is additiv
 
 Open Supabase Dashboard → SQL Editor. Open and run:
 
-`supabase/migrations/202611140003_multi_tenant_school_management.sql` and then `supabase/migrations/202611150001_school_logo_storage_policies.sql`
+`supabase/migrations/202611140003_multi_tenant_school_management.sql`, followed by the branding, self-registration and migration-reconciliation migrations. In particular, run `supabase/migrations/202611150019_reconcile_duplicate_initial_migrations_and_account_integrity.sql` after the tenant foundation is in place.
 
 The migration:
 - Creates the `schools` tenant table.
@@ -40,6 +40,25 @@ ORDER BY created_at;
 ```
 
 The first query must show `MASTER_SUPER_ADMIN` and a NULL school_id for the configured master email.
+
+
+### Account integrity and migration reconciliation
+
+After the tenant foundation and the earlier school-branding/self-registration migrations, apply:
+
+`supabase/migrations/202611150019_reconcile_duplicate_initial_migrations_and_account_integrity.sql`
+
+This migration is idempotent. It reapplies the school-logo storage policies and subject/topic/subtopic hierarchy because two earlier files accidentally shared the same migration version. The duplicate subject-hierarchy filename has been replaced by this uniquely versioned reconciliation migration. It also allows the four application account states (`ACTIVE`, `DISABLED`, `PENDING`, and `SUSPENDED`) and enforces that a `MASTER_SUPER_ADMIN` profile remains an active platform administrator outside any school tenant.
+
+The Master Super Admin identity is read from `profiles.platform_role`; the browser no longer promotes accounts based on an email address or overrides database account status. Verify the existing Master Super Admin row before deploying the frontend:
+
+```sql
+SELECT email, role, platform_role, school_id, status
+FROM public.profiles
+WHERE platform_role = 'MASTER_SUPER_ADMIN';
+```
+
+Expected: one authorised platform master with `role = 'ADMIN'`, `status = 'ACTIVE'`, and `school_id IS NULL`.
 
 ### 3. Deploy the secure Edge Function
 

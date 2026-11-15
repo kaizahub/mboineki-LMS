@@ -194,7 +194,7 @@ Deno.serve(async (req: Request) => {
     const status = String(body.status || "").toUpperCase();
     if (!targetId || !["ACTIVE", "DISABLED", "SUSPENDED"].includes(status)) return json({ error: "A valid account and status are required." }, 400);
     const { data: target, error } = await admin.from("profiles")
-      .select("id,role,platform_role,school_id,email")
+      .select("id,role,platform_role,school_id,email,status")
       .eq("id", targetId).maybeSingle();
     if (error || !target) return json({ error: "The selected account was not found." }, 404);
     if (target.platform_role === "MASTER_SUPER_ADMIN") return json({ error: "The Master Super Admin account cannot be disabled." }, 403);
@@ -207,11 +207,30 @@ Deno.serve(async (req: Request) => {
         : ["STUDENT", "STUDENT_FREE"].includes(targetRole) && has("manage_learners");
       if (!allowed) return json({ error: "Your permissions do not allow you to change this account's status." }, 403);
     }
-    const banDuration = status === "ACTIVE" ? "none" : "876000h";
-    const { error: authUpdateError } = await admin.auth.admin.updateUserById(targetId, { ban_duration: banDuration });
-    if (authUpdateError) return json({ error: authUpdateError.message }, 400);
-    const { error: profileUpdateError } = await admin.from("profiles").update({ status }).eq("id", targetId);
+    // Update the LMS profile first. If Supabase Auth cannot apply the
+    // matching ban/unban, restore the previous profile status before returning.
+    const previousStatus = String(target.status || "ACTIVE").toUpperCase();
+    const { error: profileUpdateError } = await admin.from("profiles")
+      .update({ status }).eq("id", targetId);
     if (profileUpdateError) return json({ error: profileUpdateError.message }, 400);
+
+    const banDuration = status === "ACTIVE" ? "none" : "876000h";
+    const { error: authUpdateError } = await admin.auth.admin.updateUserById(
+      targetId, { ban_duration: banDuration }
+    );
+    if (authUpdateError) {
+      const { error: rollbackError } = await admin.from("profiles")
+        .update({ status: previousStatus }).eq("id", targetId);
+      if (rollbackError) {
+        return json({
+          error: "Supabase Auth could not update the account (" + authUpdateError.message +
+            "), and the profile rollback also failed (" + rollbackError.message +
+            "). Contact the platform administrator before retrying."
+        }, 500);
+      }
+      return json({ error: authUpdateError.message }, 400);
+    }
+
     await audit(target.school_id, "account.status_changed", targetId, { status });
     return json({ success: true, status });
   }
