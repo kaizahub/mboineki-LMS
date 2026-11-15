@@ -597,7 +597,7 @@
           teacher:teacherMap[r.teacher_id]||"Teacher",teacher_comment:r.teacher_comment||"",
           date:r.submitted_at,source:"Teacher result"
         })),
-        ...online.filter(r=>r.school_assessments?.subject_id===reg.subject_id).map(r=>({
+        ...online.filter(r=>r.school_assessments?.subject_id===reg.subject_id&&(!reg.school_academic_term_id||r.school_assessments?.school_academic_term_id===reg.school_academic_term_id)).map(r=>({
           assessment:r.school_assessments?.title||"Online assessment",score:r.score,max_score:r.max_score,
           percentage:r.percentage,grade:r.grade,passed:r.passed,date:r.submitted_at,
           teacher:"Online assessment",source:"LMS assessment"
