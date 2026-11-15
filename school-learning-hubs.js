@@ -69,6 +69,9 @@
     const grants=await sb().from("school_learning_spaces").select("space_id,enabled").eq("school_id",id);if(grants.error)return notify(grants.error.message,"err");
     const enabled=new Set((grants.data||[]).filter(x=>x.enabled).map(x=>x.space_id)),settings=school.data.dashboard_settings||{};
     const checks=(spaces.data||[]).map(s=>'<label class="lh-check"><input type="checkbox" data-hub-space="'+esc(s.id)+'" '+(enabled.has(s.id)?"checked":"")+' '+(!s.is_active?"disabled":"")+'><span>'+esc(s.icon||iconFor(s.space_type))+' <strong>'+esc(s.name)+'</strong><small class="lh-muted"> · '+esc(s.space_type)+' · '+(s.is_active?"Global feature active":"Globally disabled")+'</small></span></label>').join("");
+    const localSpaces=await sb().from("global_learning_spaces").select("id,name,slug,space_type,description,icon,is_active").eq("school_id",id).order("name");
+    if(localSpaces.error)return notify(localSpaces.error.message,"err");
+    const localRows=(localSpaces.data||[]).map(s=>'<div class="lh-item"><div><strong>'+esc(s.icon)+' '+esc(s.name)+'</strong><small>'+esc(s.slug)+' · School-specific '+esc(s.space_type)+' · '+(s.is_active?"Active":"Disabled")+'</small></div><button class="btn '+(s.is_active?"warn":"success")+'" onclick="toggleSchoolLocalSpace(\''+esc(s.id)+'\','+(!s.is_active)+',\''+esc(id)+'\')">'+(s.is_active?"Disable":"Activate")+'</button></div>').join("");
     const admins=await sb().from("profiles").select("id,name,email,permissions").eq("school_id",id).eq("platform_role","SCHOOL_ADMIN").order("name");
     const adminOptions=(admins.data||[]).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name||a.email)+' · '+esc(a.email)+'</option>').join("");
     const permissionRows=[
@@ -76,6 +79,7 @@
     ].map(x=>'<label class="lh-check"><input type="checkbox" data-hub-admin-perm="'+x[0]+'"><span>'+esc(x[1])+'</span></label>').join("");
     const body='<section class="lh-card"><h3>School dashboard controls</h3><label class="lh-check"><input id="hubDashboardEnabled" type="checkbox" '+(school.data.dashboard_enabled!==false?"checked":"")+'><span><strong>Enable school dashboard</strong><small class="lh-muted">Allow this school to use its dashboard after sign-in.</small></span></label><div class="lh-form-grid" style="margin-top:12px"><div><label>Dashboard heading</label><input id="hubDashboardTitle" maxlength="100" value="'+esc(settings.title||school.data.name)+'"></div><div><label>Welcome message</label><input id="hubDashboardWelcome" maxlength="240" value="'+esc(settings.welcome_message||"Your school's learning, people and resources in one place.")+'"></div><label class="lh-check"><input id="hubShowStats" type="checkbox" '+(settings.show_stats!==false?"checked":"")+'><span>Show dashboard statistics</span></label><label class="lh-check"><input id="hubShowActivity" type="checkbox" '+(settings.show_activity!==false?"checked":"")+'><span>Show school activity timeline</span></label><label class="lh-check"><input id="hubShowLearning" type="checkbox" '+(settings.show_learning!==false?"checked":"")+'><span>Show curriculum and learning overview</span></label></div><button class="btn primary" style="margin-top:12px" type="button" onclick="saveMasterSchoolDashboard(\''+esc(id)+'\')">Save dashboard settings</button></section>'+
       '<section class="lh-card"><h3>Authorise departments and laboratories for this school</h3><p>Only globally active features can be enabled. Disabling a feature removes access to its resources for this school but does not delete files.</p><div class="lh-grid">'+(checks||'<p class="lh-empty">No global learning spaces have been created yet.</p>')+'</div><button class="btn primary" style="margin-top:14px" type="button" onclick="saveSchoolSpaceAuthorisations(\''+esc(id)+'\')">Save school feature authorisations</button></section>'+
+      '<section class="lh-card"><h3>School-specific departments and laboratories</h3><p>These spaces were created within this school. You retain control to activate or disable them.</p><div class="lh-list">'+(localRows||'<p class="lh-empty">No school-specific departments have been added.</p>')+'</div></section>'+
       '<section class="lh-card"><h3>Delegate school administrator powers</h3><p>Only the Master Super Admin can appoint administrators and authorise school features. These grants allow the selected administrator to manage authorised learning spaces and resources.</p><label>School administrator</label><select id="hubAdminSelect"><option value="">Select administrator</option>'+adminOptions+'</select><div class="lh-grid" style="margin-top:12px">'+permissionRows+'</div><button class="btn purple" style="margin-top:12px" type="button" onclick="saveSchoolAdminLearningPermissions()">Save delegated powers</button></section>'+
       '<div class="lh-actions"><button class="btn" type="button" onclick="openTenantManagementPortal(\'overview\')">Return to Master Management Portal</button><button class="btn" type="button" onclick="openLearningSpacesPortal(\''+esc(id)+'\')">Preview this school’s learning spaces</button></div>';
     portalContent("Manage school dashboard & features",school.data.name,body);
@@ -156,6 +160,13 @@
     }catch(error){notify(error.message||"Could not load school learning spaces.","err");}
   }
   window.openLearningSpacesPortal=openSpaces;
+  window.toggleSchoolLocalSpace=async(id,active,school)=>{
+    if(!master())return notify("Master Super Admin authorisation required.","err");
+    const {error}=await sb().from("global_learning_spaces").update({is_active:active,updated_at:new Date().toISOString()}).eq("id",id).eq("school_id",school);
+    if(error)return notify(error.message,"err");
+    notify(active?"School-specific department activated.":"School-specific department disabled.");
+    await openMasterSchoolControl(school);
+  };
   window.createLocalLearningSpace=async(event,id)=>{
     event.preventDefault();if(master()||!has("manage_learning_spaces"))return notify("The Master Super Admin has not delegated local department management.","err");
     const name=$("localSpaceName").value.trim(),slug=slugify(name);
