@@ -19,7 +19,9 @@ const permissionKeys = new Set([
   "manage_account_passwords", "view_school_spaces", "manage_learning_spaces",
   "manage_space_digital_library", "manage_space_science_lab",
   "manage_space_geography_lab", "manage_space_podcast_studio",
-  "manage_space_other_departments"
+  "manage_space_other_departments",
+  "manage_academic_terms", "manage_weekly_content", "manage_assessments",
+  "view_academic_results", "manage_results", "manage_signatures"
 ]);
 
 const json = (body: unknown, status = 200) =>
@@ -280,7 +282,8 @@ Deno.serve(async (req: Request) => {
     const requested = (body.permissions && typeof body.permissions === "object") ? body.permissions as Record<string, unknown> : {};
     const teacherKeys = new Set(["viewCurriculum","viewLessons","viewPaidLessons","createLessons","editLessons","deleteLessons","upload_content","edit_own_content","delete_own_content","publish_content","liveStudio","camera","microphone","screen","chat","whiteboard","sharePlatform","changePassword","viewNotifications","view_school_spaces",
         "manage_space_digital_library","manage_space_science_lab","manage_space_geography_lab",
-        "manage_space_podcast_studio","manage_space_other_departments"]);
+        "manage_space_podcast_studio","manage_space_other_departments",
+        "manage_weekly_content","manage_assessments","view_academic_results","manage_results"]);
     const { data: target, error: lookupError } = await admin.from("profiles")
       .select("id,school_id,role,platform_role,permissions").eq("id", targetId).maybeSingle();
     if (lookupError || !target || target.platform_role === "SCHOOL_ADMIN" || String(target.role).toUpperCase() !== "TUTOR") {
