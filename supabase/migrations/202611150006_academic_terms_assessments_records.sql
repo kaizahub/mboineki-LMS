@@ -494,14 +494,17 @@ END; $$;
 
 CREATE OR REPLACE FUNCTION public.submit_school_assessment(p_attempt_id uuid,p_responses jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
-DECLARE v_attempt public.assessment_attempts%ROWTYPE; v_global_id uuid; v_score numeric:=0; v_max numeric:=0; v_pending boolean:=false; q record; a jsonb; v_answer text; v_key text; v_points numeric; c jsonb; v_grade text; v_percentage numeric;
+DECLARE v_attempt public.assessment_attempts%ROWTYPE; v_global_id uuid; v_score numeric:=0; v_max numeric:=0; v_pending boolean:=false; q record; a jsonb; v_answer text; v_key text; v_points numeric; c jsonb; v_grade text; v_percentage numeric; v_rubric jsonb; v_marks numeric;
 BEGIN
   SELECT * INTO v_attempt FROM public.assessment_attempts WHERE id=p_attempt_id AND learner_id=auth.uid() AND status='IN_PROGRESS' FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'This assessment attempt is not active or does not belong to you.'; END IF;
   IF jsonb_typeof(p_responses)<>'array' THEN RAISE EXCEPTION 'Assessment responses must be an array.'; END IF;
   SELECT global_assessment_id INTO v_global_id FROM public.school_assessments WHERE id=v_attempt.school_assessment_id AND school_id=v_attempt.school_id;
   FOR q IN SELECT * FROM public.assessment_questions WHERE assessment_id=v_global_id LOOP
-    v_max:=v_max+q.marks;
+    SELECT coalesce((SELECT rubric FROM public.school_assessment_rubrics WHERE school_assessment_id=v_attempt.school_assessment_id AND question_id=q.id),q.rubric),
+           coalesce((SELECT marks FROM public.school_assessment_rubrics WHERE school_assessment_id=v_attempt.school_assessment_id AND question_id=q.id),q.marks)
+    INTO v_rubric,v_marks;
+    v_max:=v_max+v_marks;
     SELECT value INTO a FROM jsonb_array_elements(p_responses) WHERE value->>'question_id'=q.id::text LIMIT 1;
     v_points:=0;
     IF q.question_type IN ('SINGLE_CHOICE','MULTIPLE_CHOICE','TRUE_FALSE') THEN
@@ -510,15 +513,15 @@ BEGIN
       v_answer:=lower(trim(coalesce(a->>'answer','')));
       v_key:=lower(trim(coalesce(q.correct_answer->>'text','')));
       IF v_key<>'' AND regexp_replace(v_answer,'\s+','','g')=regexp_replace(v_key,'\s+','','g') THEN v_points:=q.marks;
-      ELSIF jsonb_typeof(q.rubric->'criteria')='array' THEN
-        FOR c IN SELECT value FROM jsonb_array_elements(q.rubric->'criteria') LOOP
-          IF EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(c->'keywords','[]'::jsonb)) k WHERE position(lower(k) in v_answer)>0) THEN v_points:=v_points+least(coalesce((c->>'points')::numeric,0),q.marks); END IF;
+      ELSIF jsonb_typeof(v_rubric->'criteria')='array' THEN
+        FOR c IN SELECT value FROM jsonb_array_elements(v_rubric->'criteria') LOOP
+          IF EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(c->'keywords','[]'::jsonb)) k WHERE position(lower(k) in v_answer)>0) THEN v_points:=v_points+least(coalesce((c->>'points')::numeric,0),v_marks); END IF;
         END LOOP;
       END IF;
     ELSE
       v_pending:=true;
     END IF;
-    v_score:=v_score+least(v_points,q.marks);
+    v_score:=v_score+least(v_points,v_marks);
   END LOOP;
   v_percentage:=CASE WHEN v_max>0 THEN round(v_score/v_max*100,2) ELSE 0 END;
   SELECT r->>'grade' INTO v_grade FROM public.academic_grade_scales g, jsonb_array_elements(g.grade_rules) r
