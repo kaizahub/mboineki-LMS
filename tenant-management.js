@@ -30,7 +30,14 @@
     ["publish_content", "Publish own uploaded resources"],
     ["approve_content", "Approve or reject teacher uploads"],
     ["manage_school_content", "Manage all school learning resources"],
-    ["manage_account_passwords", "Set or reset temporary passwords for school accounts"]
+    ["manage_account_passwords", "Set or reset temporary passwords for school accounts"],
+    ["view_school_spaces", "View authorised school departments and laboratories"],
+    ["manage_learning_spaces", "Manage authorised school departments and laboratories"],
+    ["manage_space_digital_library", "Manage the digital library"],
+    ["manage_space_science_lab", "Manage the digital science laboratory"],
+    ["manage_space_geography_lab", "Manage the geography laboratory"],
+    ["manage_space_podcast_studio", "Manage the podcast studio"],
+    ["manage_space_other_departments", "Manage other authorised departments"]
   ];
 
   const DEFAULT_ADMIN_PERMISSIONS = Object.fromEntries(
