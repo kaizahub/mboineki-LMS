@@ -55,15 +55,16 @@
     try {
       const [subjectsResult, topicsResult, subtopicsResult] = await Promise.all([
         sb.from("subjects").select("id,name,class_id,classes(name,level_id)").order("name"),
-        sb.from("subject_topics").select("id,subject_id,title,description,sort_order").order("sort_order").order("title"),
-        sb.from("subject_subtopics").select("id,topic_id,title,description,sort_order").order("sort_order").order("title")
+        sb.from("subject_topics").select("id,subject_id,title,description,sort_order").order("title",{ascending:true}),
+        sb.from("subject_subtopics").select("id,topic_id,title,description,sort_order").order("title",{ascending:true})
       ]);
       for (const result of [subjectsResult, topicsResult, subtopicsResult]) {
         if (result.error) throw result.error;
       }
-      const subjects = subjectsResult.data || [];
-      const topics = topicsResult.data || [];
-      const subtopics = subtopicsResult.data || [];
+      const alpha = (a,b) => String(a||"").localeCompare(String(b||""),undefined,{sensitivity:"base",numeric:true});
+      const subjects = [...(subjectsResult.data || [])].sort((a,b)=>alpha(a.name,b.name));
+      const topics = [...(topicsResult.data || [])].sort((a,b)=>alpha(a.title,b.title));
+      const subtopics = [...(subtopicsResult.data || [])].sort((a,b)=>alpha(a.title,b.title));
       const levels = new Map((state.levelRows || []).map(row => [row.id, row.name]));
       const classRows = new Map((state.classRows || []).map(row => [row.id, row]));
       const subjectCards = subjects.map(subject => {
