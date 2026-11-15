@@ -35,6 +35,7 @@ on:
       - "tenant-management.js"
       - "supabase/functions/tenant-admin/index.ts"
       - "platform-management.js"
+      - "school-dashboard.js"
       - "index.html"
       - "ACADEMIC_CENTRE_SETUP.md"
 
