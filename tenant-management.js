@@ -692,7 +692,7 @@
         ${canUpload ? `<section class="panel">
           <h3>Upload learning material</h3>
           <form onsubmit="tenantUploadLearningResource(event,'${escHtml(schoolId)}')">
-            <label>Title (optional)</label><input id="resourceTitle" maxlength="180" placeholder="Leave blank to use the file name" placeholder="e.g. Senior Four Chemistry — Acids">
+            <label>Title (optional)</label><input id="resourceTitle" maxlength="180" placeholder="Leave blank to use the file name">
             <label>Description (optional)</label><textarea id="resourceDescription" rows="2" maxlength="2000"></textarea>
             <label>Education level (optional)</label><select id="resourceLevel" onchange="tenantFilterResourceSubjects()">${levelOptions}</select>
             <label>Class (optional)</label><select id="resourceClass" onchange="tenantFilterResourceSubjects(true)">${classOptions}</select>
@@ -739,8 +739,8 @@
   window.tenantUploadLearningResource = async (event, schoolId) => {
     event.preventDefault();
     const file = document.getElementById("resourceFile")?.files?.[0];
-    const title = document.getElementById("resourceTitle")?.value?.trim();
-    if (!file || !title) return toast("Enter a title and choose a file.", "err");
+    const title = document.getElementById("resourceTitle")?.value?.trim() || file?.name?.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+    if (!file) return toast("Choose a file to upload.", "err");
     if (file.size > 500 * 1024 * 1024) return toast("The maximum file size is 500 MB.", "err");
     const userId = state.profile.id;
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
