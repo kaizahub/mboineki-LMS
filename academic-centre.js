@@ -596,6 +596,7 @@
     let regQuery=sb().from("academic_learner_subjects").select("id,subject_id,school_academic_term_id,registration_type,programme_name,subjects(name)").eq("school_id",schoolId()).eq("learner_id",learnerProfile.id);
     regQuery=termId?regQuery.eq("school_academic_term_id",termId):regQuery;
     const registrations=await call("academic_learner_subjects",regQuery.order("registered_at"));
+    const subjectLabelMap=new Map((await loadAcademicSubjectCatalog()).map(subject=>[subject.id,subject.label]));
     if(!registrations.length)throw new Error("No registered subjects or courses were found for this learner and period.");
     const registrationIds=registrations.map(x=>x.id),subjectIds=registrations.map(x=>x.subject_id);
     const [manualRows,onlineRows,settings,school,term,gradeScale]=await Promise.all([
@@ -632,7 +633,7 @@
       const rules=Array.isArray(gradeScale.data?.grade_rules)?[...gradeScale.data.grade_rules].sort((a,b)=>Number(b.min)-Number(a.min)):[];
       const grade=percentage===null?"—":(rules.find(rule=>percentage>=Number(rule.min))?.grade||"");
       return {
-        subject:reg.subjects?.name||"Registered subject",subject_id:reg.subject_id,
+        subject:subjectLabelMap.get(reg.subject_id)||reg.subjects?.name||"Registered subject",subject_id:reg.subject_id,
         registration_type:reg.registration_type,programme_name:reg.programme_name,
         status:valid.length?"RESULT RECORDED":"MISSED ASSESSMENT",
         score:valid.length?Number(totalScore.toFixed(2)):null,
