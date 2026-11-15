@@ -186,7 +186,7 @@
     const [weeks,globalWeeks,localItems]=await Promise.all([
       call("school_week_overrides",sb().from("school_week_overrides").select("*").eq("school_academic_term_id",term.id).order("week_number")),
       term.global_term_id?call("academic_term_weeks",sb().from("academic_term_weeks").select("id,week_number,title,objectives").eq("term_id",term.global_term_id).order("week_number")):Promise.resolve([]),
-      call("school_week_items",sb().from("school_week_items").select("*").eq("school_academic_term_id",term.id).order("week_number").order("sort_order"))
+      (async()=>{let q=sb().from("school_week_items").select("*").eq("school_academic_term_id",term.id).order("week_number").order("sort_order");if(!manageWeeks())q=q.eq("is_published",true);return call("school_week_items",q);})()
     ]);
     const globalItems=globalWeeks.length?await call("academic_week_items",sb().from("academic_week_items").select("*").in("week_id",globalWeeks.map(w=>w.id)).eq("is_published",true).order("sort_order")):[];
     const allItems=[...globalItems,...localItems];
