@@ -677,10 +677,10 @@
         sb.from("subjects").select("id,name,class_id").order("name")
       ]);
       for(const result of [levelsResult,classesResult,subjectsResult]) if(result.error) throw result.error;
-      const levelOptions='<option value="">Not specified</option>'+(levelsResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'">'+escHtml(x.name)+'</option>').join("");
-      const classOptions='<option value="">Not specified</option>'+(classesResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'" data-level-id="'+escHtml(x.level_id||'')+'">'+escHtml([levelNames.get(x.level_id),x.name].filter(Boolean).join(" — "))+'</option>').join("");
       const levelNames=new Map((levelsResult.data||[]).map(x=>[x.id,x.name]));
       const classNames=new Map((classesResult.data||[]).map(x=>[x.id,x.name]));
+      const levelOptions='<option value="">Not specified</option>'+(levelsResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'">'+escHtml(x.name)+'</option>').join("");
+      const classOptions='<option value="">Not specified</option>'+(classesResult.data||[]).map(x=>'<option value="'+escHtml(x.id)+'" data-level-id="'+escHtml(x.level_id||'')+'">'+escHtml([levelNames.get(x.level_id),x.name].filter(Boolean).join(" — "))+'</option>').join("");
       const subjectNames=new Map((subjectsResult.data||[]).map(x=>[x.id,x.name]));
       const subjectClassNames=new Map((subjectsResult.data||[]).map(x=>[x.id,classNames.get(x.class_id)||"General / Cross-curricular"]));
       const subjectOptions='<option value="">General / Cross-curricular</option>'+(subjectsResult.data||[]).map(x=>{
