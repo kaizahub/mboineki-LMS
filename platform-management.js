@@ -70,6 +70,11 @@
       card("📚","Curriculum management","Manage curriculum classes, subjects and learning content using the existing curriculum manager.","Open curriculum manager","openExisting","'openManager'")+
       card("🗂️","Subjects, topics & subtopics","Manage the global subject hierarchy. New and existing subject structures remain centrally controlled.","Manage subject hierarchy","openExisting","'openSubjectHierarchyManager'")+
       '</div></section>'+
+      '</div></section>'+
+      '<section class="pm-section"><div class="pm-section-head"><h3>🎓 Academic calendar, teaching & examinations</h3><p>Create shared academic programmes and examinations, then allow each school to receive, schedule and deliver them independently.</p></div><div class="pm-grid">'+
+      card("🗓️","Global terms & academic weeks","Create and publish academic terms with structured weekly divisions and nested learning activities.","Open Academic Centre","openExisting","'openAcademicCentre','terms'")+
+      card("📝","Global examinations & results","Create shared online assessments, assign schools, configure automatic grading and manage official reports, pass-slips, certificates and signatures.","Manage assessments","openExisting","'openAcademicCentre','assessments'")+
+      '</div></section>'+
       '<div class="pm-footer"><button class="btn" type="button" onclick="closeModal()">Close command centre</button></div>'+
       '</div>';
     if(typeof window.openModalContent!=="function")return notify("The LMS modal interface is not available.","err");
