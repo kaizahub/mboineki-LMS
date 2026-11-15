@@ -216,11 +216,11 @@
         const auditResult = await auditQuery;
         if (!auditResult.error) auditRows = auditResult.data || [];
       }
-      const counts = profiles.reduce((out, p) => {
-        out[p.school_id] = out[p.school_id] || { learners: 0, teachers: 0, admins: 0 };
-        if (["STUDENT", "STUDENT_FREE"].includes(String(p.role || "").toUpperCase())) out[p.school_id].learners++;
-        else if (p.role === "TUTOR") out[p.school_id].teachers++;
-        else if (p.platform_role === "SCHOOL_ADMIN") out[p.school_id].admins++;
+      const counts = profiles.reduce((out, profile) => {
+        out[profile.school_id] = out[profile.school_id] || { learners: 0, teachers: 0, admins: 0 };
+        if (["STUDENT", "STUDENT_FREE"].includes(String(profile.role || "").toUpperCase())) out[profile.school_id].learners++;
+        else if (profile.role === "TUTOR") out[profile.school_id].teachers++;
+        else if (profile.platform_role === "SCHOOL_ADMIN") out[profile.school_id].admins++;
         return out;
       }, {});
       const schoolOptions = master() ? schools.map(s =>
@@ -326,30 +326,30 @@
 
       const targetUserId = master() ? state.masterTargetUserId : null;
       const displayProfiles = targetUserId ? [...profiles].sort((a,b)=>(a.id===targetUserId?-1:b.id===targetUserId?1:0)) : profiles;
-      const accountRows = displayProfiles.map(p => {
-        const isMasterAccount = p.platform_role === "MASTER_SUPER_ADMIN";
-        const isLearner = ["STUDENT", "STUDENT_FREE"].includes(String(p.role || "").toUpperCase());
-        const canToggle = master() ? !isMasterAccount : p.platform_role !== "SCHOOL_ADMIN" &&
-          (p.role === "TUTOR" ? can("manage_teachers") : isLearner && can("manage_learners"));
+      const accountRows = displayProfiles.map(profile => {
+        const isMasterAccount = profile.platform_role === "MASTER_SUPER_ADMIN";
+        const isLearner = ["STUDENT", "STUDENT_FREE"].includes(String(profile.role || "").toUpperCase());
+        const canToggle = master() ? !isMasterAccount : profile.platform_role !== "SCHOOL_ADMIN" &&
+          (profile.role === "TUTOR" ? can("manage_teachers") : isLearner && can("manage_learners"));
         const canDelete = master() ? !isMasterAccount : schoolAdmin() && isLearner && can("manage_learners");
         const canGrant = (master() || can("grant_content_access")) && isLearner;
-        const status = String(p.status || "ACTIVE").toUpperCase();
-        return `<div class="item" style="align-items:flex-start;${p.id===targetUserId?"border:2px solid #8b5cf6;background:#20183a":""}">
+        const status = String(profile.status || "ACTIVE").toUpperCase();
+        return `<div class="item" style="align-items:flex-start;${profile.id===targetUserId?"border:2px solid #8b5cf6;background:#20183a":""}">
           <div style="min-width:0;flex:1">
-            <strong>${escHtml(p.name || "User")}</strong><br>
-            <small class="muted">${escHtml(p.email || "")} · ${escHtml(p.platform_role === "MASTER_SUPER_ADMIN" ? "MASTER SUPER ADMIN" : p.platform_role === "SCHOOL_ADMIN" ? "SCHOOL ADMIN" : (p.role || "STUDENT"))}</small><br>
-            <small class="muted">${escHtml(schoolMap.get(p.school_id)?.name || (isMasterAccount ? "Platform owner" : ""))}</small>
+            <strong>${escHtml(profile.name || "User")}</strong><br>
+            <small class="muted">${escHtml(profile.email || "")} · ${escHtml(profile.platform_role === "MASTER_SUPER_ADMIN" ? "MASTER SUPER ADMIN" : profile.platform_role === "SCHOOL_ADMIN" ? "SCHOOL ADMIN" : (profile.role || "STUDENT"))}</small><br>
+            <small class="muted">${escHtml(schoolMap.get(profile.school_id)?.name || (isMasterAccount ? "Platform owner" : ""))}</small>
             <span class="status ${status === "ACTIVE" ? "" : "disabled"}">${escHtml(status)}</span>
           </div>
           <div class="row wrap">
-            ${(master() || (schoolAdmin() && can("manage_account_passwords"))) && p.platform_role !== "MASTER_SUPER_ADMIN" ? `<button class="btn warn" type="button" data-user-id="${escHtml(p.id)}" onclick="tenantSetTemporaryPassword(this.dataset.userId)">Set temporary password</button>` : ""}
-            ${canToggle && status !== "ACTIVE" ? `<button class="btn success" type="button" onclick="tenantSetUserStatus('${escHtml(p.id)}','ACTIVE')">Approve / Enable</button>` : ""}
-            ${canToggle && status === "ACTIVE" ? `<button class="btn warn" type="button" onclick="tenantSetUserStatus('${escHtml(p.id)}','SUSPENDED')">Suspend</button>
-              <button class="btn danger" type="button" onclick="tenantSetUserStatus('${escHtml(p.id)}','DISABLED')">Disable</button>` : ""}
-            ${canDelete ? `<button class="btn danger" type="button" onclick="tenantDeleteUser('${escHtml(p.id)}','${escHtml(p.name || p.email || "this learner")}')">Delete</button>` : ""}
-            ${master() && p.platform_role === "SCHOOL_ADMIN" ? `<button class="btn purple" type="button" onclick="tenantEditPermissions('${escHtml(p.id)}')">Permissions</button>` : ""}
-            ${(master() || (schoolAdmin() && can("manage_teachers"))) && p.role === "TUTOR" ? `<button class="btn purple" type="button" onclick="tenantEditTeacherPermissions('${escHtml(p.id)}')">Teacher powers</button>` : ""}
-            ${canGrant ? `<button class="btn primary" type="button" onclick="tenantManageLessonAccess('${escHtml(p.id)}','${escHtml(p.name || p.email || "Learner")}')">Content access</button>` : ""}
+            ${(master() || (schoolAdmin() && can("manage_account_passwords"))) && profile.platform_role !== "MASTER_SUPER_ADMIN" ? `<button class="btn warn" type="button" data-user-id="${escHtml(profile.id)}" onclick="tenantSetTemporaryPassword(this.dataset.userId)">Set temporary password</button>` : ""}
+            ${canToggle && status !== "ACTIVE" ? `<button class="btn success" type="button" onclick="tenantSetUserStatus('${escHtml(profile.id)}','ACTIVE')">Approve / Enable</button>` : ""}
+            ${canToggle && status === "ACTIVE" ? `<button class="btn warn" type="button" onclick="tenantSetUserStatus('${escHtml(profile.id)}','SUSPENDED')">Suspend</button>
+              <button class="btn danger" type="button" onclick="tenantSetUserStatus('${escHtml(profile.id)}','DISABLED')">Disable</button>` : ""}
+            ${canDelete ? `<button class="btn danger" type="button" onclick="tenantDeleteUser('${escHtml(profile.id)}','${escHtml(profile.name || profile.email || "this learner")}')">Delete</button>` : ""}
+            ${master() && profile.platform_role === "SCHOOL_ADMIN" ? `<button class="btn purple" type="button" onclick="tenantEditPermissions('${escHtml(profile.id)}')">Permissions</button>` : ""}
+            ${(master() || (schoolAdmin() && can("manage_teachers"))) && profile.role === "TUTOR" ? `<button class="btn purple" type="button" onclick="tenantEditTeacherPermissions('${escHtml(profile.id)}')">Teacher powers</button>` : ""}
+            ${canGrant ? `<button class="btn primary" type="button" onclick="tenantManageLessonAccess('${escHtml(profile.id)}','${escHtml(profile.name || profile.email || "Learner")}')">Content access</button>` : ""}
           </div>
         </div>`;
       }).join("");
