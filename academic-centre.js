@@ -604,15 +604,16 @@
         }))
       ];
       const valid=assessments.filter(a=>Number.isFinite(Number(a.percentage)));
-      const percentage=valid.length?Number((valid.reduce((sum,a)=>sum+Number(a.percentage),0)/valid.length).toFixed(2)):null;
+      const totalScore=valid.reduce((sum,a)=>sum+Number(a.score||0),0),totalMaximum=valid.reduce((sum,a)=>sum+Number(a.max_score||0),0);
+      const percentage=valid.length&&totalMaximum>0?Number((totalScore/totalMaximum*100).toFixed(2)):null;
       const rules=Array.isArray(gradeScale.data?.grade_rules)?[...gradeScale.data.grade_rules].sort((a,b)=>Number(b.min)-Number(a.min)):[];
       const grade=percentage===null?"—":(rules.find(rule=>percentage>=Number(rule.min))?.grade||"");
       return {
         subject:reg.subjects?.name||"Registered subject",subject_id:reg.subject_id,
         registration_type:reg.registration_type,programme_name:reg.programme_name,
         status:valid.length?"RESULT RECORDED":"MISSED ASSESSMENT",
-        score:valid.length?Number(valid.reduce((sum,a)=>sum+Number(a.score||0),0).toFixed(2)):null,
-        max_score:valid.length?Number(valid.reduce((sum,a)=>sum+Number(a.max_score||0),0).toFixed(2)):null,
+        score:valid.length?Number(totalScore.toFixed(2)):null,
+        max_score:valid.length?Number(totalMaximum.toFixed(2)):null,
         percentage,grade,assessments:valid
       };
     });
