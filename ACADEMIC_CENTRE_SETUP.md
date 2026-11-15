@@ -173,3 +173,33 @@ A draft cannot be published until at least one learner-facing delivery method is
 The Weekly learning button now displays a loading state, explicit empty states and a retry path. The global and school repair buttons call server-side, permission-checked repair functions rather than relying on browser-side table upserts. They fill missing week numbers from the term dates and copy available global week divisions into the adopted school term. Existing week rows and learning activities are preserved.
 
 Only the Root Master Super Admin can repair the global outline. School repair requires the delegated weekly-learning permission. The functions do not delete existing content.
+
+
+## Consolidated subject reports, pass-slips and certificates (migration 0010)
+
+After migrations 0006–0009 have been applied successfully, run:
+
+`supabase/migrations/202611150010_consolidated_learner_subject_records.sql`
+
+This additive migration:
+- Adds optional subject linkage to school assessments so graded online attempts can be associated with a curriculum subject.
+- Creates learner subject registrations scoped to a school and academic term.
+- Supports normal subjects, special courses, projects and school-designated programmes.
+- Stores individual subject assessment results with the submitting teacher's profile, allowing multiple teachers to contribute independently.
+- Applies school-scoped row-level security and preserves existing issued-document snapshots.
+
+### School results workflow
+
+1. Give the authorised school administrator/teacher the `manage_results` permission.
+2. Open **Academic Centre → Results & records**.
+3. Register every subject the learner is taking for the relevant term. For a special course or project, select its programme type and enter the exact school-approved programme name.
+4. Each subject teacher can independently enter and publish that learner's assessment result. Draft results are excluded from official documents until published.
+5. Generate a report or pass-slip once the learner has more than one registered subject and at least one subject has a published result. Every registered subject is printed; a subject without a published result is labelled **MISSED ASSESSMENT**.
+6. A learner registered for one subject in a special course, project or school-designated programme can receive a **Certificate of Merit** for that named programme, subject to the school's configured certificate threshold.
+7. The overall average is calculated from subjects with published results only. Missing subjects are never converted to zero or counted as failures.
+
+The generated document is an immutable snapshot. Later result corrections do not silently rewrite a previously issued report, pass-slip or certificate; issue a new document after an authorised correction.
+
+### Important distinction
+
+The Academic Centre's subject registration records define the subjects expected on that learner's document. Register all of the learner's subjects before issuing the document. Online assessment attempts are included in the relevant subject when the school assessment has a subject association; teachers can also submit independent subject results through the Results & records workflow.
