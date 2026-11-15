@@ -52,7 +52,7 @@
     const active=schools.find(s=>s.id===selectedSchool())||schools[0];
     const options=schools.map(s=>'<option value="'+esc(s.id)+'" '+(active?.id===s.id?"selected":"")+'>'+esc(s.name)+' · '+esc(s.status)+'</option>').join("");
     const schoolSelect='<section class="pm-school-select"><div><label for="pmSchoolSelect">Active school workspace</label><select id="pmSchoolSelect">'+(options||'<option value="">No schools registered</option>')+'</select></div><button class="btn" type="button" id="pmRefresh">Refresh workspace list</button></section>';
-    const card=(icon,title,desc,label,fn,args="")=>'<article class="pm-card"><div class="pm-icon">'+icon+'</div><h4>'+title+'</h4><p>'+desc+'</p><button class="btn '+(label==="Open"?"":"primary")+'" type="button" onclick="'+fn+'('+args+')">'+label+'</button></article>';
+    const card=(icon,title,desc,label,fn,args="")=>'<article class="pm-card"><div class="pm-icon">'+icon+'</div><h4>'+title+'</h4><p>'+desc+'</p><button class="btn primary" type="button" onclick="'+(fn==="openExisting"?"window.openPlatformManagementAction":fn)+'('+args+')">'+label+'</button></article>';
     const body='<div class="pm-wrap">'+
       '<header class="pm-hero"><h2>🛡️ Master Super Admin · Platform Management</h2><p>One central command centre for the entire Mboineki LMS platform. Manage schools, administrators, delegated powers, curriculum, laboratories, digital libraries, learning content, platform settings and oversight. All actions continue to use the existing secure management and school-authorisation workflows.</p><div class="pm-meta"><span class="pm-chip">Platform-wide authority</span><span class="pm-chip">'+schools.length+' school workspace(s)</span><span class="pm-chip">Master Super Admin access</span></div></header>'+
       schoolSelect+
@@ -119,5 +119,6 @@
     return result;
   };
   document.addEventListener("DOMContentLoaded",installButton,{once:true});
+  window.openPlatformManagementAction=(name,...args)=>openExisting(name,...args);
   window.openPlatformManagementConsole=render;
 })();
