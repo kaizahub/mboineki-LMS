@@ -200,6 +200,7 @@
       const updatedText = latest ? new Date(latest).toLocaleDateString() : "No lesson updates yet";
       const adminShortcuts = [
         shortcut("📚","Curriculum","Browse levels, classes and lessons","window.schoolDashboardOpenCurriculum()"),
+        shortcut("🧪","Digital Learning Spaces","Open the school library and laboratories","window.openLearningSpacesPortal?.()"),
         (isMaster() || window.isSchoolAdmin?.() || can("manage_learners") || can("admit_learners"))
           ? shortcut("👥","School accounts","Learners, teachers and administrators","window.openTenantManagementPortal?.('users')")
           : "",
@@ -248,19 +249,19 @@
           </section>
 
           <div class="sd-section-head"><div><h3>School at a glance</h3><p>Live figures from this school's workspace</p></div><span class="sd-pill">${esc(school.status || "ACTIVE")}</span></div>
-          <section class="sd-stats">${metrics}${!isLearner ? statCard("⏳","Pending reviews",pendingCount,"Resources awaiting approval") : ""}</section>
+          <section class="sd-stats" style="${dashboardSettings.show_stats === false ? "display:none" : ""}">${metrics}${!isLearner ? statCard("⏳","Pending reviews",pendingCount,"Resources awaiting approval") : ""}</section>
 
           <div class="sd-section-head"><div><h3>Workspace shortcuts</h3><p>Quick access to the tools available to your account</p></div></div>
           <section class="sd-panel"><div class="sd-shortcuts">${adminShortcuts || '<div class="sd-empty">No shortcuts have been assigned to your account.</div>'}</div></section>
 
-          <div class="sd-section-head"><div><h3>Learning overview</h3><p>Curriculum distribution and recently added lessons</p></div></div>
-          <section class="sd-main-grid">
+          <div class="sd-section-head" style="${dashboardSettings.show_learning === false ? "display:none" : ""}"><div><h3>Learning overview</h3><p>Curriculum distribution and recently added lessons</p></div></div>
+          <section class="sd-main-grid" style="${dashboardSettings.show_learning === false ? "display:none" : ""}">
             <article class="sd-panel"><h3>Lessons by education level</h3><p class="sd-panel-sub">Based on lessons currently available in this school workspace</p>${renderBars(lessons)}</article>
             <article class="sd-panel"><h3>Recently updated lessons</h3><p class="sd-panel-sub">Latest learning content available to your account</p>${renderRecentLessons(lessons)}</article>
           </section>
 
-          <div class="sd-section-head"><div><h3>School activity</h3><p>Recent administrative events, where your permissions allow</p></div></div>
-          <section class="sd-panel"><h3>Activity timeline</h3><p class="sd-panel-sub">School-scoped administrative activity</p>${renderActivity(activityRows, activityAllowed && !activityResult?.error)}</section>
+          <div class="sd-section-head" style="${dashboardSettings.show_activity === false ? "display:none" : ""}"><div><h3>School activity</h3><p>Recent administrative events, where your permissions allow</p></div></div>
+          <section class="sd-panel" style="${dashboardSettings.show_activity === false ? "display:none" : ""}"><h3>Activity timeline</h3><p class="sd-panel-sub">School-scoped administrative activity</p>${renderActivity(activityRows, activityAllowed && !activityResult?.error)}</section>
           <div class="sd-footer"><span>Last lesson update: ${esc(updatedText)} · School ID scoped data</span><span>${metric(admins)} school administrators</span></div>
         </div>`;
 
