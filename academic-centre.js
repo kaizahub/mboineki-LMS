@@ -70,7 +70,7 @@
       .ac-child h5{margin:0 0 5px}.ac-content{line-height:1.65;overflow-wrap:anywhere}.ac-content img{max-width:100%;height:auto}.ac-editor{min-height:170px;padding:12px;border:1px solid var(--line,#263750);border-radius:9px;background:#fff;color:#172033;overflow:auto}.ac-editor:empty:before{content:attr(data-placeholder);color:#64748b}.ac-editor-tools{display:flex;gap:6px;flex-wrap:wrap;margin:7px 0}.ac-editor-tools button{padding:6px 10px;border:1px solid var(--line,#263750);border-radius:6px;background:var(--surface2,#17243a);color:var(--text,#fff)}
       .ac-content table{border-collapse:collapse;max-width:100%}.ac-content td,.ac-content th{border:1px solid #53657d;padding:5px}
       .ac-question{padding:12px;border:1px solid var(--line,#263750);border-radius:9px;margin:10px 0}.ac-question p{line-height:1.5}
-      .ac-signature{max-width:170px;max-height:65px;object-fit:contain;display:block;background:white;padding:5px;border-radius:4px;margin-top:6px}
+      .ac-signature{max-width:170px;max-height:65px;object-fit:contain;display:block;background:white;padding:5px;border-radius:4px;margin-top:6px}.ac-signature-pad{display:block;width:min(100%,560px);height:170px;background:#fff;border:2px dashed #8b9bb0;border-radius:10px;touch-action:none;cursor:crosshair}.ac-signature-help{font-size:12px;color:var(--muted,#9aa9bd);margin:6px 0}
       .ac-doc{background:#fff;color:#172033;padding:30px;max-width:900px;margin:auto}.ac-doc h1,.ac-doc h2,.ac-doc h3{color:#172033}
       .ac-doc table{width:100%;border-collapse:collapse}.ac-doc th,.ac-doc td{border:1px solid #b7c1ce;padding:7px;text-align:left}
       @media(max-width:600px){.ac-doc{padding:14px}.ac-tabs{overflow-x:auto;flex-wrap:nowrap}.ac-tabs button{white-space:nowrap}}
@@ -671,11 +671,25 @@
       call("academic_grade_scales",sb().from("academic_grade_scales").select("*").eq("school_id",schoolId()).maybeSingle())
     ]);
     const gradeForm=manageResults()?'<section class="ac-panel"><h3>Institution grading scale</h3><p class="ac-muted">Set grade thresholds and remarks. The grading engine selects the highest minimum percentage reached.</p><textarea id="acGradeRules" rows="9">'+esc(JSON.stringify(grade?.grade_rules||[],null,2))+'</textarea><button class="btn primary" onclick="window.academicSaveGradeScale()">Save grading scale</button></section>':'';
-    const form=manageSignatures()?'<section class="ac-panel"><h3>Add digital signatory</h3><form onsubmit="return window.academicSaveSignatory(event)"><div class="ac-grid"><div class="ac-field"><label>Full name</label><input id="acSignerName" required></div><div class="ac-field"><label>Official title / position</label><input id="acSignerTitle" required placeholder="Head Teacher, Principal, Registrar"></div><div class="ac-field"><label>Signature image (PNG, JPG or WebP; max 2 MB)</label><input id="acSignerImage" type="file" accept="image/png,image/jpeg,image/webp"></div><div class="ac-field"><label>Typed signature (optional)</label><input id="acSignerText" placeholder="Name or approved digital signature text"></div></div><button class="btn primary">Save signatory</button></form></section>':'';
+    const form=manageSignatures()?'<section class="ac-panel"><h3>Add digital signatory</h3><p class="ac-muted">Use either method: upload a clear signature image, draw directly below using a mouse, touchscreen or stylus, or enter an approved typed signature.</p><form onsubmit="return window.academicSaveSignatory(event)"><div class="ac-grid"><div class="ac-field"><label>Full name</label><input id="acSignerName" required></div><div class="ac-field"><label>Official title / position</label><input id="acSignerTitle" required placeholder="Head Teacher, Principal, Registrar"></div><div class="ac-field"><label>Upload signature image (PNG, JPG or WebP; max 2 MB)</label><input id="acSignerImage" type="file" accept="image/png,image/jpeg,image/webp"></div><div class="ac-field"><label>Typed signature (optional)</label><input id="acSignerText" placeholder="Name or approved digital signature text"></div></div><div class="ac-field"><label>Draw signature directly</label><canvas id="acSignaturePad" class="ac-signature-pad" width="1120" height="340" aria-label="Draw signature here"></canvas><p class="ac-signature-help">Sign inside the white area. Touch and stylus input are supported. Use Clear to start again.</p><div class="ac-row"><button class="btn" type="button" onclick="window.academicClearSignaturePad()">Clear signature</button></div></div><button class="btn primary" type="submit">Save digital signatory</button></form></section>':'';
     const config=manageResults()?'<section class="ac-panel"><h3>Institution document formats</h3><form onsubmit="return window.academicSaveDocumentSettings(event)"><div class="ac-grid"><div class="ac-field"><label>Document type</label><select id="acSettingType"><option value="REPORT">Report</option><option value="PASS_SLIP">Pass-slip</option><option value="CERTIFICATE">Certificate</option></select></div><div class="ac-field"><label>Document heading</label><input id="acSettingTitle" placeholder="Official academic report"></div><div class="ac-field"><label>Minimum percentage for certificate</label><input id="acSettingMinimum" type="number" min="0" max="100" value="50"></div></div><div class="ac-field"><label>Signatories to append</label><select id="acSettingSigners" multiple size="5">'+signs.filter(s=>s.active).map(s=>'<option value="'+s.id+'">'+esc(s.full_name)+' · '+esc(s.title)+'</option>').join("")+'</select></div><button class="btn primary">Save document settings</button></form></section>':'';
     const list='<section class="ac-panel"><h3>Registered signatories</h3><div class="ac-list">'+(signs.map(s=>'<article class="ac-item"><strong>'+esc(s.full_name)+'</strong><p class="ac-muted">'+esc(s.title)+' · '+(s.active?"Active":"Inactive")+'</p>'+(s.signature_path?'<button class="btn" onclick="window.academicPreviewSignature(\''+s.id+'\')">Preview signature</button>':'<span class="ac-muted">No image uploaded; typed name will be used.</span>')+'</article>').join("")||'<p class="ac-muted">No signatories have been configured.</p>')+'</div></section>';
     setArea(shell(gradeForm+form+config+list,"signatures"));
+    wireSignaturePad();
   }
+  function wireSignaturePad(){
+    const canvas=$("acSignaturePad");if(!canvas)return;
+    const ctx=canvas.getContext("2d");if(!ctx)return;
+    ctx.clearRect(0,0,canvas.width,canvas.height);ctx.strokeStyle="#172033";ctx.lineWidth=5;ctx.lineCap="round";ctx.lineJoin="round";
+    let drawing=false;
+    const point=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height};};
+    canvas.onpointerdown=e=>{e.preventDefault();drawing=true;canvas.setPointerCapture?.(e.pointerId);const p=point(e);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.x+.1,p.y+.1);ctx.stroke();canvas.dataset.hasInk="true";};
+    canvas.onpointermove=e=>{if(!drawing)return;e.preventDefault();const p=point(e);ctx.lineTo(p.x,p.y);ctx.stroke();};
+    const stop=e=>{if(!drawing)return;drawing=false;try{canvas.releasePointerCapture?.(e.pointerId);}catch(_){}ctx.closePath();};
+    canvas.onpointerup=stop;canvas.onpointercancel=stop;canvas.onlostpointercapture=()=>{drawing=false;};
+    canvas.dataset.hasInk="false";
+  }
+  window.academicClearSignaturePad=()=>{const c=$("acSignaturePad");if(!c)return;const x=c.getContext("2d");x.clearRect(0,0,c.width,c.height);c.dataset.hasInk="false";};
   window.academicSaveGradeScale=async()=>{try{
     const rules=JSON.parse($("acGradeRules").value||"[]");
     if(!Array.isArray(rules)||!rules.length)throw new Error("Enter at least one grading band.");
@@ -685,7 +699,30 @@
     const {error}=await sb().from("academic_grade_scales").upsert({school_id:schoolId(),name:"Institution grading scale",grade_rules:rules,updated_by:profile().id,updated_at:new Date().toISOString()},{onConflict:"school_id"});
     if(error)throw error;toast("Institution grading scale saved.");renderSignatures();
   }catch(e){toast(e.message,"err");}};
-  window.academicSaveSignatory=async e=>{e.preventDefault();try{const file=$("acSignerImage").files[0];if(file&&(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>2097152))throw new Error("Use PNG, JPG or WebP image up to 2 MB.");let path=null;if(file){path=schoolId()+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^a-z0-9._-]/gi,"_");const up=await sb().storage.from("academic-signatures").upload(path,file,{upsert:false,contentType:file.type});if(up.error)throw up.error;}const {error}=await sb().from("academic_signatories").insert({school_id:schoolId(),full_name:$("acSignerName").value.trim(),title:$("acSignerTitle").value.trim(),signature_path:path,signature_text:$("acSignerText").value.trim()||null,created_by:profile().id});if(error){if(path)await sb().storage.from("academic-signatures").remove([path]);throw error;}toast("Digital signatory saved.");renderSignatures();}catch(e){toast(e.message,"err");}return false;};
+  window.academicSaveSignatory=async e=>{e.preventDefault();let path=null;try{
+    if(!manageSignatures())throw new Error("You are not authorised to manage signatories.");
+    let file=$("acSignerImage")?.files?.[0]||null;
+    const pad=$("acSignaturePad");
+    if(!file&&pad?.dataset.hasInk==="true"){
+      file=await new Promise(resolve=>pad.toBlob(resolve,"image/png"));
+      if(!file)throw new Error("The drawn signature could not be prepared. Please try again.");
+    }
+    if(file){
+      const isImage=["image/png","image/jpeg","image/webp"].includes(file.type);
+      if(!isImage||file.size>2097152)throw new Error("Use a PNG, JPG or WebP signature image up to 2 MB.");
+      const uploadName=(file.name||"drawn-signature.png").replace(/[^a-z0-9._-]/gi,"_");
+      path=schoolId()+"/"+crypto.randomUUID()+"-"+uploadName;
+      const up=await sb().storage.from("academic-signatures").upload(path,file,{upsert:false,contentType:file.type});
+      if(up.error)throw up.error;
+    }
+    const fullName=$("acSignerName").value.trim(),title=$("acSignerTitle").value.trim(),signatureText=$("acSignerText").value.trim()||null;
+    if(!fullName||!title)throw new Error("Enter the signatory's full name and official title.");
+    if(!path&&!signatureText)throw new Error("Upload an image, draw a signature, or enter approved typed signature text.");
+    const {error}=await sb().from("academic_signatories").insert({school_id:schoolId(),full_name:fullName,title,signature_path:path,signature_text:signatureText,created_by:profile().id});
+    if(error)throw error;
+    toast("Digital signatory saved successfully.");renderSignatures();
+  }catch(e){if(path)try{await sb().storage.from("academic-signatures").remove([path]);}catch(_){}toast(e.message||"Could not save the signatory.","err");}
+  return false;};
   window.academicPreviewSignature=async id=>{try{const s=await call("academic_signatories",sb().from("academic_signatories").select("*").eq("id",id).single());const r=await sb().storage.from("academic-signatures").createSignedUrl(s.signature_path,300);if(r.error)throw r.error;window.open(r.data.signedUrl,"_blank","noopener");}catch(e){toast(e.message,"err");}};
   window.academicSaveDocumentSettings=async e=>{e.preventDefault();try{const type=$("acSettingType").value,title=$("acSettingTitle").value.trim()||type,minimum=Number($("acSettingMinimum").value)||0,signatory_ids=[...$("acSettingSigners").selectedOptions].map(o=>o.value);const {error}=await sb().from("academic_document_settings").upsert({school_id:schoolId(),document_type:type,title,enabled:true,settings:{minimum_percentage:minimum},signatory_ids,updated_by:profile().id,updated_at:new Date().toISOString()},{onConflict:"school_id,document_type"});if(error)throw error;toast("Document format and signatories saved.");renderSignatures();}catch(e){toast(e.message,"err");}return false;};
   async function startAssessment(id){
