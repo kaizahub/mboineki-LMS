@@ -210,6 +210,23 @@ CREATE TABLE IF NOT EXISTS public.academic_grade_scales (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Give every existing and newly registered school a working default grade scale.
+INSERT INTO public.academic_grade_scales(school_id)
+SELECT id FROM public.schools
+ON CONFLICT (school_id) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION public.academic_create_default_grade_scale()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $
+BEGIN
+  INSERT INTO public.academic_grade_scales(school_id)
+  VALUES(NEW.id) ON CONFLICT (school_id) DO NOTHING;
+  RETURN NEW;
+END; $;
+DROP TRIGGER IF EXISTS academic_default_grade_scale_after_school_insert ON public.schools;
+CREATE TRIGGER academic_default_grade_scale_after_school_insert
+AFTER INSERT ON public.schools
+FOR EACH ROW EXECUTE FUNCTION public.academic_create_default_grade_scale();
+
 CREATE TABLE IF NOT EXISTS public.academic_signatories (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   school_id uuid NOT NULL REFERENCES public.schools(id) ON DELETE CASCADE,
@@ -396,9 +413,7 @@ USING (
   OR public.academic_can_manage(school_id,'manage_results')
 );
 DROP POLICY IF EXISTS assessment_attempts_staff_update ON public.assessment_attempts;
-CREATE POLICY assessment_attempts_staff_update ON public.assessment_attempts FOR UPDATE TO authenticated
-USING (public.academic_can_manage(school_id,'manage_results'))
-WITH CHECK (public.academic_can_manage(school_id,'manage_results'));
+-- Submitted scores are changed only through the SECURITY DEFINER grading RPCs; direct client updates are intentionally unavailable.
 
 DROP POLICY IF EXISTS academic_grade_scales_school_access ON public.academic_grade_scales;
 CREATE POLICY academic_grade_scales_school_access ON public.academic_grade_scales FOR SELECT TO authenticated
@@ -428,9 +443,10 @@ DROP POLICY IF EXISTS academic_documents_read ON public.academic_documents;
 CREATE POLICY academic_documents_read ON public.academic_documents FOR SELECT TO authenticated
 USING (learner_id=auth.uid() OR public.academic_can_manage(school_id,'view_academic_results') OR public.academic_can_manage(school_id,'manage_results'));
 DROP POLICY IF EXISTS academic_documents_manager_write ON public.academic_documents;
-CREATE POLICY academic_documents_manager_write ON public.academic_documents FOR ALL TO authenticated
-USING (public.academic_can_manage(school_id,'manage_results'))
+DROP POLICY IF EXISTS academic_documents_manager_insert ON public.academic_documents;
+CREATE POLICY academic_documents_manager_insert ON public.academic_documents FOR INSERT TO authenticated
 WITH CHECK (public.academic_can_manage(school_id,'manage_results'));
+-- Academic documents are append-only snapshots; no UPDATE or DELETE policy is provided.
 
 -- Private storage for school signatory images. File paths begin with the school UUID.
 INSERT INTO storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
