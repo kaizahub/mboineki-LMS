@@ -571,7 +571,7 @@
     const email=$("acDocLearnerEmail").value.trim().toLowerCase(),type=$("acDocType").value,termId=$("acDocTerm").value||null;
     const learnerProfile=await call("profiles",sb().from("profiles").select("id,name,email").eq("school_id",schoolId()).eq("email",email).single());
     let regQuery=sb().from("academic_learner_subjects").select("id,subject_id,school_academic_term_id,registration_type,programme_name,subjects(name)").eq("school_id",schoolId()).eq("learner_id",learnerProfile.id);
-    regQuery=termId?regQuery.eq("school_academic_term_id",termId):regQuery.is("school_academic_term_id",null);
+    regQuery=termId?regQuery.eq("school_academic_term_id",termId):regQuery;
     const registrations=await call("academic_learner_subjects",regQuery.order("registered_at"));
     if(!registrations.length)throw new Error("No registered subjects or courses were found for this learner and period.");
     const registrationIds=registrations.map(x=>x.id),subjectIds=registrations.map(x=>x.subject_id);
@@ -620,21 +620,22 @@
     const special=registrations.length===1&&registrations[0].registration_type!=="NORMAL";
     if(type==="CERTIFICATE"&&special===false&&registrations.length<2)throw new Error("A normal academic certificate requires more than one registered subject. A single-subject certificate is available for a school-designated special course or project.");
     if(!available.length)throw new Error("No published subject results are available. Save at least one subject result before generating this document.");
-    if(!special&&registrations.length<2)throw new Error("A report or pass-slip requires more than one registered subject. Single-subject certificates are reserved for school-designated special courses and projects.");
+    if(type!=="CERTIFICATE"&&registrations.length<2)throw new Error("A report or pass-slip requires more than one registered subject. Single-subject eligibility applies only to a special-course or project Certificate of Merit.");
     const average=Number((available.reduce((sum,r)=>sum+Number(r.percentage),0)/available.length).toFixed(2));
     const min=Number(settings.data?.settings?.minimum_percentage??50);
     if(type==="CERTIFICATE"&&average<min)throw new Error("The learner's available subject average is below the school's certificate threshold of "+min+"%.");
     const number="AC-"+new Date().getFullYear()+"-"+crypto.randomUUID().slice(0,8).toUpperCase();
     const signerRows=(settings.data?.signatory_ids||[]).length?await call("academic_signatories",sb().from("academic_signatories").select("id,full_name,title,signature_path,signature_text").in("id",settings.data.signatory_ids)):[]; 
     const specialRegistration=special?registrations[0]:null;
-    const documentTitle=type==="CERTIFICATE"&&special?"Certificate of Merit in "+specialRegistration.programme_name:(settings.data?.title||type.replace("_"," "));
+    const specialCertificate=type==="CERTIFICATE"&&special;
+    const documentTitle=specialCertificate?"Certificate of Merit in "+specialRegistration.programme_name:(settings.data?.title||type.replace("_"," "));
     const snapshot={
       school_name:school.name,learner_name:learnerProfile.name,learner_email:learnerProfile.email,
       document_type:type,document_title:documentTitle,document_number:number,
       term_title:term?.title||"Academic record",academic_year:term?.academic_year||"",
       average_percentage:average,registered_subject_count:registrations.length,
       assessed_subject_count:available.length,results,programme_name:specialRegistration?.programme_name||null,
-      certificate_kind:special?"SPECIAL_COURSE_MERIT":null,
+      certificate_kind:specialCertificate?"SPECIAL_COURSE_MERIT":null,
       signatories:signerRows.map(x=>({full_name:x.full_name,title:x.title,signature_path:x.signature_path,signature_text:x.signature_text})),
       issued_at:new Date().toISOString(),school_logo_path:school.logo_path||null
     };
