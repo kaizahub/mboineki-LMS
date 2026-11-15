@@ -987,8 +987,6 @@ const CONFIG = {
 
   DEFAULT_TITLE: "Mboineki LMS",
 
-  MASTER_ADMIN_EMAIL: "julius.kaiza@gmail.com",
-
   GOOGLE_PAY_ENVIRONMENT: "PRODUCTION",
 
   GOOGLE_PAY_MERCHANT_ID: ""
@@ -1842,107 +1840,24 @@ async function completeSignIn(
   }
 
 
-  /*
-    MASTER ADMIN PROTECTION
-
-    The configured master administrator
-    is always ADMIN.
-
-    This specifically fixes the situation
-    where the master administrator profile
-    has accidentally been created as STUDENT.
-  */
-
+  // The database profile is the sole authority for platform identity.
+  // Never promote an account or override its status in browser memory.
   const isMasterAdmin =
-    String(
-      authUser.email || ""
-    ).toLowerCase()
-    ===
-    CONFIG.MASTER_ADMIN_EMAIL
-      .toLowerCase();
+    String(profile.platform_role || "").toUpperCase() === "MASTER_SUPER_ADMIN";
 
-
-  if(isMasterAdmin){
-
-    if(
-      String(profile.role || "")
-        .toUpperCase()
-      !== "ADMIN"
-    ){
-
-      const {
-        data:fixedProfile,
-        error
-      } =
-        await sb
-          .from("profiles")
-          .update({
-            role:"ADMIN",
-            status:"ACTIVE"
-          })
-          .eq(
-            "id",
-            authUser.id
-          )
-          .select("*")
-          .maybeSingle();
-
-
-      if(error){
-
-        console.error(
-          "Master administrator repair failed:",
-          error
-        );
-
-        /*
-          The local session is still treated
-          as administrator for UI purposes,
-          but Supabase RLS must also permit
-          the proper admin profile.
-        */
-
-        profile = {
-          ...profile,
-          role:"ADMIN",
-          status:"ACTIVE"
-        };
-
-        toast(
-          "Master administrator role was repaired locally. Ensure your Supabase admin/RLS policy permits the profile role update.",
-          "err"
-        );
-
-      }else{
-
-        profile =
-          fixedProfile ||
-          {
-            ...profile,
-            role:"ADMIN",
-            status:"ACTIVE"
-          };
-
-        toast(
-          "Master administrator account verified."
-        );
-
-      }
-
-    }
-
-    /*
-      Absolute client-side guarantee.
-    */
-
-    profile.role =
-      "ADMIN";
-
-    profile.status =
-      "ACTIVE";
-
+  if (isMasterAdmin && (
+    String(profile.role || "").toUpperCase() !== "ADMIN" ||
+    String(profile.status || "ACTIVE").toUpperCase() !== "ACTIVE"
+  )) {
+    await sb.auth.signOut();
+    state.authUser = null;
+    state.profile = null;
+    showSignedOutGate();
+    toast("The Master Super Admin profile is not correctly configured. Ask the database administrator to verify its platform_role, role and status.", "err");
+    return;
   }
 
+  if (isMasterAdmin) toast("Master Super Admin account verified.");
 
   const accountStatus = String(profile.status || "ACTIVE").toUpperCase();
 
@@ -1953,20 +1868,18 @@ async function completeSignIn(
     return;
   }
 
-  if(
-    accountStatus
-    === "DISABLED"
-  ){
-
+  if (["DISABLED", "SUSPENDED"].includes(accountStatus)) {
     await sb.auth.signOut();
-
+    state.authUser = null;
+    state.profile = null;
+    showSignedOutGate();
     toast(
-      "Your account has been disabled by an administrator.",
+      accountStatus === "SUSPENDED"
+        ? "Your account has been suspended by an administrator."
+        : "Your account has been disabled by an administrator.",
       "err"
     );
-
     return;
-
   }
 
 
@@ -2149,11 +2062,6 @@ async function signup(event){
 
   if(password.length < 8){
     toast("Choose a password containing at least 8 characters.", "err");
-    return;
-  }
-
-  if(email === CONFIG.MASTER_ADMIN_EMAIL.toLowerCase()){
-    toast("The Master Super Admin account already exists. Sign in with the administrator account.", "err");
     return;
   }
 
@@ -6095,15 +6003,6 @@ async function openUserManagementModal(){
         : [];
 
 
-    const masterEmail =
-      String(
-        CONFIG?.MASTER_ADMIN_EMAIL ||
-        ""
-      )
-      .trim()
-      .toLowerCase();
-
-
     openModalContent(`
 
       <h2>
@@ -6137,9 +6036,7 @@ async function openUserManagementModal(){
                     );
 
                   const isMaster =
-                    email
-                      .toLowerCase() ===
-                    masterEmail;
+                    String(p.platform_role || "").toUpperCase() === "MASTER_SUPER_ADMIN";
 
 
                   const role =
@@ -6429,7 +6326,7 @@ async function updateUserRole(
     } =
       await sb
         .from("profiles")
-        .select("email")
+        .select("email,platform_role")
         .eq(
           "id",
           userId
@@ -6449,22 +6346,7 @@ async function updateUserRole(
     }
 
 
-    const masterEmail =
-      String(
-        CONFIG?.MASTER_ADMIN_EMAIL ||
-        ""
-      )
-      .toLowerCase();
-
-
-    if(
-      String(
-        user?.email ||
-        ""
-      ).toLowerCase()
-      ===
-      masterEmail
-    ){
+    if(String(user?.platform_role || "").toUpperCase() === "MASTER_SUPER_ADMIN"){
 
       toast(
         "The master administrator role cannot be downgraded.",
@@ -6657,7 +6539,7 @@ async function toggleUserStatus(
     } =
       await sb
         .from("profiles")
-        .select("email")
+        .select("email,platform_role")
         .eq(
           "id",
           userId
@@ -6677,22 +6559,7 @@ async function toggleUserStatus(
     }
 
 
-    const masterEmail =
-      String(
-        CONFIG?.MASTER_ADMIN_EMAIL ||
-        ""
-      )
-      .toLowerCase();
-
-
-    if(
-      String(
-        user?.email ||
-        ""
-      ).toLowerCase()
-      ===
-      masterEmail
-    ){
+    if(String(user?.platform_role || "").toUpperCase() === "MASTER_SUPER_ADMIN"){
 
       toast(
         "The master administrator account cannot be disabled.",
