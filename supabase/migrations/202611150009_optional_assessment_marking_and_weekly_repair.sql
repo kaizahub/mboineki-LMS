@@ -232,6 +232,13 @@ BEGIN
 END;
 $$;
 
+-- Question scoring overrides are controlled centrally by the Root Master Super Admin.
+DROP POLICY IF EXISTS school_assessment_rubrics_school_access ON public.school_assessment_rubrics;
+CREATE POLICY school_assessment_rubrics_root_control
+ON public.school_assessment_rubrics FOR ALL TO authenticated
+USING (public.is_master_super_admin())
+WITH CHECK (public.is_master_super_admin());
+
 GRANT EXECUTE ON FUNCTION public.repair_global_academic_term_weeks(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.repair_school_academic_term_weeks(uuid) TO authenticated;
 
