@@ -4,7 +4,7 @@
 (() => {
   "use strict";
   const app=()=>window.MboinekiLMS;
-  const sb=()=>app()?.sb?.();
+  const sb=()=>app()?.sb;
   const state=()=>app()?.state||{};
   const master=()=>state().profile?.platform_role==="MASTER_SUPER_ADMIN";
   const $=id=>document.getElementById(id);
