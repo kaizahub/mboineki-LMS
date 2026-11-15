@@ -329,6 +329,32 @@ Deno.serve(async (req: Request) => {
     return json({ success: true, status });
   }
 
+  if (action === "update_school_dashboard_settings") {
+    if (!isMaster) return json({ error: "Only the Master Super Admin can configure school dashboards." }, 403);
+    const schoolId = String(body.school_id || "");
+    const enabled = body.dashboard_enabled === true;
+    const raw = (body.dashboard_settings && typeof body.dashboard_settings === "object")
+      ? body.dashboard_settings as Record<string, unknown> : {};
+    const title = String(raw.title || "").trim().slice(0, 100);
+    const welcome = String(raw.welcome_message || "").trim().slice(0, 240);
+    const settings = {
+      title, welcome_message: welcome,
+      show_stats: raw.show_stats !== false,
+      show_activity: raw.show_activity !== false,
+      show_learning: raw.show_learning !== false
+    };
+    if (!schoolId) return json({ error: "Select a school before saving dashboard settings." }, 400);
+    const { data: updated, error } = await admin.from("schools")
+      .update({ dashboard_enabled: enabled, dashboard_settings: settings, updated_at: new Date().toISOString() })
+      .eq("id", schoolId).select("id").maybeSingle();
+    if (error) return json({ error: error.message }, 400);
+    if (!updated) return json({ error: "The selected school was not found." }, 404);
+    await audit(schoolId, "school.dashboard_settings_updated", schoolId, {
+      dashboard_enabled: enabled, dashboard_settings: settings
+    });
+    return json({ success: true, dashboard_enabled: enabled, dashboard_settings: settings });
+  }
+
   if (action === "set_lesson_access") {
     const learnerId = String(body.learner_id || "");
     const lessonId = String(body.lesson_id || "");
