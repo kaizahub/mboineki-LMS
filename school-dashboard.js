@@ -165,7 +165,7 @@
 
     area.innerHTML = '<section class="card"><p class="muted">Loading your school dashboard…</p></section>';
     try {
-      const schoolPromise = sb.from("schools").select("id,name,status,logo_path,contact_email,created_at").eq("id", schoolId).maybeSingle();
+      const schoolPromise = sb.from("schools").select("id,name,status,logo_path,contact_email,created_at,dashboard_enabled,dashboard_settings").eq("id", schoolId).maybeSingle();
       const learnersPromise = countQuery(sb, "profiles", schoolId, { role:"STUDENT" });
       const learnersFreePromise = countQuery(sb, "profiles", schoolId, { role:"STUDENT_FREE" });
       const teachersPromise = countQuery(sb, "profiles", schoolId, { role:"TUTOR" });
@@ -183,6 +183,11 @@
       if (schoolResult.error) throw schoolResult.error;
       const school = schoolResult.data;
       if (!school) throw new Error("This school could not be found or you do not have access to it.");
+      if (school.dashboard_enabled === false && !isMaster()) {
+        area.innerHTML = '<section class="card"><h2>School dashboard temporarily unavailable</h2><p class="muted">The Master Super Admin has disabled this school dashboard. Your account and learning materials remain intact. Contact your school administrator for assistance.</p></section>';
+        return;
+      }
+      const dashboardSettings = school.dashboard_settings || {};
       const totalLearners = learners === null || freeLearners === null ? null : learners + freeLearners;
       const lessons = state.lessons || [];
       const role = isMaster() ? "MASTER SUPER ADMIN" :
@@ -231,9 +236,9 @@
               ${logoUrl ? `<img class="sd-logo" src="${esc(logoUrl)}" alt="${esc(school.name)} logo">` : '<div class="sd-logo sd-logo-placeholder">🏫</div>'}
               <div style="min-width:0">
                 <div class="sd-eyebrow">${esc(role)} · SCHOOL WORKSPACE</div>
-                <h2>${esc(greeting(firstName))}</h2>
+                <h2>${esc(dashboardSettings.title || greeting(firstName))}</h2>
                 <p><strong>${esc(school.name)}</strong> · ${esc(school.status || "ACTIVE")}<br>
-                Your school's learning, people and resources in one place.</p>
+                ${esc(dashboardSettings.welcome_message || "Your school's learning, people and resources in one place.")}</p>
               </div>
             </div>
             <div class="sd-hero-actions">
