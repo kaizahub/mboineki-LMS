@@ -147,11 +147,11 @@ BEGIN
 
   v_count:=greatest(1,least(52,ceil((v_term.ends_on-v_term.starts_on+1)::numeric/7)::integer));
   INSERT INTO public.academic_term_weeks(term_id,week_number,title,starts_on,ends_on,sort_order)
-  SELECT v_term.id,n,'Week '||n,
-         v_term.starts_on+((n-1)*7),
-         least(v_term.ends_on,v_term.starts_on+((n-1)*7)+6),
-         n
-  FROM generate_series(1,v_count) AS n
+  SELECT v_term.id,gs.week_no,'Week '||gs.week_no,
+         v_term.starts_on+((gs.week_no-1)*7),
+         least(v_term.ends_on,v_term.starts_on+((gs.week_no-1)*7)+6),
+         gs.week_no
+  FROM generate_series(1,v_count) AS gs(week_no)
   ON CONFLICT(term_id,week_number) DO NOTHING;
   GET DIAGNOSTICS v_inserted=ROW_COUNT;
 
@@ -210,10 +210,10 @@ BEGIN
     INSERT INTO public.school_week_overrides(
       school_academic_term_id,term_week_id,week_number,title,starts_on,ends_on
     )
-    SELECT v_term.id,NULL,n,'Week '||n,
-           v_term.starts_on+((n-1)*7),
-           least(v_term.ends_on,v_term.starts_on+((n-1)*7)+6)
-    FROM generate_series(1,v_count) AS n
+    SELECT v_term.id,NULL,gs.week_no,'Week '||gs.week_no,
+           v_term.starts_on+((gs.week_no-1)*7),
+           least(v_term.ends_on,v_term.starts_on+((gs.week_no-1)*7)+6)
+    FROM generate_series(1,v_count) AS gs(week_no)
     ON CONFLICT(school_academic_term_id,week_number) DO NOTHING;
     GET DIAGNOSTICS v_rows=ROW_COUNT;
     v_inserted:=v_inserted+v_rows;
