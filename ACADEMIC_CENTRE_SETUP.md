@@ -138,3 +138,38 @@ Each week is displayed as an expandable learning division. Add top-level section
 - Lesson, reading, discussion, assignment, quiz, video, audio and live-session activity types.
 
 Uploaded weekly resources are stored in a private school-scoped bucket. Learners see only published school content and their own school's authorised global content. Supported audio and video files can play in the browser; other files open or download using short-lived signed links.
+
+
+## Optional assessment authoring, scoring guides and weekly repair (migration 0009)
+
+Apply `supabase/migrations/202611150009_optional_assessment_marking_and_weekly_repair.sql` after migrations 0006, 0007 and 0008.
+
+### Assessment authoring
+
+The Root Master Super Admin creates and controls the global assessment. Each learner-facing delivery method is optional; choose at least one method before saving a usable assessment:
+
+- Write or paste a formatted question paper.
+- Upload one or more PDF, Word, Excel, PowerPoint, text or CSV question documents.
+- Embed a Google Form.
+- Build individual questions in the LMS.
+- Combine methods where required.
+
+Individual question types are optional and may be mixed: single-choice, multiple-choice, true/false, short-answer/fill-in-the-blank and essay/extended response. Each question has its own marking method:
+
+- **Automatic exact marking:** answer-key comparison for objective questions and short answers.
+- **Automatic keyword marking:** awards configured partial marks for matching accepted keywords.
+- **Automatic numerical tolerance:** compares a numerical answer with the expected value and configured tolerance.
+- **Automatic rubric marking:** awards criterion points for essay or written answers using configured rubric keywords.
+- **Teacher marking:** holds the response for an authorised teacher to review.
+
+Multiple-choice questions may optionally award partial credit. The Root Master Super Admin controls global questions, scoring methods and the global marking guide. The guide may be uploaded as a document or written/pasted when creating the assessment. It is stored separately under restricted access and is not exposed to learners. Authorised school assessment staff may view the guide but cannot change the global guide or scoring overrides.
+
+Automatic essay marking is criteria/keyword based, not AI semantic assessment. A free-form uploaded rubric document is guidance for staff; it is not automatically interpreted by the grading engine. For nuanced or open-ended answers, use teacher marking or configure explicit rubric keywords and points. Google Forms stores its own responses and scores; those scores do not automatically synchronise into the LMS gradebook.
+
+A draft cannot be published until at least one learner-facing delivery method is configured and at least one school is assigned.
+
+### Weekly learning repair
+
+The Weekly learning button now displays a loading state, explicit empty states and a retry path. The global and school repair buttons call server-side, permission-checked repair functions rather than relying on browser-side table upserts. They fill missing week numbers from the term dates and copy available global week divisions into the adopted school term. Existing week rows and learning activities are preserved.
+
+Only the Root Master Super Admin can repair the global outline. School repair requires the delegated weekly-learning permission. The functions do not delete existing content.
