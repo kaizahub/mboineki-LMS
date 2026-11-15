@@ -89,8 +89,10 @@
   window.saveMasterSchoolDashboard=async id=>{
     if(!master())return notify("Master Super Admin authorisation required.","err");
     const settings={title:$("hubDashboardTitle").value.trim(),welcome_message:$("hubDashboardWelcome").value.trim(),show_stats:$("hubShowStats").checked,show_activity:$("hubShowActivity").checked,show_learning:$("hubShowLearning").checked};
-    const {error}=await sb().from("schools").update({dashboard_enabled:$("hubDashboardEnabled").checked,dashboard_settings:settings,updated_at:new Date().toISOString()}).eq("id",id);
-    if(error)return notify(error.message,"err");notify("School dashboard settings saved.");
+    const result=await sb().functions.invoke("tenant-admin",{body:{action:"update_school_dashboard_settings",school_id:id,dashboard_enabled:$("hubDashboardEnabled").checked,dashboard_settings:settings}});
+    if(result.error)return notify(result.error.message,"err");
+    if(result.data?.error)return notify(result.data.error,"err");
+    notify("School dashboard settings saved and recorded in the management audit log.");
   };
   window.saveSchoolSpaceAuthorisations=async id=>{
     if(!master())return notify("Master Super Admin authorisation required.","err");
