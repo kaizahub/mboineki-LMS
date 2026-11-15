@@ -697,7 +697,7 @@
             <label>Education level (optional)</label><select id="resourceLevel" onchange="tenantFilterResourceSubjects()">${levelOptions}</select>
             <label>Class (optional)</label><select id="resourceClass" onchange="tenantFilterResourceSubjects(true)">${classOptions}</select>
             <label>Subject (optional)</label><select id="resourceSubject" onchange="tenantFilterResourceSubjects()">${subjectOptions}</select>
-            <label>Category</label><select id="resourceCategory"><option>GENERAL</option><option>NOTES</option><option>WORKSHEET</option><option>ASSIGNMENT</option><option>VIDEO</option><option>AUDIO</option><option>PODCAST</option><option>EXAM</option><option>PRESENTATION</option></select>
+            <label>Category (optional)</label><select id="resourceCategory"><option>GENERAL</option><option>NOTES</option><option>WORKSHEET</option><option>ASSIGNMENT</option><option>VIDEO</option><option>AUDIO</option><option>PODCAST</option><option>EXAM</option><option>PRESENTATION</option></select>
             <label>Choose file</label><input id="resourceFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.mp3,.wav,.ogg,.m4a,.aac,.mp4,.webm,.mov,.avi,.jpg,.jpeg,.png,.webp">
             <p class="small muted">PDF, Word, Excel, PowerPoint, videos, MP3, podcasts, audio and images. Maximum 500 MB per file. New uploads are pending approval unless your school administrator has granted publishing authority.</p>
             <button class="btn primary">Upload resource</button>
@@ -746,15 +746,23 @@
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
     const path = schoolId + "/" + userId + "/" + crypto.randomUUID() + "-" + safeName;
     try {
+      const subjectId=document.getElementById("resourceSubject").value||null;
+      const selectedSubject=subjectId?await sb.from("subjects").select("class_id").eq("id",subjectId).maybeSingle():{data:null,error:null};
+      if(selectedSubject.error)throw selectedSubject.error;
+      const classId=document.getElementById("resourceClass").value||selectedSubject.data?.class_id||null;
+      if(document.getElementById("resourceClass").value&&selectedSubject.data?.class_id&&document.getElementById("resourceClass").value!==selectedSubject.data.class_id)throw new Error("Choose a subject belonging to the selected class, or clear the class selection.");
+      const selectedClass=classId?await sb.from("classes").select("level_id").eq("id",classId).maybeSingle():{data:null,error:null};
+      if(selectedClass.error)throw selectedClass.error;
+      const educationLevelId=document.getElementById("resourceLevel").value||selectedClass.data?.level_id||null;
       const { error: uploadError } = await sb.storage.from("school-content").upload(path, file, { upsert: false, contentType: file.type || "application/octet-stream" });
       if (uploadError) throw uploadError;
       const canPublish = master() || can("publish_content");
       const { error } = await sb.from("content_resources").insert({
         school_id: schoolId, uploaded_by: userId, title,
         description: document.getElementById("resourceDescription").value.trim(),
-        education_level_id: document.getElementById("resourceLevel").value || null,
-        class_id: document.getElementById("resourceClass").value || null,
-        subject_id: document.getElementById("resourceSubject").value || null,
+        education_level_id: educationLevelId,
+        class_id: classId,
+        subject_id: subjectId,
         category: document.getElementById("resourceCategory").value,
         file_name: file.name, storage_path: path, mime_type: file.type || "application/octet-stream",
         file_size: file.size, status: canPublish ? "APPROVED" : "PENDING",
