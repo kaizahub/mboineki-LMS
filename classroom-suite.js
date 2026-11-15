@@ -1,7 +1,7 @@
 
 (function(){
 'use strict';
-let BW=1600,BH=900;const SECTION_WIDTH=1600,MAX_BOARD_WIDTH=16000,MAX_BOARD_HEIGHT=9000,BUCKET='classroom-assets',MAX_FILE=100*1024*1024;
+let BW=1600,BH=900;const SECTION_WIDTH=1600,MAX_BOARD_WIDTH=16000,MAX_BOARD_HEIGHT=9000,MAX_BOARD_PIXELS=32000000,BUCKET='classroom-assets',MAX_FILE=100*1024*1024;
 let canvas,ctx,toolbar,stage,channel,mapInstance=null,mapMarker=null,documentEditor=null,documentSyncTimer=null,graphPanel=null;
 let operations=[],redo=[],activeTool='pen',colour='#172033',width=4,bg='plain',draft=null,drawing=false;
 let resources=[],activeResource=null,remoteDrafts=new Map(),imageCache=new Map(),activeDraftId=null,lastBoardPoint={x:180,y:140},selectedOperationIndex=-1,clipboardOperation=null,participantsPanel=null;
@@ -131,7 +131,7 @@ function syncCanvasDisplaySize(){
  canvas.style.width=(baseWidth*(BW/SECTION_WIDTH))+'px';canvas.style.height=(BH*scale)+'px';
 }
 function setBoardWidth(nextWidth,announce=false,scrollToEnd=false){
- const next=Math.max(SECTION_WIDTH,Math.min(MAX_BOARD_WIDTH,Math.ceil(Number(nextWidth)/SECTION_WIDTH)*SECTION_WIDTH));
+ const safeMaxWidth=Math.max(SECTION_WIDTH,Math.min(MAX_BOARD_WIDTH,Math.floor(MAX_BOARD_PIXELS/(BH*SECTION_WIDTH))*SECTION_WIDTH));const next=Math.max(SECTION_WIDTH,Math.min(safeMaxWidth,Math.ceil(Number(nextWidth)/SECTION_WIDTH)*SECTION_WIDTH));
  if(next===BW){if(scrollToEnd&&canvas?.parentElement)canvas.parentElement.scrollLeft=canvas.parentElement.scrollWidth;return;}
  BW=next;if(canvas){canvas.width=BW;canvas.height=BH;ctx=canvas.getContext('2d');syncCanvasDisplaySize();render();}
  if(announce)broadcast('classroom-board',{type:'resize',boardWidth:BW,boardHeight:BH});
@@ -139,7 +139,7 @@ function setBoardWidth(nextWidth,announce=false,scrollToEnd=false){
  setStatus('Shared board: '+(BW/SECTION_WIDTH)+' columns wide');
 }
 function setBoardHeight(nextHeight,announce=false,scrollToEnd=false){
- const next=Math.max(900,Math.min(MAX_BOARD_HEIGHT,Math.ceil(Number(nextHeight)/900)*900));
+ const safeMaxHeight=Math.max(900,Math.min(MAX_BOARD_HEIGHT,Math.floor(MAX_BOARD_PIXELS/(BW*900))*900));const next=Math.max(900,Math.min(safeMaxHeight,Math.ceil(Number(nextHeight)/900)*900));
  if(next===BH){if(scrollToEnd&&canvas?.parentElement)canvas.parentElement.scrollTop=canvas.parentElement.scrollHeight;return;}
  BH=next;if(canvas){canvas.width=BW;canvas.height=BH;ctx=canvas.getContext('2d');syncCanvasDisplaySize();render();}
  if(announce)broadcast('classroom-board',{type:'resize',boardWidth:BW,boardHeight:BH});
