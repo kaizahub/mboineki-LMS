@@ -1,0 +1,363 @@
+/* Mboineki LMS — Academic Centre.
+   Build validation refresh.
+   Global terms, nested weekly learning, online assessments, automatic grading,
+   school grading scales, digital signatures and printable academic records. */
+(() => {
+  "use strict";
+  const api=()=>window.MboinekiLMS;
+  const sb=()=>api()?.sb;
+  const state=()=>api()?.state||{};
+  const profile=()=>state().profile||{};
+  const master=()=>profile().platform_role==="MASTER_SUPER_ADMIN";
+  const schoolId=()=>master()?(state().activeSchoolId||""):String(profile().school_id||"");
+  const role=()=>String(profile().role||"").toUpperCase();
+  const learner=()=>!master()&&["STUDENT","STUDENT_FREE"].includes(role());
+  const teacher=()=>!master()&&role()==="TUTOR";
+  const has=p=>master()||(typeof window.hasPermission==="function"&&window.hasPermission(p));
+  const manageTerms=()=>has("manage_academic_terms");
+  const manageWeeks=()=>has("manage_weekly_content");
+  const manageAssessments=()=>has("manage_assessments");
+  const manageResults=()=>has("manage_results")||has("view_academic_results");
+  const manageSignatures=()=>has("manage_signatures");
+  const $=id=>document.getElementById(id);
+  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const toast=(m,t)=>window.toast?window.toast(m,t||"success"):window.alert(m);
+  const fmt=d=>d?new Date(d+"T00:00:00").toLocaleDateString():"";
+  const call=async(table,query)=>{const r=await query;if(r.error)throw r.error;return r.data;};
+  const styles=()=>{
+    if($("academicCentreStyles"))return;
+    const st=document.createElement("style");st.id="academicCentreStyles";
+    st.textContent=`
+      .ac-wrap{display:grid;gap:14px;color:var(--text,#e8eef7)}
+      .ac-hero{padding:20px;border-radius:15px;background:linear-gradient(125deg,#102b4b,#164c59);border:1px solid #37617f}
+      .ac-hero h2{margin:0 0 6px}.ac-hero p{margin:0;color:#d0dfef;line-height:1.5}
+      .ac-tabs{display:flex;gap:7px;flex-wrap:wrap}.ac-tabs button{border:1px solid var(--line,#263750);border-radius:8px;padding:8px 11px;background:var(--surface2,#17243a);color:var(--text,#fff)}
+      .ac-tabs button.active{background:var(--primary,#3b82f6)}
+      .ac-panel{padding:15px;border:1px solid var(--line,#263750);border-radius:12px;background:var(--surface,#111c2e);min-width:0}
+      .ac-panel h3{margin:0 0 10px;font-size:16px}.ac-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+      .ac-field label{display:block;margin:9px 0 5px;color:var(--muted,#9aa9bd);font-size:12px}
+      .ac-field input,.ac-field select,.ac-field textarea{width:100%;min-width:0}
+      .ac-field textarea{min-height:90px}.ac-muted{color:var(--muted,#9aa9bd);font-size:12px;line-height:1.5}
+      .ac-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ac-row>*{max-width:100%}
+      .ac-list{display:grid;gap:8px}.ac-item{padding:12px;border:1px solid var(--line,#263750);border-radius:9px;background:var(--surface3,#0d1726)}
+      .ac-item strong{display:block}.ac-pill{display:inline-block;padding:3px 7px;border-radius:20px;background:#3b82f622;color:#9fc5ff;font-size:10px;margin:4px 4px 0 0}
+      .ac-week{border:1px solid var(--line,#263750);border-radius:10px;margin:9px 0;overflow:hidden}.ac-week summary{padding:12px;background:var(--surface2,#17243a);cursor:pointer;font-weight:700}
+      .ac-week-body{padding:10px}.ac-child{margin:8px 0 8px 16px;padding:10px;border-left:2px solid #3b82f6;background:#0d1726;border-radius:0 8px 8px 0}
+      .ac-child h5{margin:0 0 5px}.ac-content{line-height:1.65;overflow-wrap:anywhere}.ac-content img{max-width:100%;height:auto}
+      .ac-content table{border-collapse:collapse;max-width:100%}.ac-content td,.ac-content th{border:1px solid #53657d;padding:5px}
+      .ac-question{padding:12px;border:1px solid var(--line,#263750);border-radius:9px;margin:10px 0}.ac-question p{line-height:1.5}
+      .ac-signature{max-width:170px;max-height:65px;object-fit:contain;display:block;background:white;padding:5px;border-radius:4px;margin-top:6px}
+      .ac-doc{background:#fff;color:#172033;padding:30px;max-width:900px;margin:auto}.ac-doc h1,.ac-doc h2,.ac-doc h3{color:#172033}
+      .ac-doc table{width:100%;border-collapse:collapse}.ac-doc th,.ac-doc td{border:1px solid #b7c1ce;padding:7px;text-align:left}
+      @media(max-width:600px){.ac-doc{padding:14px}.ac-tabs{overflow-x:auto;flex-wrap:nowrap}.ac-tabs button{white-space:nowrap}}
+    `;
+    document.head.appendChild(st);
+  };
+  // Strict allow-list sanitizer for authored HTML; scripts, event handlers and unsafe URL schemes are discarded.
+  function safeUrl(value){const v=String(value||"").trim();return /^(https:\/\/|\/)/i.test(v)?v:"";}
+  function safeHtml(input){
+    const parser=new DOMParser(),doc=parser.parseFromString(String(input||""),"text/html");
+    const tags=new Set(["P","BR","H1","H2","H3","H4","H5","H6","UL","OL","LI","STRONG","B","I","EM","U","BLOCKQUOTE","PRE","CODE","TABLE","THEAD","TBODY","TR","TH","TD","A","IMG","HR","DIV","SPAN","SUB","SUP"]);
+    const clean=node=>{
+      [...node.childNodes].forEach(child=>{
+        if(child.nodeType===Node.ELEMENT_NODE){
+          if(!tags.has(child.tagName)){child.replaceWith(...child.childNodes);return;}
+          [...child.attributes].forEach(a=>{
+            const k=a.name.toLowerCase(),v=a.value.trim();
+            if(!["href","src","alt","title","target","rel","colspan","rowspan"].includes(k))child.removeAttribute(a.name);
+            else if((k==="href"||k==="src")&&!/^(https:\/\/|mailto:|\/|#)/i.test(v))child.removeAttribute(a.name);
+          });
+          if(child.tagName==="A"){child.setAttribute("rel","noopener noreferrer");if(child.getAttribute("target")!=="_blank")child.removeAttribute("target");}
+          if(child.tagName==="IMG"){child.setAttribute("loading","lazy");child.removeAttribute("srcset");}
+          clean(child);
+        }else if(child.nodeType!==Node.TEXT_NODE)child.remove();
+      });
+    };
+    clean(doc.body);return doc.body.innerHTML;
+  }
+  function setArea(html,title="Academic Centre"){
+    const area=$("lessonArea");
+    if(area)area.innerHTML=html;
+    const h=$("heading"),sub=$("subheading");if(h)h.textContent=title;if(sub)sub.textContent="Academic calendar · Weekly learning · Assessment · Results";
+  }
+  function tabs(active){
+    const items=[["overview","Overview"],["terms","Academic terms"],["weekly","Weekly learning"],["assessments","Assessments"],["results","Results & records"],["signatures","Signatures & formats"]];
+    return '<nav class="ac-tabs">'+items.map(([id,label])=>'<button type="button" class="'+(id===active?"active":"")+'" onclick="window.academicOpenTab(\''+id+'\')">'+label+'</button>').join("")+'</nav>';
+  }
+  function shell(body,active="overview"){
+    styles();
+    return '<div class="ac-wrap"><header class="ac-hero"><h2>🎓 Academic Centre</h2><p>Manage the academic calendar, weekly course delivery, online assessment, grading and official learner records. Schools control their own adoption and academic decisions.</p></header>'+tabs(active)+'<div id="academicTabBody">'+body+'</div></div>';
+  }
+  async function schools(){
+    return await call("schools",sb().from("schools").select("id,name,status").order("name"));
+  }
+  async function loadTerms(){
+    return await call("academic_terms",sb().from("academic_terms").select("*").order("starts_on",{ascending:false}));
+  }
+  async function loadSchoolTerms(){
+    if(!schoolId())return [];
+    return await call("school_academic_terms",sb().from("school_academic_terms").select("*").eq("school_id",schoolId()).order("starts_on",{ascending:false}));
+  }
+  async function loadGlobalAssessments(){
+    return await call("global_assessments",sb().from("global_assessments").select("id,title,assessment_type,term_id,instructions,duration_minutes,max_attempts,pass_mark,available_from,available_until,status").order("created_at",{ascending:false}));
+  }
+  async function loadSchoolAssessments(){
+    if(!schoolId())return [];
+    return await call("school_assessments",sb().from("school_assessments").select("*").eq("school_id",schoolId()).order("received_at",{ascending:false}));
+  }
+  async function renderOverview(){
+    const sid=schoolId();
+    if(!sid&&!master())return setArea(shell('<section class="ac-panel">Your account is not assigned to an active school.</section>'));
+    let terms=[],localTerms=[],assessments=[];
+    try{[terms,localTerms,assessments]=await Promise.all([loadTerms(),loadSchoolTerms(),loadSchoolAssessments()]);}
+    catch(e){return setArea(shell('<section class="ac-panel"><strong>Academic data is not ready.</strong><p class="ac-muted">'+esc(e.message)+'</p><p class="ac-muted">Confirm that the academic migration has been applied in Supabase.</p></section>'));}
+    const body='<section class="ac-grid">'+
+      '<article class="ac-panel"><div class="ac-muted">Global terms available</div><h2>'+terms.length+'</h2></article>'+
+      '<article class="ac-panel"><div class="ac-muted">Terms adopted by this school</div><h2>'+localTerms.length+'</h2></article>'+
+      '<article class="ac-panel"><div class="ac-muted">School assessments</div><h2>'+assessments.length+'</h2></article>'+
+      '</section><section class="ac-panel"><h3>How the academic workflow operates</h3><ol><li>The Master Super Admin prepares and publishes a global term and its weekly structure.</li><li>Each school independently accepts the term and may adjust its local dates.</li><li>Global examinations are assigned to selected schools. Each school chooses when to schedule and publish them.</li><li>Learners study weekly material, complete online assessments and receive automatically calculated objective scores.</li><li>Teachers review written responses where required; the system calculates final grades using the school&#39;s grading scale.</li><li>Authorised staff generate reports, pass-slips or certificates using the institution&#39;s chosen format and signatures.</li></ol></section>'+
+      (master()?'<section class="ac-panel"><h3>Master control</h3><p class="ac-muted">Select the school workspace in Platform Management before managing school-specific records. Global terms and examinations remain centrally controlled.</p><button class="btn primary" onclick="window.openPlatformManagementConsole?.()">Open Platform Management</button></section>':'');
+    setArea(shell(body));
+  }
+  async function renderTerms(){
+    const [global,local]=await Promise.all([loadTerms(),loadSchoolTerms()]);
+    const adopted=new Set(local.map(x=>x.global_term_id).filter(Boolean));
+    const masterForm=master()?'<section class="ac-panel"><h3>Create global academic term</h3><form onsubmit="return window.academicCreateTerm(event)"><div class="ac-grid"><div class="ac-field"><label>Term title</label><input id="acTermTitle" required placeholder="Term One"></div><div class="ac-field"><label>Academic year</label><input id="acTermYear" required placeholder="2027"></div><div class="ac-field"><label>Term number</label><select id="acTermNumber"><option value="1">Term 1</option><option value="2">Term 2</option><option value="3">Term 3</option><option value="4">Term 4</option></select></div><div class="ac-field"><label>Number of teaching weeks</label><input id="acTermWeeks" type="number" min="1" max="52" value="12" required></div><div class="ac-field"><label>Start date</label><input id="acTermStart" type="date" required></div><div class="ac-field"><label>End date</label><input id="acTermEnd" type="date" required></div></div><div class="ac-field"><label>Description</label><textarea id="acTermDescription" placeholder="Academic focus, expectations and calendar notes"></textarea></div><button class="btn primary" type="submit">Create global term and weekly outline</button></form></section>':'';
+    const globalList='<section class="ac-panel"><h3>Global academic terms</h3><div class="ac-list">'+(global.map(t=>'<article class="ac-item"><div class="ac-row"><strong>'+esc(t.title)+' · '+esc(t.academic_year)+'</strong><span class="ac-pill">'+esc(t.status)+'</span></div><p class="ac-muted">'+fmt(t.starts_on)+' – '+fmt(t.ends_on)+' · Term '+t.term_number+'</p><p class="ac-muted">'+esc(t.description)+'</p>'+(master()?'<div class="ac-row">'+(t.status==="DRAFT"?'<button class="btn success" onclick="window.academicPublishTerm(\''+t.id+'\')">Publish</button>':'')+'<button class="btn" onclick="window.academicEditTermWeeks(\''+t.id+'\')">Manage weekly outline</button></div>':(!adopted.has(t.id)?'<button class="btn primary" onclick="window.academicAcceptTerm(\''+t.id+'\')">Receive this term</button>':'<span class="ac-pill">Already received</span>'))+'</article>').join("")||'<p class="ac-muted">No published global terms are available.</p>')+'</div></section>';
+    const localList='<section class="ac-panel"><h3>My school academic terms</h3><div class="ac-list">'+(local.map(t=>'<article class="ac-item"><strong>'+esc(t.title)+' · '+esc(t.academic_year)+'</strong><span class="ac-pill">'+esc(t.status)+'</span><p class="ac-muted">'+fmt(t.starts_on)+' – '+fmt(t.ends_on)+'</p><div class="ac-row">'+(manageTerms()?'<button class="btn" onclick="window.academicSetTermStatus(\''+t.id+'\',\'ACTIVE\')">Activate</button><button class="btn" onclick="window.academicSetTermStatus(\''+t.id+'\',\'COMPLETED\')">Complete term</button>':'')+'<button class="btn primary" onclick="window.academicOpenWeeklyForTerm(\''+t.id+'\')">Open weekly learning</button></div></article>').join("")||'<p class="ac-muted">Your institution has not received an academic term yet.</p>')+'</div></section>';
+    setArea(shell(masterForm+globalList+localList,"terms"));
+  }
+  window.academicCreateTerm=async e=>{
+    e.preventDefault();if(!master())return toast("Only the Master Super Admin can create global terms.","err");
+    const title=$("acTermTitle").value.trim(),year=$("acTermYear").value.trim(),start=$("acTermStart").value,end=$("acTermEnd").value,n=Math.max(1,Math.min(52,Number($("acTermWeeks").value)||1));
+    if(end<start)return toast("The term end date must be on or after its start date.","err");
+    try{
+      const term=await call("academic_terms",sb().from("academic_terms").insert({title,academic_year:year,term_number:Number($("acTermNumber").value),starts_on:start,ends_on:end,description:$("acTermDescription").value.trim(),created_by:profile().id,status:"DRAFT"}).select("*").single());
+      const a=new Date(start+"T00:00:00"),b=new Date(end+"T00:00:00"),days=Math.max(1,Math.ceil((b-a)/86400000)+1),rows=[];
+      for(let i=0;i<n;i++){const x=new Date(a.getTime()+Math.floor(i*days/n)*86400000),y=new Date(a.getTime()+Math.max(Math.floor(i*days/n),Math.floor((i+1)*days/n)-1)*86400000);rows.push({term_id:term.id,week_number:i+1,title:"Week "+(i+1),starts_on:x.toISOString().slice(0,10),ends_on:y.toISOString().slice(0,10),sort_order:i+1});}
+      const {error}=await sb().from("academic_term_weeks").insert(rows);if(error)throw error;
+      toast("Global academic term and "+n+" weekly divisions created.");renderTerms();
+    }catch(err){toast(err.message||"Could not create the term.","err");}
+    return false;
+  };
+  window.academicPublishTerm=async id=>{try{const {error}=await sb().from("academic_terms").update({status:"PUBLISHED",updated_at:new Date().toISOString()}).eq("id",id);if(error)throw error;toast("Term published to eligible schools.");renderTerms();}catch(e){toast(e.message,"err");}};
+  window.academicAcceptTerm=async id=>{try{const {data,error}=await sb().rpc("accept_global_academic_term",{p_term_id:id,p_school_id:master()?schoolId():null});if(error)throw error;toast("Global term received by this school.");renderTerms();}catch(e){toast(e.message,"err");}};
+  window.academicSetTermStatus=async(id,status)=>{try{const {error}=await sb().from("school_academic_terms").update({status}).eq("id",id).eq("school_id",schoolId());if(error)throw error;toast("School term updated.");renderTerms();}catch(e){toast(e.message,"err");}};
+  window.academicEditTermWeeks=async termId=>{
+    try{const weeks=await call("academic_term_weeks",sb().from("academic_term_weeks").select("*").eq("term_id",termId).order("week_number"));const body='<section class="ac-panel"><h3>Weekly outline</h3><div class="ac-list">'+weeks.map(w=>'<article class="ac-item"><strong>Week '+w.week_number+' · '+esc(w.title)+'</strong><p class="ac-muted">'+fmt(w.starts_on)+' – '+fmt(w.ends_on)+'</p><p>'+esc(w.objectives||"No objectives added.")+'</p><button class="btn" onclick="window.academicAddGlobalItem(\''+w.id+'\')">Add learning activity</button></article>').join("")+'</div></section>';setArea(shell(body,"weekly"));}
+    catch(e){toast(e.message,"err");}
+  };
+  window.academicAddGlobalItem=weekId=>{
+    const html='<section class="ac-panel"><h3>Add weekly learning activity</h3><form onsubmit="return window.academicSaveGlobalItem(event,\''+weekId+'\')"><div class="ac-grid"><div class="ac-field"><label>Title</label><input id="acItemTitle" required></div><div class="ac-field"><label>Type</label><select id="acItemType"><option>SECTION</option><option>LESSON</option><option>READING</option><option>VIDEO</option><option>AUDIO</option><option>DISCUSSION</option><option>ASSIGNMENT</option><option>QUIZ</option><option>LIVE_SESSION</option><option>HTML</option></select></div><div class="ac-field"><label>Parent section (optional ID)</label><input id="acItemParent"></div><div class="ac-field"><label>Resource URL (optional)</label><input id="acItemUrl" type="url"></div></div><div class="ac-field"><label>HTML content / learning instructions</label><textarea id="acItemHtml" rows="8" placeholder="Use headings, paragraphs, lists, tables and links. Scripts and unsafe markup are removed when displayed."></textarea></div><label><input type="checkbox" id="acItemRequired"> Required activity</label><button class="btn primary">Save activity</button></form></section>';setArea(shell(html,"weekly"));
+  };
+  window.academicSaveGlobalItem=async(e,weekId)=>{e.preventDefault();if(!master())return false;try{const {error}=await sb().from("academic_week_items").insert({week_id:weekId,title:$("acItemTitle").value.trim(),item_type:$("acItemType").value,parent_id:$("acItemParent").value.trim()||null,resource_url:$("acItemUrl").value.trim()||null,content_html:$("acItemHtml").value, is_required:$("acItemRequired").checked,created_by:profile().id});if(error)throw error;toast("Global learning activity added.");renderTerms();}catch(e){toast(e.message,"err");}return false;};
+  async function renderWeekly(termId){
+    const localTerms=await loadSchoolTerms(),term=localTerms.find(t=>t.id===termId)||localTerms[0];
+    if(!term)return setArea(shell('<section class="ac-panel">Receive an academic term before accessing weekly learning.</section>'),"weekly");
+    const [weeks,globalWeeks,localItems]=await Promise.all([
+      call("school_week_overrides",sb().from("school_week_overrides").select("*").eq("school_academic_term_id",term.id).order("week_number")),
+      term.global_term_id?call("academic_term_weeks",sb().from("academic_term_weeks").select("id,week_number,title,objectives").eq("term_id",term.global_term_id).order("week_number")):Promise.resolve([]),
+      call("school_week_items",sb().from("school_week_items").select("*").eq("school_academic_term_id",term.id).order("week_number").order("sort_order"))
+    ]);
+    const globalItems=globalWeeks.length?await call("academic_week_items",sb().from("academic_week_items").select("*").in("week_id",globalWeeks.map(w=>w.id)).eq("is_published",true).order("sort_order")):[];
+    const weekRows=weeks.map(w=>{
+      const gw=globalWeeks.find(x=>x.week_number===w.week_number);
+      const gi=globalItems.filter(x=>x.week_id===gw?.id),li=localItems.filter(x=>x.week_number===w.week_number);
+      const renderTree=(items,parent=null,depth=0,globalSource=false)=>items.filter(x=>(x.parent_id||null)===parent).map(x=>'<div class="ac-child" style="margin-left:'+Math.min(depth*12,48)+'px"><h5>'+esc(x.title)+' <span class="ac-pill">'+esc(x.item_type)+'</span></h5><div class="ac-content">'+safeHtml(x.content_html)+'</div>'+(x.item_type==="VIDEO"&&safeUrl(x.resource_url)?'<video controls preload="metadata" style="width:100%;max-height:420px" src="'+esc(safeUrl(x.resource_url))+'"></video>':x.item_type==="AUDIO"&&safeUrl(x.resource_url)?'<audio controls preload="metadata" style="width:100%" src="'+esc(safeUrl(x.resource_url))+'"></audio>':'')+(safeUrl(x.resource_url)?'<p><a target="_blank" rel="noopener" href="'+esc(safeUrl(x.resource_url))+'">Open learning resource</a></p>':'')+(x.item_type==="ASSIGNMENT"&&learner()?'<button class="btn" onclick="window.academicOpenAssignment(&quot;'+term.id+'&quot;,'+w.week_number+','+'&quot;'+x.id+'&quot;,'+globalSource+')">Submit assignment</button>':'')+renderTree(items,x.id,depth+1,globalSource)+'</div>').join("");
+      return '<details class="ac-week" open><summary>Week '+w.week_number+' · '+esc(w.title)+' <span class="ac-muted">'+fmt(w.starts_on)+' – '+fmt(w.ends_on)+'</span></summary><div class="ac-week-body">'+(gw?.objectives?'<p class="ac-muted"><strong>Learning objectives:</strong> '+esc(gw.objectives)+'</p>':'')+renderTree(gi,null,0,true)+renderTree(li,null,0,false)+(gi.length+li.length?"":'<p class="ac-muted">No activities have been published for this week yet.</p>')+'</div></details>';
+    }).join("");
+    const add=manageWeeks()?'<section class="ac-panel"><h3>Add school weekly activity</h3><form onsubmit="return window.academicSaveSchoolItem(event,\''+term.id+'\')"><div class="ac-grid"><div class="ac-field"><label>Week</label><select id="acSchoolWeek">'+weeks.map(w=>'<option value="'+w.week_number+'">Week '+w.week_number+' · '+esc(w.title)+'</option>').join("")+'</select></div><div class="ac-field"><label>Title</label><input id="acSchoolItemTitle" required></div><div class="ac-field"><label>Activity type</label><select id="acSchoolItemType"><option>SECTION</option><option>LESSON</option><option>READING</option><option>VIDEO</option><option>AUDIO</option><option>DISCUSSION</option><option>ASSIGNMENT</option><option>QUIZ</option><option>LIVE_SESSION</option><option>HTML</option></select></div><div class="ac-field"><label>Parent item ID (optional)</label><input id="acSchoolParent"></div><div class="ac-field"><label>Resource URL (optional)</label><input id="acSchoolUrl" type="url"></div></div><div class="ac-field"><label>HTML learning content</label><textarea id="acSchoolHtml" rows="7"></textarea></div><label><input type="checkbox" id="acSchoolPublish"> Publish to learners immediately</label><button class="btn primary">Add weekly activity</button></form></section>':'';
+
+    const submissions=(manageWeeks()||manageResults())?await call("academic_activity_submissions",sb().from("academic_activity_submissions").select("id,learner_id,response_text,file_path,submitted_at,status,score,feedback,profiles(name,email)").eq("school_id",schoolId()).order("submitted_at",{ascending:false}).limit(60)):[];
+    const submissionRows=(manageWeeks()||manageResults())?submissions.map(x=>'<article class="ac-item"><strong>'+esc(x.profiles?.name||x.profiles?.email||"Learner")+'</strong><span class="ac-pill">'+esc(x.status)+'</span><p class="ac-muted">'+new Date(x.submitted_at).toLocaleString()+'</p><p>'+esc(x.response_text||"File submission")+'</p>'+(x.file_path?'<button class="btn" onclick="window.academicOpenSubmission(&quot;'+x.id+'&quot;)">Open attachment</button>':'')+(manageResults()?'<button class="btn primary" onclick="window.academicGradeActivitySubmission(&quot;'+x.id+'&quot;)">Review submission</button>':'')+'</article>').join(""):"";
+    const submissionPanel=(manageWeeks()||manageResults())?'<section class="ac-panel"><h3>Online assignment submissions</h3><div class="ac-list">'+(submissions.map(x=>'<article class="ac-item"><strong>'+esc(x.profiles?.name||x.profiles?.email||"Learner")+'</strong><span class="ac-pill">'+esc(x.status)+'</span><p class="ac-muted">'+new Date(x.submitted_at).toLocaleString()+'</p><p>'+esc(x.response_text||"File submission")+'</p>'+(x.file_path?'<button class="btn" onclick="window.academicOpenSubmission(&quot;'+x.id+'&quot;)">Open attachment</button>':'')+(manageResults()?'<button class="btn primary" onclick="window.academicGradeActivitySubmission(&quot;'+x.id+'&quot;)">Review submission</button>':'')+'</article>').join("")||'<p class="ac-muted">No assignment submissions have been received.</p>')+'</div></section>':'';
+    setArea(shell('<section class="ac-panel"><h3>'+esc(term.title)+' · Weekly learning plan</h3><p class="ac-muted">Each week is a learning division containing nested lessons, readings, videos, audio, discussions, assignments and other activities. Your institution may add its own school-specific content.</p></section>'+add+'<section class="ac-panel"><h3>Term learning sequence</h3>'+(weekRows||'<p class="ac-muted">No weekly outline has been prepared.</p>')+'</section>'+submissionPanel,"weekly"));
+  }
+
+  window.academicOpenAssignment=(termId,weekNumber,itemId,isGlobal)=>{
+    const html="<section class='ac-panel'><h3>Submit weekly assignment</h3><p class='ac-muted'>Submit written work, or attach a document, image, audio or video file. Maximum attachment size: 100 MB.</p><form onsubmit='return window.academicSubmitActivity(event,&quot;"+termId+"&quot;,"+weekNumber+",&quot;"+itemId+"&quot;,"+isGlobal+")'><div class='ac-field'><label>Your response</label><textarea rows='6' placeholder='Write your answer or explain your attachment'></textarea><label>Attachment (optional)</label><input type='file'></div><button class='btn primary'>Submit assignment</button></form></section>";
+    setArea(shell(html,"weekly"));
+  };
+  window.academicSubmitActivity=async(e,termId,weekNumber,itemId,isGlobal)=>{
+    e.preventDefault();let path=null;
+    try{
+      const form=e.target,response=form.querySelector("textarea")?.value.trim()||"",file=form.querySelector("input[type=file]")?.files?.[0];
+      if(!response&&!file)throw new Error("Write a response or attach a file before submitting.");
+      if(file&&file.size>100*1024*1024)throw new Error("Assignment attachments must not exceed 100 MB.");
+      if(file){
+        const safe=file.name.replace(/[^a-z0-9._-]/gi,"_");
+        path=schoolId()+"/"+profile().id+"/"+crypto.randomUUID()+"-"+safe;
+        const up=await sb().storage.from("academic-submissions").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});
+        if(up.error)throw up.error;
+      }
+      const payload={school_id:schoolId(),learner_id:profile().id,response_text:response,file_path:path,
+        global_week_item_id:isGlobal?itemId:null,school_week_item_id:isGlobal?null:itemId};
+      const {error}=await sb().from("academic_activity_submissions").insert(payload);
+      if(error){if(path)await sb().storage.from("academic-submissions").remove([path]);throw error;}
+      toast("Assignment submitted successfully.");renderWeekly(termId);
+    }catch(err){toast(err.message||"Could not submit the assignment.","err");}
+    return false;
+  };
+
+  window.academicOpenSubmission=async id=>{
+    try{const row=await call("academic_activity_submissions",sb().from("academic_activity_submissions").select("file_path").eq("id",id).single());if(!row.file_path)throw new Error("No file was attached.");const r=await sb().storage.from("academic-submissions").createSignedUrl(row.file_path,600);if(r.error)throw r.error;window.open(r.data.signedUrl,"_blank","noopener");}catch(e){toast(e.message,"err");}
+  };
+  window.academicGradeActivitySubmission=async id=>{
+    const raw=window.prompt("Score awarded (optional):");if(raw===null)return;
+    const score=raw.trim()===""?null:Number(raw);if(score!==null&&(!Number.isFinite(score)||score<0))return toast("Enter a valid non-negative score.","err");
+    const feedback=window.prompt("Teacher feedback:")||"";
+    try{const {error}=await sb().rpc("grade_academic_activity_submission",{p_submission_id:id,p_score:score,p_feedback:feedback});if(error)throw error;toast("Assignment reviewed.");window.academicOpenTab("weekly");}catch(e){toast(e.message,"err");}
+  };
+  window.academicOpenWeeklyForTerm=id=>renderWeekly(id);
+  window.academicSaveSchoolItem=async(e,termId)=>{e.preventDefault();try{const {error}=await sb().from("school_week_items").insert({school_id:schoolId(),school_academic_term_id:termId,week_number:Number($("acSchoolWeek").value),title:$("acSchoolItemTitle").value.trim(),item_type:$("acSchoolItemType").value,parent_id:$("acSchoolParent").value.trim()||null,resource_url:$("acSchoolUrl").value.trim()||null,content_html:$("acSchoolHtml").value,is_published:$("acSchoolPublish").checked,created_by:profile().id});if(error)throw error;toast("School learning activity saved.");renderWeekly(termId);}catch(e){toast(e.message,"err");}return false;};
+  async function renderAssessments(){
+    const [global,local,schoolList]=await Promise.all([loadGlobalAssessments(),loadSchoolAssessments(),master()?schools():Promise.resolve([])]);
+    const existing=new Set(local.map(x=>x.global_assessment_id));
+    const create=master()?'<section class="ac-panel"><h3>Create global assessment / examination</h3><form onsubmit="return window.academicCreateAssessment(event)"><div class="ac-grid"><div class="ac-field"><label>Assessment title</label><input id="acExamTitle" required placeholder="End of Term Examination"></div><div class="ac-field"><label>Assessment type</label><select id="acExamType"><option>EXAM</option><option>QUIZ</option><option>DIAGNOSTIC</option><option>MID_TERM</option><option>PRACTICAL</option><option>PROJECT</option><option>ASSIGNMENT</option></select></div><div class="ac-field"><label>Academic term (optional)</label><select id="acExamTerm"><option value="">Not linked</option>'+(await loadTerms()).map(t=>'<option value="'+t.id+'">'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("")+'</select></div><div class="ac-field"><label>Duration in minutes (optional)</label><input id="acExamDuration" type="number" min="1" max="600"></div><div class="ac-field"><label>Maximum attempts</label><input id="acExamAttempts" type="number" min="1" max="20" value="1"></div><div class="ac-field"><label>Pass mark (%)</label><input id="acExamPass" type="number" min="0" max="100" value="50"></div></div><div class="ac-field"><label>Instructions</label><textarea id="acExamInstructions"></textarea></div><div class="ac-field"><label>Assign to schools</label><select id="acExamSchools" multiple size="5">'+schoolList.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join("")+'</select><p class="ac-muted">Use Ctrl or Command to select multiple schools. Only selected schools will receive this examination.</p></div><div class="ac-field"><label>Questions (JSON array)</label><textarea id="acExamQuestions" rows="12" placeholder="Paste a JSON array of question objects"></textarea><p class="ac-muted">Supported: SINGLE_CHOICE, MULTIPLE_CHOICE, TRUE_FALSE, SHORT_ANSWER and ESSAY. Objective questions are auto-marked. Written responses may be reviewed by teachers.</p></div><button class="btn primary">Create global assessment and assign schools</button></form></section>':'';
+    const published=global.filter(a=>a.status==="PUBLISHED");
+    const available=published.filter(a=>!existing.has(a.id));
+    const globalCatalog=master()?'<section class="ac-panel"><h3>Global assessment catalogue</h3><div class="ac-list">'+(global.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><span class="ac-pill">'+esc(a.status)+'</span><p class="ac-muted">'+esc(a.assessment_type)+' · '+a.max_attempts+' attempt(s) · Pass '+a.pass_mark+'%</p>'+(a.status==="DRAFT"?'<button class="btn success" onclick="window.academicPublishAssessment(&quot;'+a.id+'&quot;)">Publish to assigned schools</button>':'')+'</article>').join("")||'<p class="ac-muted">No global assessments created yet.</p>')+'</div></section>':' ';
+    const schoolCatalog=!master()?'<section class="ac-panel"><h3>Global assessments available to this school</h3><div class="ac-list">'+(available.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><span class="ac-pill">'+esc(a.assessment_type)+'</span><p class="ac-muted">'+(a.duration_minutes||"Flexible")+' minutes · '+a.max_attempts+' attempt(s) · Pass mark '+a.pass_mark+'%</p><button class="btn primary" onclick="window.academicReceiveAssessment(\''+a.id+'\')">Receive examination</button></article>').join("")||'<p class="ac-muted">No new examinations have been assigned to this school.</p>')+'</div></section>':'';
+    const localList='<section class="ac-panel"><h3>School assessment schedule</h3><div class="ac-list">'+(local.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><span class="ac-pill">'+esc(a.status)+'</span><p class="ac-muted">'+(a.available_from?new Date(a.available_from).toLocaleString():"Not scheduled")+' · '+(a.duration_minutes||"Flexible")+' minutes</p>' +(manageAssessments()?'<button class="btn" onclick="window.academicEditRubric(&quot;'+a.id+'&quot;)">Set teacher rubric</button><form class="ac-grid" onsubmit="return window.academicScheduleAssessment(event,\''+a.id+'\')"><div class="ac-field"><label>Opens</label><input type="datetime-local" id="acOpen_'+a.id+'" value="'+(a.available_from?new Date(a.available_from).toISOString().slice(0,16):'')+'" required></div><div class="ac-field"><label>Closes</label><input type="datetime-local" id="acClose_'+a.id+'" value="'+(a.available_until?new Date(a.available_until).toISOString().slice(0,16):'')+'" required></div><div class="ac-field"><label>School pass mark (%)</label><input type="number" min="0" max="100" id="acPass_'+a.id+'" value="'+a.pass_mark+'" required></div><button class="btn primary">Save schedule and publish</button></form>':'')+'</article>').join("")||'<p class="ac-muted">No examinations have been received yet.</p>')+'</div></section>';
+    setArea(shell(create+globalCatalog+schoolCatalog+localList,"assessments"));
+  }
+  window.academicPublishAssessment=async id=>{try{const targets=await sb().from("global_assessment_targets").select("id").eq("assessment_id",id);if(targets.error)throw targets.error;if(!targets.data?.length)throw new Error("Assign this examination to at least one school before publishing.");const {error}=await sb().from("global_assessments").update({status:"PUBLISHED",updated_at:new Date().toISOString()}).eq("id",id);if(error)throw error;toast("Global assessment published to assigned schools.");renderAssessments();}catch(e){toast(e.message,"err");}};
+  window.academicCreateAssessment=async e=>{e.preventDefault();if(!master())return false;try{
+    const qs=JSON.parse($("acExamQuestions").value||"[]");if(!Array.isArray(qs)||!qs.length)throw new Error("Add at least one valid question in the JSON question editor.");
+    const targets=[...$("acExamSchools").selectedOptions].map(o=>o.value);
+    const exam=await call("global_assessments",sb().from("global_assessments").insert({title:$("acExamTitle").value.trim(),assessment_type:$("acExamType").value,term_id:$("acExamTerm").value||null,instructions:$("acExamInstructions").value,duration_minutes:Number($("acExamDuration").value)||null,max_attempts:Number($("acExamAttempts").value)||1,pass_mark:Number($("acExamPass").value)||0,status:"DRAFT",created_by:profile().id}).select("*").single());
+    const questions=qs.map((q,i)=>({assessment_id:exam.id,question_type:q.question_type,prompt_html:q.prompt_html,options:q.options||[],correct_answer:q.correct_answer??null,rubric:q.rubric||{},marks:Number(q.marks)||1,question_order:i+1,required:q.required!==false}));
+    const qr=await sb().from("assessment_questions").insert(questions);if(qr.error)throw qr.error;
+    if(targets.length){const tr=await sb().from("global_assessment_targets").insert(targets.map(school_id=>({assessment_id:exam.id,school_id,published:true,assigned_by:profile().id})));if(tr.error)throw tr.error;}
+    toast("Assessment draft created. Publish it when the question set is ready.");renderAssessments();
+  }catch(err){toast(err.message||"Could not create the assessment.","err");}return false;};
+
+  window.academicEditRubric=async id=>{
+    try{
+      const a=await call("school_assessments",sb().from("school_assessments").select("title,global_assessment_id").eq("id",id).single());
+      const qs=await call("assessment_questions",sb().from("assessment_questions").select("id,question_type,prompt_html,marks,rubric").eq("assessment_id",a.global_assessment_id).order("question_order"));
+      const old=await call("school_assessment_rubrics",sb().from("school_assessment_rubrics").select("question_id,marks,rubric").eq("school_assessment_id",id));
+      const rows=qs.map(q=>{const x=old.find(v=>v.question_id===q.id);return {question_id:q.id,marks:x?.marks??q.marks,rubric:x?.rubric??q.rubric};});
+      const html="<section class='ac-panel'><h3>Teacher marking rubric · "+esc(a.title)+"</h3><p class='ac-muted'>Set marks and scoring criteria for short answers. Keyword criteria are applied automatically; essays remain available for teacher review.</p><textarea id='acRubricJson' rows='15'>"+esc(JSON.stringify(rows,null,2))+"</textarea><button class='btn primary' onclick='window.academicSaveRubric(&quot;"+id+"&quot;)'>Save school rubric</button></section>";
+      setArea(shell(html,"assessments"));
+    }catch(e){toast(e.message,"err");}
+  };
+  window.academicSaveRubric=async id=>{
+    try{
+      const rows=JSON.parse($("acRubricJson").value||"[]");
+      if(!Array.isArray(rows))throw new Error("Rubric must be a JSON array.");
+      const payload=rows.map(r=>({school_assessment_id:id,question_id:r.question_id,marks:Number(r.marks),rubric:r.rubric||{},created_by:profile().id,updated_at:new Date().toISOString()}));
+      const {error}=await sb().from("school_assessment_rubrics").upsert(payload,{onConflict:"school_assessment_id,question_id"});
+      if(error)throw error;
+      toast("School marking rubric saved.");renderAssessments();
+    }catch(e){toast(e.message,"err");}
+  };
+  window.academicReceiveAssessment=async id=>{try{const a=await call("global_assessments",sb().from("global_assessments").select("*").eq("id",id).single());const terms=await loadSchoolTerms();const linkedTerm=a.term_id?terms.find(t=>t.global_term_id===a.term_id):null;if(a.term_id&&!linkedTerm)throw new Error("Receive the matching academic term before receiving this term examination.");const {error}=await sb().from("school_assessments").insert({school_id:schoolId(),global_assessment_id:id,school_academic_term_id:linkedTerm?.id||null,title:a.title,duration_minutes:a.duration_minutes,max_attempts:a.max_attempts,pass_mark:a.pass_mark,status:"RECEIVED",received_by:profile().id});if(error&&error.code!=="23505")throw error;toast("Examination received. Schedule it before publishing to learners.");renderAssessments();}catch(e){toast(e.message,"err");}};
+  window.academicScheduleAssessment=async(e,id)=>{e.preventDefault();try{const from=$("acOpen_"+id).value,to=$("acClose_"+id).value;if(new Date(to)<=new Date(from))throw new Error("The closing date must be after the opening date.");const {error}=await sb().from("school_assessments").update({available_from:new Date(from).toISOString(),available_until:new Date(to).toISOString(),pass_mark:Number($("acPass_"+id).value),status:"PUBLISHED"}).eq("id",id).eq("school_id",schoolId());if(error)throw error;toast("Assessment published on the school schedule.");renderAssessments();}catch(e){toast(e.message,"err");}return false;};
+  async function renderResults(){
+    if(!schoolId())return setArea(shell("<section class=\"ac-panel\">Select a school workspace to view results.</section>"),"results");
+    let q=sb().from("assessment_attempts").select("id,school_assessment_id,learner_id,attempt_number,status,score,objective_score,max_score,percentage,grade,passed,feedback,submitted_at,profiles(name,email),school_assessments(title,school_academic_term_id)").eq("school_id",schoolId()).order("submitted_at",{ascending:false}).limit(100);
+    if(learner())q=q.eq("learner_id",profile().id);
+    const rows=await call("assessment_attempts",q);
+    const local=await loadSchoolTerms();
+    const body='<section class="ac-panel"><h3>Assessment results</h3><p class="ac-muted">Objective questions are marked automatically. Written responses remain pending until an authorised teacher completes the rubric-based review.</p><div class="ac-list">'+(rows.map(r=>'<article class="ac-item"><strong>'+esc(r.school_assessments?.title||"Assessment")+'</strong><span class="ac-pill">'+esc(r.status)+'</span><p class="ac-muted">'+(learner()?"":esc(r.profiles?.name||r.profiles?.email||"Learner")+" · ")+'Attempt '+r.attempt_number+' · '+(r.submitted_at?new Date(r.submitted_at).toLocaleString():"In progress")+'</p><strong>'+(r.score??"—")+' / '+(r.max_score??"—")+' · '+(r.percentage??"—")+'% · '+esc(r.grade||"Pending")+' · '+(r.passed===true?'PASS':r.passed===false?'NOT PASSED':'PENDING')+'</strong>'+(r.feedback?'<p class="ac-muted">'+esc(r.feedback)+'</p>':'')+(manageResults()&&r.status==="PENDING_REVIEW"?'<button class="btn primary" onclick="window.academicGradeAttempt(\''+r.id+'\','+(r.max_score-r.objective_score||r.max_score)+')">Review written responses</button>':'')+'</article>').join("")||'<p class="ac-muted">No assessment results are available yet.</p>')+'</div></section>';
+    let docQuery=sb().from("academic_documents").select("*").eq("school_id",schoolId()).order("generated_at",{ascending:false}).limit(20);if(learner())docQuery=docQuery.eq("learner_id",profile().id);const docs=await call("academic_documents",docQuery);
+    const docHtml='<section class="ac-panel"><h3>My generated reports and certificates</h3><div class="ac-list">'+(docs.map(d=>'<article class="ac-item"><strong>'+esc(d.document_type)+' · '+esc(d.document_number)+'</strong><p class="ac-muted">'+new Date(d.generated_at).toLocaleString()+'</p><button class="btn" onclick="window.academicPrintSavedDocument(\''+d.id+'\')">Open / print</button></article>').join("")||'<p class="ac-muted">No academic documents have been generated for this account.</p>')+'</div></section>';
+    const generator=manageResults()?'<section class="ac-panel"><h3>Generate learner academic document</h3><form onsubmit="return window.academicGenerateDocument(event)"><div class="ac-grid"><div class="ac-field"><label>Learner email</label><input id="acDocLearnerEmail" type="email" required placeholder="learner@school.org"></div><div class="ac-field"><label>Term</label><select id="acDocTerm"><option value="">All terms</option>'+local.map(t=>'<option value="'+t.id+'">'+esc(t.title)+' · '+esc(t.academic_year)+'</option>').join("")+'</select></div><div class="ac-field"><label>Document type</label><select id="acDocType"><option value="REPORT">Report</option><option value="PASS_SLIP">Pass-slip</option><option value="CERTIFICATE">Certificate</option></select></div></div><button class="btn primary">Generate official document</button></form></section>':'';
+    setArea(shell(generator+body+docHtml,"results"));
+  }
+  window.academicGradeAttempt=async(id,maxWritten)=>{const raw=window.prompt("Enter total marks awarded for written responses (maximum "+maxWritten+"):");if(raw===null)return;const score=Number(raw);if(!Number.isFinite(score)||score<0||score>maxWritten)return toast("Enter a valid score within the remaining marks.","err");const feedback=window.prompt("Teacher feedback (optional):")||"";try{const {error}=await sb().rpc("teacher_grade_assessment_attempt",{p_attempt_id:id,p_written_score:score,p_feedback:feedback});if(error)throw error;toast("Written responses graded and final result calculated.");renderResults();}catch(e){toast(e.message,"err");}};
+  window.academicGenerateDocument=async e=>{e.preventDefault();try{
+    const email=$("acDocLearnerEmail").value.trim().toLowerCase(),type=$("acDocType").value,termId=$("acDocTerm").value;
+    const learnerProfile=await call("profiles",sb().from("profiles").select("id,name,email").eq("school_id",schoolId()).eq("email",email).single());
+    let query=sb().from("assessment_attempts").select("id,score,max_score,percentage,grade,passed,status,submitted_at,school_assessments(title,school_academic_term_id)").eq("school_id",schoolId()).eq("learner_id",learnerProfile.id).eq("status","GRADED");
+    const attempts=await call("assessment_attempts",termId?query.eq("school_assessments.school_academic_term_id",termId):query);
+    if(!attempts.length)throw new Error("No graded assessment results were found for this learner and term.");
+    const average=attempts.reduce((a,r)=>a+Number(r.percentage||0),0)/attempts.length;
+    const settings=await sb().from("academic_document_settings").select("*").eq("school_id",schoolId()).eq("document_type",type).maybeSingle();
+    const min=Number(settings.data?.settings?.minimum_percentage??50);
+    if(type==="CERTIFICATE"&&average<min)throw new Error("This learner does not meet the institution's certificate threshold of "+min+"%.");
+    const school=await call("schools",sb().from("schools").select("name,logo_path").eq("id",schoolId()).single());
+    const term=termId?await call("school_academic_terms",sb().from("school_academic_terms").select("title,academic_year").eq("id",termId).single()):null;
+    const number="AC-"+new Date().getFullYear()+"-"+crypto.randomUUID().slice(0,8).toUpperCase();
+    const signerRows=(settings.data?.signatory_ids||[]).length?await call("academic_signatories",sb().from("academic_signatories").select("id,full_name,title,signature_path,signature_text").in("id",settings.data.signatory_ids)):[];const snapshot={school_name:school.name,learner_name:learnerProfile.name,learner_email:learnerProfile.email,document_type:type,document_title:settings.data?.title||type.replace("_"," "),document_number:number,term_title:term?.title||"Academic record",academic_year:term?.academic_year||"",average_percentage:Number(average.toFixed(2)),results:attempts.map(r=>({assessment:r.school_assessments?.title,score:r.score,max_score:r.max_score,percentage:r.percentage,grade:r.grade,passed:r.passed,date:r.submitted_at})),signatories:signerRows.map(x=>({full_name:x.full_name,title:x.title,signature_path:x.signature_path,signature_text:x.signature_text})),issued_at:new Date().toISOString(),school_logo_path:school.logo_path||null};
+    const {error}=await sb().from("academic_documents").insert({school_id:schoolId(),learner_id:learnerProfile.id,school_academic_term_id:termId||null,document_type:type,document_number:number,data_snapshot:snapshot,generated_by:profile().id});if(error)throw error;
+    await printSnapshot(snapshot);toast(type+" generated and saved.");renderResults();
+  }catch(err){toast(err.message||"Could not generate the document.","err");}return false;};
+  async function printSnapshot(snap){
+    let sign=Array.isArray(snap.signatories)?snap.signatories:[];if(!sign.length&&snap.signatory_ids?.length){sign=await call("academic_signatories",sb().from("academic_signatories").select("*").in("id",snap.signatory_ids).eq("active",true));}
+    const signatureImgs=await Promise.all(sign.map(async s=>{if(!s.signature_path)return {s,url:""};const r=await sb().storage.from("academic-signatures").createSignedUrl(s.signature_path,600);return {s,url:r.data?.signedUrl||""};}));
+    const table=snap.results.map(r=>'<tr><td>'+esc(r.assessment)+'</td><td>'+esc(r.score)+' / '+esc(r.max_score)+'</td><td>'+esc(r.percentage)+'%</td><td>'+esc(r.grade)+'</td></tr>').join("");
+    const signHtml=signatureImgs.map(({s,url})=>'<div style="min-width:180px;text-align:center;margin-top:36px">'+(url?'<img src="'+esc(url)+'" style="max-width:150px;max-height:65px;object-fit:contain"><br>':'')+'<strong>'+esc(s.full_name)+'</strong><br><small>'+esc(s.title)+'</small><hr></div>').join("");
+    const w=window.open("","_blank");if(!w)throw new Error("Allow pop-ups to print the academic document.");
+    w.document.write('<!doctype html><html><head><title>'+esc(snap.document_title)+'</title><style>body{font:14px Arial;color:#172033;padding:35px}h1,h2{text-align:center}table{width:100%;border-collapse:collapse;margin-top:24px}td,th{border:1px solid #9aa6b5;padding:9px;text-align:left}.sign{display:flex;gap:35px;flex-wrap:wrap;justify-content:space-around;margin-top:35px}.meta{text-align:center;color:#46556a}@media print{button{display:none}}</style></head><body><h1>'+esc(snap.school_name)+'</h1><h2>'+esc(snap.document_title)+'</h2><p class="meta">'+esc(snap.term_title)+' · '+esc(snap.academic_year)+'</p><p><strong>Learner:</strong> '+esc(snap.learner_name)+' · '+esc(snap.learner_email)+'</p>'+(snap.document_type==="CERTIFICATE"?'<h2>This certifies that '+esc(snap.learner_name)+' has successfully completed the stated academic programme.</h2>':'<table><thead><tr><th>Assessment</th><th>Score</th><th>Percentage</th><th>Grade</th></tr></thead><tbody>'+table+'</tbody></table><h3>Overall average: '+snap.average_percentage+'%</h3>')+'<div class="sign">'+signHtml+'</div><p class="meta">Document No: '+esc(snap.document_number)+' · Issued '+new Date(snap.issued_at).toLocaleDateString()+'</p><button onclick="window.print()">Print / Save as PDF</button></body></html>');
+    w.document.close();setTimeout(()=>w.print(),500);
+  }
+  window.academicPrintSavedDocument=async id=>{try{const d=await call("academic_documents",sb().from("academic_documents").select("data_snapshot").eq("id",id).single());await printSnapshot(d.data_snapshot);}catch(e){toast(e.message,"err");}};
+  async function renderSignatures(){
+    if(!schoolId())return setArea(shell("<section class=\"ac-panel\">Select a school workspace to manage signatures and formats.</section>"),"signatures");
+    const [signs,settings,grade]=await Promise.all([
+      call("academic_signatories",sb().from("academic_signatories").select("*").eq("school_id",schoolId()).order("full_name")),
+      call("academic_document_settings",sb().from("academic_document_settings").select("*").eq("school_id",schoolId())),
+      call("academic_grade_scales",sb().from("academic_grade_scales").select("*").eq("school_id",schoolId()).maybeSingle())
+    ]);
+    const gradeForm=manageResults()?'<section class="ac-panel"><h3>Institution grading scale</h3><p class="ac-muted">Set grade thresholds and remarks. The grading engine selects the highest minimum percentage reached.</p><textarea id="acGradeRules" rows="9">'+esc(JSON.stringify(grade?.grade_rules||[],null,2))+'</textarea><button class="btn primary" onclick="window.academicSaveGradeScale()">Save grading scale</button></section>':'';
+    const form=manageSignatures()?'<section class="ac-panel"><h3>Add digital signatory</h3><form onsubmit="return window.academicSaveSignatory(event)"><div class="ac-grid"><div class="ac-field"><label>Full name</label><input id="acSignerName" required></div><div class="ac-field"><label>Official title / position</label><input id="acSignerTitle" required placeholder="Head Teacher, Principal, Registrar"></div><div class="ac-field"><label>Signature image (PNG, JPG or WebP; max 2 MB)</label><input id="acSignerImage" type="file" accept="image/png,image/jpeg,image/webp"></div><div class="ac-field"><label>Typed signature (optional)</label><input id="acSignerText" placeholder="Name or approved digital signature text"></div></div><button class="btn primary">Save signatory</button></form></section>':'';
+    const config=manageResults()?'<section class="ac-panel"><h3>Institution document formats</h3><form onsubmit="return window.academicSaveDocumentSettings(event)"><div class="ac-grid"><div class="ac-field"><label>Document type</label><select id="acSettingType"><option value="REPORT">Report</option><option value="PASS_SLIP">Pass-slip</option><option value="CERTIFICATE">Certificate</option></select></div><div class="ac-field"><label>Document heading</label><input id="acSettingTitle" placeholder="Official academic report"></div><div class="ac-field"><label>Minimum percentage for certificate</label><input id="acSettingMinimum" type="number" min="0" max="100" value="50"></div></div><div class="ac-field"><label>Signatories to append</label><select id="acSettingSigners" multiple size="5">'+signs.filter(s=>s.active).map(s=>'<option value="'+s.id+'">'+esc(s.full_name)+' · '+esc(s.title)+'</option>').join("")+'</select></div><button class="btn primary">Save document settings</button></form></section>':'';
+    const list='<section class="ac-panel"><h3>Registered signatories</h3><div class="ac-list">'+(signs.map(s=>'<article class="ac-item"><strong>'+esc(s.full_name)+'</strong><p class="ac-muted">'+esc(s.title)+' · '+(s.active?"Active":"Inactive")+'</p>'+(s.signature_path?'<button class="btn" onclick="window.academicPreviewSignature(\''+s.id+'\')">Preview signature</button>':'<span class="ac-muted">No image uploaded; typed name will be used.</span>')+'</article>').join("")||'<p class="ac-muted">No signatories have been configured.</p>')+'</div></section>';
+    setArea(shell(gradeForm+form+config+list,"signatures"));
+  }
+  window.academicSaveGradeScale=async()=>{try{
+    const rules=JSON.parse($("acGradeRules").value||"[]");
+    if(!Array.isArray(rules)||!rules.length)throw new Error("Enter at least one grading band.");
+    const mins=rules.map(r=>Number(r.min));
+    if(mins.some(n=>!Number.isFinite(n)||n<0||n>100)||new Set(mins).size!==mins.length||!mins.includes(0))throw new Error("Grade thresholds must be unique percentages from 0 to 100 and include a 0% band.");
+    if(rules.some(r=>!String(r.grade||"").trim()))throw new Error("Every grading band needs a grade label.");
+    const {error}=await sb().from("academic_grade_scales").upsert({school_id:schoolId(),name:"Institution grading scale",grade_rules:rules,updated_by:profile().id,updated_at:new Date().toISOString()},{onConflict:"school_id"});
+    if(error)throw error;toast("Institution grading scale saved.");renderSignatures();
+  }catch(e){toast(e.message,"err");}};
+  window.academicSaveSignatory=async e=>{e.preventDefault();try{const file=$("acSignerImage").files[0];if(file&&(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>2097152))throw new Error("Use PNG, JPG or WebP image up to 2 MB.");let path=null;if(file){path=schoolId()+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^a-z0-9._-]/gi,"_");const up=await sb().storage.from("academic-signatures").upload(path,file,{upsert:false,contentType:file.type});if(up.error)throw up.error;}const {error}=await sb().from("academic_signatories").insert({school_id:schoolId(),full_name:$("acSignerName").value.trim(),title:$("acSignerTitle").value.trim(),signature_path:path,signature_text:$("acSignerText").value.trim()||null,created_by:profile().id});if(error){if(path)await sb().storage.from("academic-signatures").remove([path]);throw error;}toast("Digital signatory saved.");renderSignatures();}catch(e){toast(e.message,"err");}return false;};
+  window.academicPreviewSignature=async id=>{try{const s=await call("academic_signatories",sb().from("academic_signatories").select("*").eq("id",id).single());const r=await sb().storage.from("academic-signatures").createSignedUrl(s.signature_path,300);if(r.error)throw r.error;window.open(r.data.signedUrl,"_blank","noopener");}catch(e){toast(e.message,"err");}};
+  window.academicSaveDocumentSettings=async e=>{e.preventDefault();try{const type=$("acSettingType").value,title=$("acSettingTitle").value.trim()||type,minimum=Number($("acSettingMinimum").value)||0,signatory_ids=[...$("acSettingSigners").selectedOptions].map(o=>o.value);const {error}=await sb().from("academic_document_settings").upsert({school_id:schoolId(),document_type:type,title,enabled:true,settings:{minimum_percentage:minimum},signatory_ids,updated_by:profile().id,updated_at:new Date().toISOString()},{onConflict:"school_id,document_type"});if(error)throw error;toast("Document format and signatories saved.");renderSignatures();}catch(e){toast(e.message,"err");}return false;};
+  async function startAssessment(id){
+    try{const result=await call("start_school_assessment",sb().rpc("start_school_assessment",{p_school_assessment_id:id}));const q=result.questions||[];
+      const html='<section class="ac-panel"><h3>'+esc(result.title)+'</h3><p class="ac-muted">'+esc(result.instructions)+' · '+(result.duration_minutes||"No time limit")+' minutes</p><form onsubmit="return window.academicSubmitAttempt(event,\''+result.attempt_id+'\')">'+q.map((x,i)=>'<article class="ac-question"><strong>Question '+(i+1)+' · '+x.marks+' mark(s)</strong><div class="ac-content">'+safeHtml(x.prompt_html)+'</div>'+(
+        x.question_type==="SINGLE_CHOICE"||x.question_type==="TRUE_FALSE"?((x.options?.length?x.options:[{value:"true",label:"True"},{value:"false",label:"False"}]).map(o=>'<label><input type="radio" name="aq_'+x.id+'" value="'+esc(o.value)+'"> '+esc(o.label??o.value)+'</label>').join("")):
+        x.question_type==="MULTIPLE_CHOICE"?(x.options||[]).map(o=>'<label><input type="checkbox" name="aq_'+x.id+'" value="'+esc(o.value)+'"> '+esc(o.label??o.value)+'</label>').join(""):'<textarea name="aq_'+x.id+'" rows="4" placeholder="Enter your answer"></textarea>')+'</article>').join("")+'<button class="btn primary">Submit assessment</button></form></section>';
+      setArea(shell(html,"assessments"));
+    }catch(e){toast(e.message,"err");}
+  }
+  window.academicSubmitAttempt=async(e,attemptId)=>{e.preventDefault();try{const {data:attempt}=await sb().from("assessment_attempts").select("id").eq("id",attemptId).single();if(!attempt)throw new Error("Assessment attempt not found.");const form=e.target,responses=[];form.querySelectorAll(".ac-question").forEach(q=>{const label=q.querySelector("strong")?.textContent||"",name=q.querySelector("[name^=aq_]")?.name;if(!name)return;const els=[...q.querySelectorAll('[name="'+name+'"]')];let answer;if(els[0].type==="checkbox")answer=els.filter(x=>x.checked).map(x=>x.value);else if(els[0].type==="radio")answer=els.find(x=>x.checked)?.value??null;else answer=els[0].value.trim();responses.push({question_id:name.slice(3),answer});});const result=await call("submit_school_assessment",sb().rpc("submit_school_assessment",{p_attempt_id:attemptId,p_responses:responses}));setArea(shell('<section class="ac-panel"><h3>Assessment submitted</h3><h2>'+result.score+' / '+result.max_score+'</h2><h3>'+result.percentage+'% · '+esc(result.grade||"Pending grade")+'</h3><p class="ac-muted">'+(result.status==="PENDING_REVIEW"?"Objective questions were marked automatically. Written answers are awaiting teacher review.":"Your assessment has been graded automatically.")+'</p><button class="btn primary" onclick="window.academicOpenTab(\'results\')">View results</button></section>',"results"));}catch(e){toast(e.message,"err");}return false;};
+  async function renderLearnerAssessments(){
+    const local=await loadSchoolAssessments();const now=Date.now();
+    const eligible=local.filter(a=>a.status==="PUBLISHED"&&(!a.available_from||new Date(a.available_from).getTime()<=now)&&(!a.available_until||new Date(a.available_until).getTime()>=now));
+    setArea(shell('<section class="ac-panel"><h3>Available online assessments</h3><p class="ac-muted">Open an examination during its scheduled window. Your attempt is securely associated with your learner account.</p><div class="ac-list">'+(eligible.map(a=>'<article class="ac-item"><strong>'+esc(a.title)+'</strong><p class="ac-muted">'+(a.duration_minutes||"Flexible")+' minutes · '+a.max_attempts+' permitted attempt(s) · Pass '+a.pass_mark+'%</p><button class="btn primary" onclick="window.academicStartAssessment(\''+a.id+'\')">Start assessment</button></article>').join("")||'<p class="ac-muted">No online assessments are currently open.</p>')+'</div></section>',"assessments"));
+  }
+  window.academicStartAssessment=startAssessment;
+  window.academicOpenTab=async tab=>{
+    try{
+      if(tab==="overview")return renderOverview();
+      if(tab==="terms")return renderTerms();
+      if(tab==="weekly"){const terms=await loadSchoolTerms();return terms.length?renderWeekly(terms[0].id):renderTerms();}
+      if(tab==="assessments")return learner()?renderLearnerAssessments():renderAssessments();
+      if(tab==="results")return renderResults();
+      if(tab==="signatures")return renderSignatures();
+    }catch(e){toast(e.message||"Academic Centre could not load this section.","err");}
+  };
+  window.openAcademicCentre=async tab=>{
+    if(!profile().id)return toast("Sign in to access the Academic Centre.","err");
+    if(master()&&!schoolId()){const availableSchools=await schools();if(availableSchools[0])state().activeSchoolId=availableSchools[0].id;}
+    if(!schoolId()&&!master())return toast("Your account is not assigned to an active school.","err");
+    await window.academicOpenTab(tab||"overview");
+  };
+  function installButton(){
+    const badge=$("roleBadge");if(!badge||$("academicCentreButton")||!profile().id)return;
+    const b=document.createElement("button");b.id="academicCentreButton";b.type="button";b.className="btn";b.textContent="🎓 Academic Centre";b.addEventListener("click",()=>window.openAcademicCentre());badge.parentNode?.insertBefore(b,badge);
+  }
+  const oldBoot=window.bootUI;
+  if(typeof oldBoot==="function")window.bootUI=function(...args){const r=oldBoot.apply(this,args);installButton();return r;};
+  document.addEventListener("DOMContentLoaded",installButton,{once:true});
+  const oldApply=window.applyPermissionsToUI;
+  if(typeof oldApply==="function")window.applyPermissionsToUI=function(...args){const r=oldApply.apply(this,args);installButton();return r;};
+  window.academicCentreReady=true;
+})();
