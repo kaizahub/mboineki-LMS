@@ -30,14 +30,14 @@ drop policy if exists learning_peer_assignments_read on public.learning_peer_rev
 create policy learning_peer_assignments_read on public.learning_peer_review_assignments for select to authenticated using (
  reviewer_id=auth.uid()
  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
- or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE' and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
+ or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_peer_review_assignments.school_id and p.status='ACTIVE' and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 drop policy if exists learning_peer_feedback_read on public.learning_peer_feedback;
 create policy learning_peer_feedback_read on public.learning_peer_feedback for select to authenticated using (
  reviewer_id=auth.uid()
  or exists(select 1 from public.learning_activity_submissions s where s.id=submission_id and s.learner_id=auth.uid())
  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
- or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE' and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
+ or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_peer_feedback.school_id and p.status='ACTIVE' and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 drop policy if exists learning_peer_feedback_insert on public.learning_peer_feedback;
 create policy learning_peer_feedback_insert on public.learning_peer_feedback for insert to authenticated with check (
