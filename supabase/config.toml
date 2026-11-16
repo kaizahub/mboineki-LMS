@@ -4,3 +4,7 @@ project_id = "mboineki-lms"
 # The function performs its own auth.getUser(token) validation.
 # Disable gateway JWT verification so unauthenticated OPTIONS preflight requests reach its CORS handler.
 verify_jwt = false
+
+[functions.livekit-token]
+# The function validates the caller session before minting a short-lived LiveKit token.
+verify_jwt = false
