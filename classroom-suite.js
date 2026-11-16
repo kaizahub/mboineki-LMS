@@ -149,7 +149,7 @@ function setBoardHeight(nextHeight,announce=false,scrollToEnd=false){
  setStatus('Shared board: '+(BH/900)+' rows high');
 }
 function commit(op){if(!canCollaborate())return;uniqueOperation(op);operations.push(op);redo=[];selectedOperationIndex=-1;drawOperation(op);broadcast('classroom-board',{type:'operation',operation:op});}
-function setTool(t){activeTool=t;toolbar?.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('tool-active',b.dataset.tool===t));if(canvas){canvas.style.cursor=t==='eraser'?'cell':t==='select'?'copy':'crosshair';canvas.style.pointerEvents=t==='text'?'none':'auto';}if(documentEditor){documentEditor.style.pointerEvents=t==='text'?'auto':'none';documentEditor.setAttribute('aria-readonly',t==='text'?'false':'true');}if(t==='text'&&documentEditor)documentEditor.focus({preventScroll:true});}
+function setTool(t){activeTool=t;toolbar?.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('tool-active',b.dataset.tool===t));if(canvas){canvas.style.cursor=t==='eraser'?'cell':t==='select'?'copy':'crosshair';canvas.style.pointerEvents=t==='text'?'none':'auto';if(canvas.parentElement)canvas.parentElement.style.pointerEvents=t==='text'?'none':'auto';}if(documentEditor){documentEditor.style.pointerEvents=t==='text'?'auto':'none';documentEditor.setAttribute('aria-readonly',t==='text'?'false':'true');}if(t==='text'&&documentEditor)documentEditor.focus({preventScroll:true});}
 function button(label,action,extra){return '<button type="button" class="btn '+(extra||'')+'" data-action="'+action+'">'+label+'</button>';}
 function buildToolbar(){
  toolbar=el('classroomToolbar');if(!toolbar)return;
