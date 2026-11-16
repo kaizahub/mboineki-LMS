@@ -204,3 +204,23 @@ for each row execute function public.auto_grade_learning_submission();
 
 grant select,insert,update,delete on public.learning_activity_assessment_keys to authenticated;
 grant select,insert,delete on public.learning_activity_files to authenticated;
+
+-- Once a learner submits answers, authorised staff may grade them but may not
+-- silently rewrite the learner's original structured answers.
+create or replace function public.protect_learning_submission_answers()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.response_data is distinct from old.response_data then
+    raise exception 'Submitted objective-question answers are immutable.';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists learning_submission_answers_immutable on public.learning_activity_submissions;
+create trigger learning_submission_answers_immutable
+before update on public.learning_activity_submissions
+for each row execute function public.protect_learning_submission_answers();
