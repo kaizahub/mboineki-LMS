@@ -54,5 +54,14 @@ jobs:
           if (tokenFunction.includes('LIVEKIT_API_SECRET = "') || tokenFunction.includes('LIVEKIT_API_SECRET: "')) {
             throw new Error('A LiveKit API secret must never be hard-coded.');
           }
-          console.log('LiveKit integration wiring and secret-handling checks passed.');
+          for (const marker of ['LIVEKIT_CONFIGURATION_MISSING', 'SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_SECRET_KEYS', 'DENO_DEPLOYMENT_ID']) {
+            if (!tokenFunction.includes(marker)) throw new Error('Missing runtime configuration diagnostic: ' + marker);
+          }
+          if (!tokenFunction.includes('wss:\\/\\//i.test(livekitUrl)')) {
+            throw new Error('LiveKit URL must be validated as a secure WebSocket endpoint.');
+          }
+          if (!adapter.includes('error.code === "LIVEKIT_CONFIGURATION_MISSING"')) {
+            throw new Error('Legacy media fallback must only run for an explicitly diagnosed missing LiveKit configuration.');
+          }
+          console.log('LiveKit integration wiring, secure secret handling and runtime diagnostics checks passed.');
           NODE
