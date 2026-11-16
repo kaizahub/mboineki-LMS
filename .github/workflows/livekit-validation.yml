@@ -9,6 +9,7 @@ on:
       - "supabase/functions/livekit-token/**"
       - "supabase/functions/livekit-moderation/**"
       - "supabase/functions/classroom-room-members/**"
+      - "supabase/migrations/202611160003_classroom_room_assignments.sql"
       - "supabase/config.toml"
       - ".github/workflows/livekit-validation.yml"
   pull_request:
