@@ -42,8 +42,8 @@ create policy learning_peer_feedback_read on public.learning_peer_feedback for s
 drop policy if exists learning_peer_feedback_insert on public.learning_peer_feedback;
 create policy learning_peer_feedback_insert on public.learning_peer_feedback for insert to authenticated with check (
  reviewer_id=auth.uid()
- and exists(select 1 from public.learning_activities a where a.id=activity_id and a.school_id=school_id and coalesce(a.settings->>'peer_review_enabled','false')='true')
- and exists(select 1 from public.learning_activity_submissions s where s.id=submission_id and s.activity_id=learning_peer_feedback.activity_id and s.school_id=learning_peer_feedback.school_id and (feedback_type='TUTOR' or s.learner_id<>auth.uid()))
+ and exists(select 1 from public.learning_activities a where a.id=learning_peer_feedback.activity_id and a.school_id=learning_peer_feedback.school_id and coalesce(a.settings->>'peer_review_enabled','false')='true')
+ and exists(select 1 from public.learning_activity_submissions s where s.id=learning_peer_feedback.submission_id and s.activity_id=learning_peer_feedback.activity_id and s.school_id=learning_peer_feedback.school_id and (feedback_type='TUTOR' or s.learner_id<>auth.uid()))
  and (
   (feedback_type='PEER' and exists(select 1 from public.learning_peer_review_assignments x join public.profiles p on p.id=auth.uid()
     where x.id=assignment_id and x.activity_id=learning_peer_feedback.activity_id and x.school_id=learning_peer_feedback.school_id
