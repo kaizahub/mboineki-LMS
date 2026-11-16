@@ -585,7 +585,8 @@
     if (status !== "ACTIVE" && !window.confirm("Are you sure you want to " + action + " this school? Its records will be preserved, but school users will lose access until it is enabled again.")) return;
     try {
       await invokeTenant("set_school_status", { school_id: schoolId, status });
-      toast("School " + action + "d successfully.");
+      const completedLabels = { ACTIVE: "enabled", DISABLED: "disabled", PAUSED: "paused", SUSPENDED: "suspended" };
+      toast("School " + (completedLabels[String(status).toUpperCase()] || "updated") + " successfully.");
       if (state.activeSchoolId === schoolId && status !== "ACTIVE") state.activeSchoolId = null;
       await openTenantManagementPortal("overview");
     } catch (error) { toast(error.message || "Could not change school status.", "err"); }
