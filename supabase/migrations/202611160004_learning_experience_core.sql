@@ -175,7 +175,7 @@ with check (
   learner_id=auth.uid()
   and exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activity_completions.school_id
     and p.status='ACTIVE' and p.role in ('STUDENT','STUDENT_FREE'))
-  and exists(select 1 from public.learning_activities a where a.id=activity_id and a.school_id=school_id and a.status='PUBLISHED')
+  and exists(select 1 from public.learning_activities a where a.id=activity_id and a.school_id=learning_activity_completions.school_id and a.status='PUBLISHED')
 );
 drop policy if exists learning_completions_delete on public.learning_activity_completions;
 create policy learning_completions_delete on public.learning_activity_completions for delete to authenticated
@@ -308,6 +308,21 @@ begin
     raise exception 'Only published activities accept submissions.';
   end if;
 
+  if tg_op = 'UPDATE' and (
+       new.activity_id is distinct from old.activity_id
+    or new.school_id is distinct from old.school_id
+    or new.learner_id is distinct from old.learner_id
+    or new.response_text is distinct from old.response_text
+    or new.attachment_path is distinct from old.attachment_path
+    or new.submitted_at is distinct from old.submitted_at
+  ) then
+    raise exception 'A submitted learner response cannot be reassigned or rewritten by a grader.';
+  end if;
+
+  if new.status = 'GRADED' and (new.graded_by is null or new.graded_at is null) then
+    raise exception 'A graded submission must record its grader and grading time.';
+  end if;
+
   if new.grade is not null and (new.grade < 0 or new.grade > activity_max_grade) then
     raise exception 'Grade must be between zero and the activity maximum grade (%).', activity_max_grade;
   end if;
@@ -385,11 +400,15 @@ declare
   parent_school uuid;
   author_school uuid;
   author_status text;
+  author_platform_role text;
 begin
-  select school_id into author_school from public.profiles where id = new.author_id;
-  select status into author_status from public.profiles where id = new.author_id;
+  select school_id, status, platform_role into author_school, author_status, author_platform_role
+    from public.profiles where id = new.author_id;
 
-  if author_school is distinct from new.school_id or author_status <> 'ACTIVE' then
+  if author_status <> 'ACTIVE' or not (
+       author_platform_role = 'MASTER_SUPER_ADMIN'
+       or author_school is not distinct from new.school_id
+     ) then
     raise exception 'Discussion author must be active in the same school.';
   end if;
 
