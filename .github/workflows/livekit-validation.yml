@@ -43,7 +43,7 @@ jobs:
           const html = fs.readFileSync('index.html', 'utf8');
           const legacy = html.indexOf('classroom-media.js?v=20261116-full-duplex-media-1');
           const sdk = html.indexOf('livekit-client@2.24.1');
-          const adapter = html.indexOf('classroom-livekit.js?v=20261116-audio-controls-surface-1');
+          const adapter = html.indexOf('classroom-livekit.js?v=20261116-audio-controls-surface-2');
           if (legacy < 0 || sdk < 0 || adapter < 0 || !(legacy < sdk && sdk < adapter)) {
             throw new Error('LiveKit SDK and adapter must load after the legacy classroom media layer.');
           }

@@ -431,5 +431,13 @@
   window.enableClassroomAudio = enableRemoteAudio;
   window.chooseClassroomAudioOutput = chooseAudioOutput;
   window.stopLiveStudioResources = stopLiveStudioResources;
+
+  // Render the global audio panel as soon as Live Studio is available. Do not
+  // wait for a room join: users must see the controls before starting class.
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", ensureControls, { once: true });
+  } else {
+    ensureControls();
+  }
   window.addEventListener("devicechange", populateAudioOutputs);
 })();
