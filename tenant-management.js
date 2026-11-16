@@ -424,10 +424,16 @@
       const createdSchool = result?.school;
       if (!createdSchool || typeof createdSchool.id !== "string" || !createdSchool.id.trim()) {
         console.error("Unexpected create_school response; expected { school: { id } }.", {
+          response: result,
           responseKeys: result && typeof result === "object" ? Object.keys(result) : [],
           hasSchool: !!createdSchool
         });
-        throw new Error("The school creation service returned an incomplete response. Check that the latest tenant-admin Supabase Edge Function is deployed, then try again. Do not submit again until you confirm whether the school was created.");
+        const serviceMessage = typeof result?.message === "string" ? result.message.trim() : "";
+        throw new Error(
+          "The school creation service returned an unexpected response."
+          + (serviceMessage ? " Supabase says: " + serviceMessage : "")
+          + " Do not submit again until you confirm whether the school was created."
+        );
       }
       state.activeSchoolId = createdSchool.id;
       if (adminEmail) {
