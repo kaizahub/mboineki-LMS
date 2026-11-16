@@ -77,9 +77,12 @@ Deno.serve(async (req: Request) => {
   // Opaque identifiers only: never put names or email addresses in room or participant IDs.
   const roomName = "mboineki-" + schoolId + "-" + roomCode;
   const identity = "u-" + actor.id.replace(/-/g, "").slice(0, 12) + "-" + sessionId.replace(/-/g, "").slice(0, 12);
+  // Match the LMS defaults when a profile has no explicit override: learners and tutors may use a microphone; tutors may share screens.
+  const canUseMicrophone = isAdmin || permissions.microphone === true || (permissions.microphone === undefined && (actor.role === "STUDENT" || actor.role === "TUTOR"));
+  const canShareScreen = isAdmin || permissions.screen === true || (permissions.screen === undefined && actor.role === "TUTOR");
   const sources: string[] = [];
-  if (isAdmin || permissions.microphone === true) sources.push("microphone");
-  if (isAdmin || permissions.screen === true) sources.push("screen_share");
+  if (canUseMicrophone) sources.push("microphone");
+  if (canShareScreen) sources.push("screen_share");
 
   try {
     const accessToken = new AccessToken(livekitApiKey, livekitApiSecret, {
@@ -102,8 +105,8 @@ Deno.serve(async (req: Request) => {
       url: livekitUrl,
       room: roomName,
       permissions: {
-        microphone: isAdmin || permissions.microphone === true,
-        screen: isAdmin || permissions.screen === true
+        microphone: canUseMicrophone,
+        screen: canShareScreen
       }
     });
   } catch (error) {
