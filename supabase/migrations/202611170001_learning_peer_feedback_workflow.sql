@@ -28,8 +28,7 @@ alter table public.learning_peer_feedback enable row level security;
 
 drop policy if exists learning_peer_assignments_read on public.learning_peer_review_assignments;
 create policy learning_peer_assignments_read on public.learning_peer_review_assignments for select to authenticated using (
- reviewer_id=auth.uid()
- or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
+ exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_peer_review_assignments.school_id and p.status='ACTIVE' and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 drop policy if exists learning_peer_feedback_read on public.learning_peer_feedback;
