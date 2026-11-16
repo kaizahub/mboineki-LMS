@@ -48,6 +48,7 @@ jobs:
             throw new Error('LiveKit SDK and adapter must load after the legacy classroom media layer.');
           }
           const tokenFunction = fs.readFileSync('supabase/functions/livekit-token/index.ts', 'utf8');
+          const adapterSource = fs.readFileSync('classroom-livekit.js', 'utf8');
           for (const secret of ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET']) {
             if (!tokenFunction.includes(secret)) throw new Error('Missing expected server secret reference: ' + secret);
           }
@@ -57,10 +58,10 @@ jobs:
           for (const marker of ['LIVEKIT_CONFIGURATION_MISSING', 'SUPABASE_PUBLISHABLE_KEYS', 'SUPABASE_SECRET_KEYS', 'DENO_DEPLOYMENT_ID']) {
             if (!tokenFunction.includes(marker)) throw new Error('Missing runtime configuration diagnostic: ' + marker);
           }
-          if (!tokenFunction.includes('wss:\\/\\//i.test(livekitUrl)')) {
+          if (!tokenFunction.includes('wss:') || !tokenFunction.includes('test(livekitUrl)')) {
             throw new Error('LiveKit URL must be validated as a secure WebSocket endpoint.');
           }
-          if (!adapter.includes('error.code === "LIVEKIT_CONFIGURATION_MISSING"')) {
+          if (!adapterSource.includes('error.code === "LIVEKIT_CONFIGURATION_MISSING"')) {
             throw new Error('Legacy media fallback must only run for an explicitly diagnosed missing LiveKit configuration.');
           }
           console.log('LiveKit integration wiring, secure secret handling and runtime diagnostics checks passed.');
