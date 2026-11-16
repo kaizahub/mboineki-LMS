@@ -188,6 +188,20 @@
 ")+"\
 \
 Enter a file ID to open/download it, or leave blank to continue grading.");if(fileChoice){await downloadFile(fileChoice.trim());}}
+    if(activity?.settings?.peer_review_enabled){
+      const {data:reviewRows,error:reviewError}=await sb().from("learning_peer_feedback").select("id,feedback_type,body").eq("submission_id",row.id);
+      if(reviewError)throw reviewError;
+      const peerCount=new Set((reviewRows||[]).filter(x=>x.feedback_type==="PEER").map(x=>x.id)).size;
+      if(peerCount<2)throw new Error("This activity requires feedback from two different classmates before grading. Current peer feedback: "+peerCount+"/2.");
+      let tutorCount=(reviewRows||[]).filter(x=>x.feedback_type==="TUTOR").length;
+      while(tutorCount<2){
+        const comment=window.prompt("Tutor feedback comment "+(tutorCount+1)+" of 2 (minimum 20 characters):");
+        if(comment===null)return;
+        if(comment.trim().length<20)throw new Error("Each tutor comment must contain at least 20 characters.");
+        const {error}=await sb().from("learning_peer_feedback").insert({activity_id:activityId,school_id:schoolId(),submission_id:row.id,reviewer_id:profile().id,feedback_type:"TUTOR",body:comment.trim()});
+        if(error)throw error;tutorCount++;
+      }
+    }
     const maxGrade=Number(activity?.max_grade||0);if(maxGrade<=0)throw new Error("Set a maximum grade on this activity before grading.");
     let gradeValue=Number(row.auto_graded?row.grade||0:0),rubricScores={};
     if(rubric.length){
@@ -221,7 +235,8 @@ Enter a file ID to open/download it, or leave blank to continue grading.");if(fi
     document.addEventListener("submit",e=>{
       if(e.target.id==="lxActivityForm"){e.preventDefault();saveActivity(e.target).catch(x=>toast(x.message,"err"));}
       if(e.target.id==="lxSubmissionForm"){e.preventDefault();submit(e.target).catch(x=>toast(x.message,"err"));}
-      if(e.target.id==="lxPostForm"){e.preventDefault();post(e.target).catch(x=>toast(x.message,"err"));}\n      if(e.target.id==="lxPeerFeedbackForm"){e.preventDefault();submitPeerFeedback(e.target).catch(x=>toast(x.message,"err"));}
+      if(e.target.id==="lxPostForm"){e.preventDefault();post(e.target).catch(x=>toast(x.message,"err"));}
+      if(e.target.id==="lxPeerFeedbackForm"){e.preventDefault();submitPeerFeedback(e.target).catch(x=>toast(x.message,"err"));}
       if(e.target.id==="lxEventForm"){e.preventDefault();saveEvent(e.target).catch(x=>toast(x.message,"err"));}
     });
     const originalBoot=window.bootUI;
