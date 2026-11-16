@@ -96,11 +96,9 @@ alter table public.learning_calendar_events enable row level security;
 drop policy if exists learning_activities_read on public.learning_activities;
 create policy learning_activities_read on public.learning_activities for select to authenticated
 using (
-  status='PUBLISHED'
-  or created_by=auth.uid()
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE'
-    and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
+  exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activities.school_id and p.status='ACTIVE'
+    and (learning_activities.status='PUBLISHED' or learning_activities.created_by=auth.uid() or p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 
 drop policy if exists learning_activities_insert on public.learning_activities;
@@ -109,7 +107,7 @@ with check (
   created_by=auth.uid()
   and (
     exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-    or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE'
+    or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activities.school_id and p.status='ACTIVE'
       and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
   )
 );
@@ -119,11 +117,11 @@ create policy learning_activities_update on public.learning_activities for updat
 using (
   created_by=auth.uid()
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE' and p.platform_role='SCHOOL_ADMIN')
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activities.school_id and p.status='ACTIVE' and p.platform_role='SCHOOL_ADMIN')
 )
 with check (
   exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE'
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activity_submissions.school_id and p.status='ACTIVE'
     and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 
@@ -132,7 +130,7 @@ create policy learning_activities_delete on public.learning_activities for delet
 using (
   created_by=auth.uid()
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE' and p.platform_role='SCHOOL_ADMIN')
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activities.school_id and p.status='ACTIVE' and p.platform_role='SCHOOL_ADMIN')
 );
 
 drop policy if exists learning_submissions_read on public.learning_activity_submissions;
@@ -140,29 +138,27 @@ create policy learning_submissions_read on public.learning_activity_submissions 
 using (
   learner_id=auth.uid()
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE'
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activities.school_id and p.status='ACTIVE'
     and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 drop policy if exists learning_submissions_insert on public.learning_activity_submissions;
 create policy learning_submissions_insert on public.learning_activity_submissions for insert to authenticated
 with check (
   learner_id=auth.uid()
-  and exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id
+  and exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activities.school_id
     and p.status='ACTIVE' and p.role in ('STUDENT','STUDENT_FREE'))
-  and exists(select 1 from public.learning_activities a where a.id=activity_id and a.school_id=school_id and a.status='PUBLISHED')
+  and exists(select 1 from public.learning_activities a where a.id=activity_id and a.school_id=learning_activity_submissions.school_id and a.status='PUBLISHED')
 );
 drop policy if exists learning_submissions_update on public.learning_activity_submissions;
 create policy learning_submissions_update on public.learning_activity_submissions for update to authenticated
 using (
-  learner_id=auth.uid()
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE'
+  exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activity_submissions.school_id and p.status='ACTIVE'
     and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 )
 with check (
-  learner_id=auth.uid()
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE'
+  exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activity_submissions.school_id and p.status='ACTIVE'
     and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 
@@ -171,14 +167,14 @@ create policy learning_completions_read on public.learning_activity_completions 
 using (
   learner_id=auth.uid()
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE'
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activity_completions.school_id and p.status='ACTIVE'
     and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 drop policy if exists learning_completions_insert on public.learning_activity_completions;
 create policy learning_completions_insert on public.learning_activity_completions for insert to authenticated
 with check (
   learner_id=auth.uid()
-  and exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id
+  and exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activity_completions.school_id
     and p.status='ACTIVE' and p.role in ('STUDENT','STUDENT_FREE'))
   and exists(select 1 from public.learning_activities a where a.id=activity_id and a.school_id=school_id and a.status='PUBLISHED')
 );
@@ -187,7 +183,7 @@ create policy learning_completions_delete on public.learning_activity_completion
 using (
   learner_id=auth.uid()
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE'
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activity_completions.school_id and p.status='ACTIVE'
     and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 
@@ -195,26 +191,26 @@ drop policy if exists learning_discussions_read on public.learning_discussion_po
 create policy learning_discussions_read on public.learning_discussion_posts for select to authenticated
 using (
   exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE')
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_discussion_posts.school_id and p.status='ACTIVE')
 );
 drop policy if exists learning_discussions_insert on public.learning_discussion_posts;
 create policy learning_discussions_insert on public.learning_discussion_posts for insert to authenticated
 with check (
   author_id=auth.uid()
-  and exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE')
+  and exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_discussion_posts.school_id and p.status='ACTIVE')
 );
 drop policy if exists learning_discussions_update on public.learning_discussion_posts;
 create policy learning_discussions_update on public.learning_discussion_posts for update to authenticated
 using (
   author_id=auth.uid()
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE'
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_discussion_posts.school_id and p.status='ACTIVE'
     and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 )
 with check (
   author_id=auth.uid()
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE'
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_discussion_posts.school_id and p.status='ACTIVE'
     and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 drop policy if exists learning_discussions_delete on public.learning_discussion_posts;
@@ -222,7 +218,7 @@ create policy learning_discussions_delete on public.learning_discussion_posts fo
 using (
   author_id=auth.uid()
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE'
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_discussion_posts.school_id and p.status='ACTIVE'
     and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 
@@ -230,7 +226,7 @@ drop policy if exists learning_calendar_read on public.learning_calendar_events;
 create policy learning_calendar_read on public.learning_calendar_events for select to authenticated
 using (
   exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE')
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_calendar_events.school_id and p.status='ACTIVE')
 );
 drop policy if exists learning_calendar_insert on public.learning_calendar_events;
 create policy learning_calendar_insert on public.learning_calendar_events for insert to authenticated
@@ -238,7 +234,7 @@ with check (
   created_by=auth.uid()
   and (
     exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-    or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE'
+    or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_calendar_events.school_id and p.status='ACTIVE'
       and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
   )
 );
@@ -247,11 +243,11 @@ create policy learning_calendar_update on public.learning_calendar_events for up
 using (
   created_by=auth.uid()
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE' and p.platform_role='SCHOOL_ADMIN')
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_calendar_events.school_id and p.status='ACTIVE' and p.platform_role='SCHOOL_ADMIN')
 )
 with check (
   exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE'
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_calendar_events.school_id and p.status='ACTIVE'
     and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 drop policy if exists learning_calendar_delete on public.learning_calendar_events;
@@ -259,7 +255,7 @@ create policy learning_calendar_delete on public.learning_calendar_events for de
 using (
   created_by=auth.uid()
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=school_id and p.status='ACTIVE' and p.platform_role='SCHOOL_ADMIN')
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_calendar_events.school_id and p.status='ACTIVE' and p.platform_role='SCHOOL_ADMIN')
 );
 
 grant select,insert,update,delete on public.learning_activities to authenticated;
