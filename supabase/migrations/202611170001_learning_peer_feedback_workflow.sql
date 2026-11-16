@@ -40,6 +40,8 @@ begin
  end loop;
 end $$;
 alter table public.learning_peer_feedback
+ drop constraint if exists learning_peer_feedback_assignment_type_check;
+alter table public.learning_peer_feedback
  add constraint learning_peer_feedback_assignment_type_check
  check ((feedback_type='PEER') or (feedback_type='TUTOR' and assignment_id is null));
 
