@@ -280,3 +280,37 @@ create trigger learning_peer_review_before_grade
 
 grant select,insert on public.learning_peer_feedback to authenticated;
 grant select on public.learning_peer_review_allowances to authenticated;
+
+-- Only the Master Super Admin or the relevant School Admin may configure
+-- peer-review terms, dates, grace periods and thresholds on an activity.
+create or replace function public.guard_learning_peer_review_settings()
+returns trigger language plpgsql security definer set search_path=public,pg_temp as $$
+declare
+ v_actor record;
+ v_old jsonb;
+ v_new jsonb;
+begin
+ v_old:=coalesce(old.settings,'{}'::jsonb);
+ v_new:=coalesce(new.settings,'{}'::jsonb);
+ if (v_old->'peer_review_enabled') is distinct from (v_new->'peer_review_enabled')
+    or (v_old->'peer_review_term') is distinct from (v_new->'peer_review_term')
+    or (v_old->'peer_review_opens_at') is distinct from (v_new->'peer_review_opens_at')
+    or (v_old->'peer_review_closes_at') is distinct from (v_new->'peer_review_closes_at')
+    or (v_old->'peer_review_grace_minutes') is distinct from (v_new->'peer_review_grace_minutes')
+    or (v_old->'peer_review_min_reviews') is distinct from (v_new->'peer_review_min_reviews')
+    or (v_old->'peer_review_min_tutor_comments') is distinct from (v_new->'peer_review_min_tutor_comments') then
+  select p.platform_role,p.school_id,p.status into v_actor
+  from public.profiles p where p.id=auth.uid();
+  if not found or v_actor.status<>'ACTIVE'
+     or not (v_actor.platform_role='MASTER_SUPER_ADMIN'
+       or (v_actor.platform_role='SCHOOL_ADMIN' and v_actor.school_id=new.school_id)) then
+   raise exception 'Only the Master Super Admin or this school administrator may configure peer-review settings.';
+  end if;
+ end if;
+ return new;
+end $$;
+drop trigger if exists learning_peer_review_settings_guard on public.learning_activities;
+create trigger learning_peer_review_settings_guard
+ before insert or update of settings on public.learning_activities
+ for each row execute function public.guard_learning_peer_review_settings();
+
