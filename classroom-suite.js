@@ -46,7 +46,7 @@ function position(e){
  return {x:(e.clientX-r.left)/r.width*BW,y:(e.clientY-r.top)/r.height*BH};
 }
 function drawBackground(){
- ctx.fillStyle='#fff';ctx.fillRect(0,0,BW,BH);
+ ctx.clearRect(0,0,BW,BH);
  if(bg==='plain'){
   ctx.save();ctx.strokeStyle='#e5eaf0';ctx.lineWidth=3;
   for(let x=SECTION_WIDTH;x<BW;x+=SECTION_WIDTH){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,BH);ctx.stroke();}
@@ -128,11 +128,13 @@ function syncCanvasDisplaySize(){
  let baseWidth=wrap.clientWidth||1600;const card=canvas.closest('.classroom-board-card');
  if(card&&(document.fullscreenElement===card||card.classList.contains('classroom-expanded'))&&wrap.clientHeight>0)baseWidth=Math.min(baseWidth,wrap.clientHeight*SECTION_WIDTH/BH);
  baseWidth=Math.max(320,baseWidth);const scale=baseWidth/SECTION_WIDTH;
- canvas.style.width=(baseWidth*(BW/SECTION_WIDTH))+'px';canvas.style.height=(BH*scale)+'px';
+ const renderedWidth=baseWidth*(BW/SECTION_WIDTH),renderedHeight=BH*scale;
+ canvas.style.width=renderedWidth+'px';canvas.style.height=renderedHeight+'px';canvas.style.background='transparent';
+ const unified=canvas.closest('.classroom-unified-board');if(unified){unified.style.height=renderedHeight+'px';unified.style.minHeight=renderedHeight+'px';const page=unified.querySelector('.classroom-document-page');if(page){page.style.width=renderedWidth+'px';page.style.minHeight=renderedHeight+'px';}wrap.style.height=renderedHeight+'px';}
 }
 function setBoardWidth(nextWidth,announce=false,scrollToEnd=false){
  const safeMaxWidth=Math.max(SECTION_WIDTH,Math.min(MAX_BOARD_WIDTH,Math.floor(MAX_BOARD_PIXELS/(BH*SECTION_WIDTH))*SECTION_WIDTH));const next=Math.max(SECTION_WIDTH,Math.min(safeMaxWidth,Math.ceil(Number(nextWidth)/SECTION_WIDTH)*SECTION_WIDTH));
- if(next===BW){if(scrollToEnd&&canvas?.parentElement)canvas.parentElement.scrollLeft=canvas.parentElement.scrollWidth;return;}
+ if(next===BW){if(scrollToEnd&&canvas?.closest('.classroom-unified-board'))canvas.closest('.classroom-unified-board').scrollLeft=canvas.closest('.classroom-unified-board').scrollWidth;return;}
  BW=next;if(canvas){canvas.width=BW;canvas.height=BH;ctx=canvas.getContext('2d');syncCanvasDisplaySize();render();}
  if(announce)broadcast('classroom-board',{type:'resize',boardWidth:BW,boardHeight:BH});
  if(scrollToEnd&&canvas?.parentElement)canvas.parentElement.scrollLeft=canvas.parentElement.scrollWidth;
@@ -140,14 +142,14 @@ function setBoardWidth(nextWidth,announce=false,scrollToEnd=false){
 }
 function setBoardHeight(nextHeight,announce=false,scrollToEnd=false){
  const safeMaxHeight=Math.max(900,Math.min(MAX_BOARD_HEIGHT,Math.floor(MAX_BOARD_PIXELS/(BW*900))*900));const next=Math.max(900,Math.min(safeMaxHeight,Math.ceil(Number(nextHeight)/900)*900));
- if(next===BH){if(scrollToEnd&&canvas?.parentElement)canvas.parentElement.scrollTop=canvas.parentElement.scrollHeight;return;}
+ if(next===BH){if(scrollToEnd&&canvas?.closest('.classroom-unified-board'))canvas.closest('.classroom-unified-board').scrollTop=canvas.closest('.classroom-unified-board').scrollHeight;return;}
  BH=next;if(canvas){canvas.width=BW;canvas.height=BH;ctx=canvas.getContext('2d');syncCanvasDisplaySize();render();}
  if(announce)broadcast('classroom-board',{type:'resize',boardWidth:BW,boardHeight:BH});
  if(scrollToEnd&&canvas?.parentElement)canvas.parentElement.scrollTop=canvas.parentElement.scrollHeight;
  setStatus('Shared board: '+(BH/900)+' rows high');
 }
 function commit(op){if(!canCollaborate())return;uniqueOperation(op);operations.push(op);redo=[];selectedOperationIndex=-1;drawOperation(op);broadcast('classroom-board',{type:'operation',operation:op});}
-function setTool(t){activeTool=t;toolbar.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('tool-active',b.dataset.tool===t));canvas.style.cursor=t==='text'?'text':t==='eraser'?'cell':t==='select'?'copy':'crosshair';}
+function setTool(t){activeTool=t;toolbar?.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('tool-active',b.dataset.tool===t));if(canvas){canvas.style.cursor=t==='eraser'?'cell':t==='select'?'copy':'crosshair';canvas.style.pointerEvents=t==='text'?'none':'auto';}if(documentEditor){documentEditor.style.pointerEvents=t==='text'?'auto':'none';documentEditor.setAttribute('aria-readonly',t==='text'?'false':'true');}if(t==='text'&&documentEditor)documentEditor.focus({preventScroll:true});}
 function button(label,action,extra){return '<button type="button" class="btn '+(extra||'')+'" data-action="'+action+'">'+label+'</button>';}
 function buildToolbar(){
  toolbar=el('classroomToolbar');if(!toolbar)return;
@@ -200,7 +202,7 @@ function pointerDown(e){
  if(!canCollaborate())return;e.preventDefault();canvas.focus({preventScroll:true});canvas.setPointerCapture?.(e.pointerId);const p=position(e);lastBoardPoint=p;
  if(activeTool==='select'){selectedOperationIndex=findOperationAt(p);clipboardOperation=selectedOperationIndex>=0?JSON.parse(JSON.stringify(operations[selectedOperationIndex])):null;render();return;}
  drawing=true;activeDraftId=crypto.randomUUID?.()||('draft-'+Date.now());
- if(activeTool==='text'){const text=prompt('Enter text for the board:');if(text)commit({type:'text',start:p,text:text,colour:colour,width:width,fontSize:Math.max(24,width*8)});drawing=false;activeDraftId=null;return;}
+ if(activeTool==='text'){documentEditor?.focus({preventScroll:true});drawing=false;activeDraftId=null;return;}
  if(activeTool==='pen'||activeTool==='highlighter'||activeTool==='eraser')draft={type:'path',mode:activeTool==='pen'?'pen':activeTool,points:[p],colour:colour,width:activeTool==='eraser'?width*3:width,draftId:activeDraftId};
  else draft={type:activeTool,start:p,end:p,colour:colour,width:width,draftId:activeDraftId};
  render();
@@ -290,28 +292,34 @@ function sanitizeEditorHtml(html){
  return parsed.body.innerHTML;
 }
 function buildDocumentEditor(){
- const card=canvas?.closest('.classroom-board-card');if(!card)return;if(documentEditor&&card.contains(documentEditor))return;documentEditor=null;pendingRemoteDocument=null;
- const section=document.createElement('section');section.className='classroom-document-workspace';
- const heading=document.createElement('div');heading.className='classroom-document-heading';
- heading.innerHTML='<div><strong>📝 Collaborative writing page</strong><small>Type directly, select text and format it like a document. Changes are shared with this classroom.</small></div><span class="classroom-document-status" id="classroomDocumentStatus">Ready</span>';
- const tools=document.createElement('div');tools.className='classroom-document-toolbar';
- tools.innerHTML='<button type="button" data-command="bold"><b>B</b></button><button type="button" data-command="italic"><i>I</i></button><button type="button" data-command="underline"><u>U</u></button><button type="button" data-command="hiliteColor" data-value="#fff29a" title="Highlight selected text">🖍 Highlight</button><button type="button" data-command="removeFormat">Clear format</button><select data-command="fontName" aria-label="Font family"><option value="Arial">Arial</option><option value="Calibri">Calibri</option><option value="Georgia">Georgia</option><option value="Times New Roman">Times New Roman</option><option value="Verdana">Verdana</option><option value="Trebuchet MS">Trebuchet MS</option><option value="Courier New">Courier New</option></select><select data-command="fontSize" aria-label="Font size"><option value="2">10 pt</option><option value="3" selected>12 pt</option><option value="4">14 pt</option><option value="5">18 pt</option><option value="6">24 pt</option><option value="7">32 pt</option></select><input type="color" data-command="foreColor" value="#172033" title="Text colour"><button type="button" data-command="justifyLeft">Left</button><button type="button" data-command="justifyCenter">Centre</button><button type="button" data-command="justifyRight">Right</button><button type="button" data-command="insertUnorderedList">• Bullets</button><button type="button" data-command="insertOrderedList">1. Numbering</button><button type="button" data-command="undo">↶</button><button type="button" data-command="redo">↷</button><button type="button" data-action="doc-image">＋ Image</button><button type="button" data-action="doc-clear">Clear page</button><input id="classroomDocumentImageInput" type="file" accept="image/*" hidden>';
- documentEditor=document.createElement('div');documentEditor.className='classroom-document-page';documentEditor.contentEditable=canCollaborate()?'true':'false';documentEditor.setAttribute('role','textbox');documentEditor.setAttribute('aria-multiline','true');documentEditor.setAttribute('aria-label','Collaborative editable classroom page');documentEditor.spellcheck=true;
- documentEditor.innerHTML='<h2>Classroom notes</h2><p>Click here and start typing. Use the toolbar to format text, or add diagrams and graphs in the whiteboard below.</p>';
- section.append(heading,tools,documentEditor);
- const toolbarNode=el('classroomToolbar');if(toolbarNode)toolbarNode.insertAdjacentElement('afterend',section);else card.prepend(section);
- const run=(command,value)=>{documentEditor.focus();document.execCommand('styleWithCSS',false,true);document.execCommand(command,false,value??null);scheduleDocumentSync();};
- tools.addEventListener('click',e=>{
-  const button=e.target.closest('button');if(!button)return;
-  if(button.dataset.command){run(button.dataset.command,button.dataset.value);return;}
-  if(button.dataset.action==='doc-image')el('classroomDocumentImageInput')?.click();
-  if(button.dataset.action==='doc-clear'&&canTeach()&&confirm('Clear the shared writing page for everyone?')){documentEditor.innerHTML='<p></p>';scheduleDocumentSync();}
- });
- tools.addEventListener('change',e=>{const command=e.target.dataset.command;if(!command)return;run(command,e.target.value);});
- documentEditor.addEventListener('input',scheduleDocumentSync);
- documentEditor.addEventListener('blur',()=>{const pending=pendingRemoteDocument;pendingRemoteDocument=null;if(pending&&documentLastLocalEditAt<=pending.receivedAt){documentEditor.innerHTML=pending.html;const status=el('classroomDocumentStatus');if(status)status.textContent='Updated from classroom';return;}const clean=sanitizeEditorHtml(documentEditor.innerHTML);if(clean!==documentEditor.innerHTML)documentEditor.innerHTML=clean;scheduleDocumentSync();});
- documentEditor.addEventListener('paste',e=>{if(!e.clipboardData)return;const html=e.clipboardData.getData('text/html');if(html){e.preventDefault();const safe=sanitizeEditorHtml(html);document.execCommand('insertHTML',false,safe);scheduleDocumentSync();}});
- el('classroomDocumentImageInput')?.addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;if(!canCollaborate()){tell('You do not have permission to add images to this classroom page.','err');return;}if(file.size>8*1024*1024){tell('Page images must be 8 MB or smaller.','err');return;}try{const path=room()+'/'+currentUserId()+'/document-image-'+Date.now()+'-'+file.name.replace(/[^a-z0-9._-]/gi,'_');const up=await sb.storage.from(BUCKET).upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});if(up.error)throw up.error;const signed=await sb.storage.from(BUCKET).createSignedUrl(path,21600);if(signed.error)throw signed.error;documentEditor.focus();document.execCommand('insertImage',false,signed.data.signedUrl);scheduleDocumentSync();}catch(error){console.error('Document image upload failed:',error);tell('Could not upload the page image. Check classroom storage permissions.','err');}finally{e.target.value='';}});
+  const card=canvas?.closest('.classroom-board-card');if(!card)return;
+  if(documentEditor&&card.contains(documentEditor))return;
+  documentEditor=null;pendingRemoteDocument=null;
+  const section=document.createElement('section');section.className='classroom-document-workspace';
+  const heading=document.createElement('div');heading.className='classroom-document-heading';
+  heading.innerHTML='<div><strong>📝 Collaborative writing whiteboard</strong><small>Select Text to type and format, or choose Pen to write and draw on this same page. All changes are shared with the classroom.</small></div><span class="classroom-document-status" id="classroomDocumentStatus">Ready</span>';
+  const tools=document.createElement('div');tools.className='classroom-document-toolbar';
+  tools.innerHTML='<button type="button" data-command="bold"><b>B</b></button><button type="button" data-command="italic"><i>I</i></button><button type="button" data-command="underline"><u>U</u></button><button type="button" data-command="hiliteColor" data-value="#fff29a" title="Highlight selected text">🖍 Highlight</button><button type="button" data-command="removeFormat">Clear format</button><select data-command="fontName" aria-label="Font family"><option value="Arial">Arial</option><option value="Calibri">Calibri</option><option value="Georgia">Georgia</option><option value="Times New Roman">Times New Roman</option><option value="Verdana">Verdana</option><option value="Trebuchet MS">Trebuchet MS</option><option value="Courier New">Courier New</option></select><select data-command="fontSize" aria-label="Font size"><option value="2">10 pt</option><option value="3" selected>12 pt</option><option value="4">14 pt</option><option value="5">18 pt</option><option value="6">24 pt</option><option value="7">32 pt</option></select><input type="color" data-command="foreColor" value="#172033" title="Text colour"><button type="button" data-command="justifyLeft">Left</button><button type="button" data-command="justifyCenter">Centre</button><button type="button" data-command="justifyRight">Right</button><button type="button" data-command="insertUnorderedList">• Bullets</button><button type="button" data-command="insertOrderedList">1. Numbering</button><button type="button" data-command="undo">↶</button><button type="button" data-command="redo">↷</button><button type="button" data-action="doc-image">＋ Image</button><button type="button" data-action="doc-clear">Clear page</button><input id="classroomDocumentImageInput" type="file" accept="image/*" hidden>';
+  documentEditor=document.createElement('div');documentEditor.className='classroom-document-page';documentEditor.contentEditable=canCollaborate()?'true':'false';documentEditor.setAttribute('role','textbox');documentEditor.setAttribute('aria-multiline','true');documentEditor.setAttribute('aria-label','Collaborative editable classroom whiteboard');documentEditor.spellcheck=true;
+  documentEditor.innerHTML='<h2>Classroom notes</h2><p>Select the Text tool above to type and format your lesson notes. Select Pen, Highlighter, Eraser or a shape to annotate this same whiteboard.</p>';
+  const unified=document.createElement('div');unified.className='classroom-unified-board';
+  const canvasWrap=canvas.parentElement;
+  unified.append(documentEditor,canvasWrap);
+  section.append(heading,tools,unified);
+  const toolbarNode=el('classroomToolbar');if(toolbarNode)toolbarNode.insertAdjacentElement('afterend',section);else card.prepend(section);
+  const run=(command,value)=>{if(!documentEditor)return;documentEditor.focus();document.execCommand('styleWithCSS',false,true);document.execCommand(command,false,value??null);scheduleDocumentSync();};
+  tools.addEventListener('click',e=>{
+   const button=e.target.closest('button');if(!button)return;
+   if(button.dataset.command){run(button.dataset.command,button.dataset.value);return;}
+   if(button.dataset.action==='doc-image')el('classroomDocumentImageInput')?.click();
+   if(button.dataset.action==='doc-clear'&&canTeach()&&confirm('Clear the shared writing page for everyone?')){documentEditor.innerHTML='<p></p>';scheduleDocumentSync();}
+  });
+  tools.addEventListener('change',e=>{const command=e.target.dataset.command;if(!command)return;run(command,e.target.value);});
+  documentEditor.addEventListener('input',()=>{scheduleDocumentSync();syncCanvasDisplaySize();});
+  documentEditor.addEventListener('blur',()=>{const pending=pendingRemoteDocument;pendingRemoteDocument=null;if(pending&&documentLastLocalEditAt<=pending.receivedAt){documentEditor.innerHTML=pending.html;const status=el('classroomDocumentStatus');if(status)status.textContent='Updated from classroom';return;}const clean=sanitizeEditorHtml(documentEditor.innerHTML);if(clean!==documentEditor.innerHTML)documentEditor.innerHTML=clean;scheduleDocumentSync();});
+  documentEditor.addEventListener('paste',e=>{if(!e.clipboardData)return;const html=e.clipboardData.getData('text/html');if(html){e.preventDefault();const safe=sanitizeEditorHtml(html);document.execCommand('insertHTML',false,safe);scheduleDocumentSync();}});
+  el('classroomDocumentImageInput')?.addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;if(!canCollaborate()){tell('You do not have permission to add images to this classroom page.','err');return;}if(file.size>8*1024*1024){tell('Page images must be 8 MB or smaller.','err');return;}try{const path=room()+'/'+currentUserId()+'/document-image-'+Date.now()+'-'+file.name.replace(/[^a-z0-9._-]/gi,'_');const up=await sb.storage.from(BUCKET).upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});if(up.error)throw up.error;const signed=await sb.storage.from(BUCKET).createSignedUrl(path,21600);if(signed.error)throw signed.error;documentEditor.focus();document.execCommand('insertImage',false,signed.data.signedUrl);scheduleDocumentSync();}catch(error){console.error('Document image upload failed:',error);tell('Could not upload the page image. Check classroom storage permissions.','err');}finally{e.target.value='';}});
+  setTool(activeTool);syncCanvasDisplaySize();
 }
 function scheduleDocumentSync(){
  if(!documentEditor||!canCollaborate())return;
@@ -340,7 +348,7 @@ async function plotGraphPanel(){
 
 function initMboinekiClassroomBoard(){
  canvas=el('whiteboardCanvas');if(!canvas)return;ctx=canvas.getContext('2d');stage=el('classroomResourceStage');if(!ctx)return;
- canvas.width=BW;canvas.height=BH;ctx=canvas.getContext('2d');buildToolbar();buildGraphPanel();buildParticipantsPanel();syncCanvasDisplaySize();render();canvas.tabIndex=0;canvas.onpointerdown=pointerDown;canvas.onpointermove=pointerMove;canvas.onpointerup=pointerUp;canvas.onpointercancel=pointerUp;canvas.onlostpointercapture=pointerUp;
+ canvas.width=BW;canvas.height=BH;ctx=canvas.getContext('2d');buildToolbar();buildGraphPanel();buildDocumentEditor();buildParticipantsPanel();syncCanvasDisplaySize();render();setTool(activeTool);canvas.tabIndex=0;canvas.onpointerdown=pointerDown;canvas.onpointermove=pointerMove;canvas.onpointerup=pointerUp;canvas.onpointercancel=pointerUp;canvas.onlostpointercapture=pointerUp;
  canvas.addEventListener('paste',handleBoardPaste);canvas.addEventListener('copy',handleBoardCopy);canvas.addEventListener('keydown',handleBoardKeys);
  window.addEventListener('resize',syncCanvasDisplaySize);initBoardExpansion();initRealtime();initMapControls();renderParticipants();
  setStatus('Collaborative board ready: tutor and learners can work together');
