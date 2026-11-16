@@ -196,7 +196,10 @@ drop policy if exists learning_discussions_insert on public.learning_discussion_
 create policy learning_discussions_insert on public.learning_discussion_posts for insert to authenticated
 with check (
   author_id=auth.uid()
-  and exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_discussion_posts.school_id and p.status='ACTIVE')
+  and (
+    exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
+    or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_discussion_posts.school_id and p.status='ACTIVE')
+  )
 );
 drop policy if exists learning_discussions_update on public.learning_discussion_posts;
 create policy learning_discussions_update on public.learning_discussion_posts for update to authenticated
