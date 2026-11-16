@@ -190,7 +190,8 @@
   async function submissions(activityId){
     const rows=await query("learning_activity_submissions","id,learner_id,response_text,response_data,status,grade,feedback,submitted_at,auto_graded,rubric_scores",q=>q.eq("activity_id",activityId).order("submitted_at",{ascending:false}).limit(300));
     const activity=activities.find(a=>a.id===activityId),rubric=Array.isArray(activity?.settings?.rubric)?activity.settings.rubric:[];
-    const lines=rows.map(r=>r.learner_id+"\n"+r.response_text+"\nAnswers: "+JSON.stringify(r.response_data||{})+"\nGrade: "+(r.grade??"Not graded")+(r.auto_graded?" (automatic objective score)":"")+"\nRubric: "+JSON.stringify(r.rubric_scores||{})+"\nFeedback: "+(r.feedback||""));
+    const feedbackRows=activity?.settings?.peer_review_enabled?await query("learning_peer_feedback","submission_id,reviewer_id,feedback_type,body,created_at",q=>q.eq("activity_id",activityId).order("created_at")):[];
+    const lines=rows.map(r=>{const comments=feedbackRows.filter(f=>f.submission_id===r.id);return r.learner_id+"\n"+r.response_text+"\nAnswers: "+JSON.stringify(r.response_data||{})+"\nPeer comments: "+comments.filter(f=>f.feedback_type==="PEER").length+"\nTutor comments: "+comments.filter(f=>f.feedback_type==="TUTOR").length+"\n"+comments.map(f=>(f.feedback_type==="TUTOR"?"Tutor":"Peer")+": "+f.body).join("\n")+"\nGrade: "+(r.grade??"Not graded")+(r.auto_graded?" (automatic objective score)":"")+"\nRubric: "+JSON.stringify(r.rubric_scores||{})+"\nFeedback: "+(r.feedback||"");});
     const selected=window.prompt("Submissions (learner IDs shown). Enter a learner ID to grade:\n\n"+lines.join("\n\n---\n\n"));if(!selected)return;
     const row=rows.find(r=>r.learner_id===selected.trim());if(!row){toast("That learner ID was not found in this activity.","err");return;}
     if(master()||profile().platform_role==="SCHOOL_ADMIN"){
