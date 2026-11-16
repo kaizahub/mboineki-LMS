@@ -290,7 +290,11 @@ declare
  v_old jsonb;
  v_new jsonb;
 begin
- v_old:=coalesce(old.settings,'{}'::jsonb);
+ if tg_op='INSERT' then
+  v_old:='{}'::jsonb;
+ else
+  v_old:=coalesce(old.settings,'{}'::jsonb);
+ end if;
  v_new:=coalesce(new.settings,'{}'::jsonb);
  if (v_old->'peer_review_enabled') is distinct from (v_new->'peer_review_enabled')
     or (v_old->'peer_review_term') is distinct from (v_new->'peer_review_term')
