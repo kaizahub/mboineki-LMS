@@ -6,9 +6,15 @@
 (() => {
   "use strict";
   const legacyStop = window.stopLiveStudioResources;
+  const legacyInit = window.initRealtimeMedia;
+  const legacyStartScreenShare = window.startScreenShare;
+  const legacyStopScreenShare = window.stopScreenShare;
+  const legacyToggleMicrophone = window.toggleClassroomMicrophone;
+  const legacyEnableAudio = window.enableClassroomAudio;
+  const legacyChooseAudioOutput = window.chooseClassroomAudioOutput;
   const byId = id => document.getElementById(id);
   const live = {
-    room: null, connecting: false, disconnecting: false, audioEnabled: false,
+    room: null, connecting: false, disconnecting: false, audioEnabled: false, usingLegacy: false,
     remoteAudio: new Set(), remoteVideo: new Map(), sessionId: null,
     permissions: { microphone: false, screen: false }
   };
@@ -44,6 +50,7 @@
       byId("livekitAudioToggle").addEventListener("click", enableRemoteAudio);
       byId("livekitAudioOutput").addEventListener("change", chooseAudioOutput);
     }
+    byId("classroomLiveKitControls")?.classList.remove("hidden");
     updateControls();
     populateAudioOutputs();
   }
@@ -77,6 +84,7 @@
     } catch (error) { console.warn("LiveKit audio output enumeration failed:", error); }
   }
   async function chooseAudioOutput() {
+    if (live.usingLegacy && typeof legacyChooseAudioOutput === "function") return legacyChooseAudioOutput();
     const deviceId = byId("livekitAudioOutput")?.value || "default";
     for (const audio of live.remoteAudio) {
       if (typeof audio.setSinkId === "function") {
@@ -88,6 +96,7 @@
     }
   }
   async function enableRemoteAudio() {
+    if (live.usingLegacy && typeof legacyEnableAudio === "function") return legacyEnableAudio();
     live.audioEnabled = true;
     let blocked = 0;
     for (const audio of live.remoteAudio) {
@@ -99,6 +108,7 @@
     notify(blocked ? "Your browser blocked audio playback. Tap again and check device volume." : "Classroom audio is enabled.", !!blocked);
   }
   async function toggleMicrophone() {
+    if (live.usingLegacy && typeof legacyToggleMicrophone === "function") return legacyToggleMicrophone();
     if (!live.room) return notify("Connect to the classroom before enabling your microphone.", true);
     if (!live.permissions.microphone) return notify("Your school administrator has not authorised microphone access.", true);
     try {
@@ -169,7 +179,7 @@
       body: JSON.stringify({ room_id: currentRoomCode(), school_id: selectedSchoolId(), session_id: live.sessionId })
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || "LiveKit token request failed (" + response.status + ").");
+    if (!response.ok) { const error = new Error(payload.error || "LiveKit token request failed (" + response.status + ")."); error.status = response.status; throw error; }
     if (!payload.url || !payload.token) throw new Error("The classroom media service returned an incomplete token.");
     return payload;
   }
@@ -211,14 +221,24 @@
       updateControls("Connected to LiveKit. Your microphone is muted.");
       notify("Classroom audio and screen-sharing connection established.");
     } catch (error) {
-      console.error("LiveKit classroom connection failed:", error);
-      live.room = null;
-      state.mediaReady = false;
-      updateControls("Classroom media connection failed.");
-      notify(error.message || "Could not connect to classroom media.", true);
+      if (error.status === 503 && typeof legacyInit === "function") {
+        // Keep the existing classroom media working until the owner adds LiveKit secrets and deploys the token function.
+        live.usingLegacy = true;
+        byId("classroomLiveKitControls")?.classList.add("hidden");
+        updateControls("LiveKit is not configured yet. Using the existing classroom media transport temporarily.");
+        try { await legacyInit(); notify("LiveKit setup is pending. The existing classroom media transport is active temporarily."); }
+        catch (fallbackError) { console.error("Legacy classroom media fallback failed:", fallbackError); notify("Neither LiveKit nor the temporary classroom fallback could connect.", true); }
+      } else {
+        console.error("LiveKit classroom connection failed:", error);
+        live.room = null;
+        state.mediaReady = false;
+        updateControls("Classroom media connection failed.");
+        notify(error.message || "Could not connect to classroom media.", true);
+      }
     } finally { live.connecting = false; }
   }
   async function startScreenShare() {
+    if (live.usingLegacy && typeof legacyStartScreenShare === "function") return legacyStartScreenShare();
     if (!live.room) return notify("Connect to the classroom before sharing your screen.", true);
     if (!live.permissions.screen) return notify("Screen sharing has been disabled by your school administrator.", true);
     if (!navigator.mediaDevices?.getDisplayMedia) return notify("This browser or operating system does not support screen capture. Use a supported desktop or Android browser.", true);
@@ -234,12 +254,18 @@
     }
   }
   async function stopScreenShare() {
+    if (live.usingLegacy && typeof legacyStopScreenShare === "function") return legacyStopScreenShare();
     if (!live.room) return;
     try { await live.room.localParticipant.setScreenShareEnabled(false); } catch (error) { console.warn("Stop screen share failed:", error); }
     if (byId("localVideo")) byId("localVideo").hidden = false;
     byId("localShareStatus")?.classList.add("hidden");
   }
   async function disconnectLiveKit(cleanLegacy = true) {
+    if (live.usingLegacy) {
+      live.usingLegacy = false;
+      if (cleanLegacy && typeof legacyStop === "function") await legacyStop();
+      return;
+    }
     if (live.disconnecting) return;
     live.disconnecting = true;
     const room = live.room;
