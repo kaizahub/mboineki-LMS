@@ -309,7 +309,15 @@
       body: JSON.stringify({ room_id: currentRoomCode(), school_id: selectedSchoolId(), session_id: live.sessionId })
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) { const error = new Error(payload.error || "LiveKit token request failed (" + response.status + ")."); error.status = response.status; throw error; }
+    if (!response.ok) {
+      const detail = Array.isArray(payload.missing) && payload.missing.length
+        ? " Missing configuration: " + payload.missing.join(", ") + "."
+        : "";
+      const error = new Error((payload.error || "LiveKit token request failed (" + response.status + ").") + detail);
+      error.status = response.status;
+      error.code = payload.code || "";
+      throw error;
+    }
     if (!payload.url || !payload.token) throw new Error("The classroom media service returned an incomplete token.");
     return payload;
   }
@@ -356,7 +364,7 @@
       updateControls("Connected to LiveKit. Your microphone is muted.");
       notify("Classroom audio and screen-sharing connection established.");
     } catch (error) {
-      if (error.status === 503 && typeof legacyInit === "function") {
+      if (error.code === "LIVEKIT_CONFIGURATION_MISSING" && typeof legacyInit === "function") {
         // Keep the existing classroom media working until the owner adds LiveKit secrets and deploys the token function.
         live.usingLegacy = true;
         byId("classroomLiveKitControls")?.classList.add("hidden");

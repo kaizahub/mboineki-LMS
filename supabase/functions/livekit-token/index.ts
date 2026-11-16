@@ -28,6 +28,21 @@ const cleanRoomCode = (value: unknown) => {
   return /^[a-z0-9-]{3,48}$/.test(room) ? room : null;
 };
 
+// Supabase now provisions both legacy single-key variables and the newer
+// named-key JSON variables. Prefer legacy values when present, then use the
+// "default" key from the newer variables.
+const readDefaultKey = (name: string): string => {
+  const raw = Deno.env.get(name);
+  if (!raw) return "";
+  try {
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.default === "string" ? parsed.default.trim() : "";
+  } catch {
+    return "";
+  }
+};
+const readEnv = (name: string): string => (Deno.env.get(name) || "").trim();
+
 Deno.serve(async (req: Request) => {
   // Supabase's gateway must allow verify_jwt=false for this function so OPTIONS
   // reaches this handler without requiring an Authorization token.
@@ -36,15 +51,51 @@ Deno.serve(async (req: Request) => {
   }
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
-  const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const livekitUrl = Deno.env.get("LIVEKIT_URL");
-  const livekitApiKey = Deno.env.get("LIVEKIT_API_KEY");
-  const livekitApiSecret = Deno.env.get("LIVEKIT_API_SECRET");
-  if (!supabaseUrl || !anonKey || !serviceRoleKey) return json({ error: "Supabase server configuration is incomplete." }, 500);
-  if (!livekitUrl || !livekitApiKey || !livekitApiSecret) {
-    return json({ error: "LiveKit is not configured. The platform administrator must add LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET as Supabase Edge Function secrets." }, 503);
+  const supabaseUrl = readEnv("SUPABASE_URL");
+  const anonKey = readEnv("SUPABASE_ANON_KEY") || readDefaultKey("SUPABASE_PUBLISHABLE_KEYS");
+  const serviceRoleKey = readEnv("SUPABASE_SERVICE_ROLE_KEY") || readDefaultKey("SUPABASE_SECRET_KEYS");
+  const livekitUrl = readEnv("LIVEKIT_URL");
+  const livekitApiKey = readEnv("LIVEKIT_API_KEY");
+  const livekitApiSecret = readEnv("LIVEKIT_API_SECRET");
+
+  if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+    const missing = [
+      !supabaseUrl && "SUPABASE_URL",
+      !anonKey && "SUPABASE_ANON_KEY or SUPABASE_PUBLISHABLE_KEYS.default",
+      !serviceRoleKey && "SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEYS.default"
+    ].filter(Boolean);
+    console.error("LiveKit token function Supabase configuration incomplete", {
+      missing,
+      deploymentId: Deno.env.get("DENO_DEPLOYMENT_ID") || "unknown"
+    });
+    return json({ error: "Supabase server configuration is incomplete.", code: "SUPABASE_CONFIGURATION_MISSING", missing }, 500);
+  }
+
+  const missingLiveKit = [
+    !livekitUrl && "LIVEKIT_URL",
+    !livekitApiKey && "LIVEKIT_API_KEY",
+    !livekitApiSecret && "LIVEKIT_API_SECRET"
+  ].filter(Boolean);
+  if (missingLiveKit.length) {
+    console.error("LiveKit token function cannot read required LiveKit secrets", {
+      missing: missingLiveKit,
+      deploymentId: Deno.env.get("DENO_DEPLOYMENT_ID") || "unknown"
+    });
+    return json({
+      error: "The deployed LiveKit function cannot read all required LiveKit secrets.",
+      code: "LIVEKIT_CONFIGURATION_MISSING",
+      missing: missingLiveKit
+    }, 503);
+  }
+  if (!/^wss:\/\//i.test(livekitUrl)) {
+    console.error("LiveKit URL must use the secure WebSocket scheme (wss://).", {
+      deploymentId: Deno.env.get("DENO_DEPLOYMENT_ID") || "unknown"
+    });
+    return json({
+      error: "LIVEKIT_URL must be the secure WebSocket URL beginning with wss://.",
+      code: "LIVEKIT_CONFIGURATION_INVALID",
+      invalid: ["LIVEKIT_URL"]
+    }, 500);
   }
 
   const authorization = req.headers.get("Authorization") || "";
