@@ -5,6 +5,8 @@ on:
     paths:
       - 'learning-experience.js'
       - 'supabase/migrations/202611160004_learning_experience_core.sql'
+      - 'supabase/migrations/202611160005_learning_assessment_rubrics_files.sql'
+      - 'classroom-livekit.js'
       - 'index.html'
       - '.github/workflows/learning-experience-validation.yml'
   pull_request:
@@ -27,13 +29,16 @@ jobs:
         with:
           node-version: 22
       - name: Check JavaScript syntax
-        run: node --check learning-experience.js
+        run: |
+          node --check learning-experience.js
+          node --check classroom-livekit.js
       - name: Validate additive schema and integration
         shell: bash
         run: |
           python - <<'PY'
           from pathlib import Path
           sql = Path("supabase/migrations/202611160004_learning_experience_core.sql").read_text()
+          upgrade = Path("supabase/migrations/202611160005_learning_assessment_rubrics_files.sql").read_text()
           js = Path("learning-experience.js").read_text()
           html = Path("index.html").read_text()
           tables = [
@@ -58,5 +63,15 @@ jobs:
           assert "learningExperienceButton" in js
           assert "learningExperienceSubmissions" in js
           assert "learningExperienceComplete" in js
-          print("Learning experience schema, RLS and integration checks passed.")
+          for table in ["learning_activity_assessment_keys", "learning_activity_files"]:
+              assert f"create table if not exists public.{table}" in upgrade, f"Missing upgrade table: {table}"
+              assert f"alter table public.{table} enable row level security" in upgrade, f"RLS missing: {table}"
+          assert "auto_grade_learning_submission" in upgrade
+          assert "create trigger learning_submission_auto_grade" in upgrade
+          assert "learning-experience-files" in upgrade and "public=false" in upgrade
+          assert "correct_answer" in js and "const {correct_answer,...q}" in js
+          assert "learningExperienceDownload" in js
+          assert "classroom-livekit.js?v=" in html
+          assert "Audio controls remain available" in Path("classroom-livekit.js").read_text()
+          print("Learning experience schema, private answer keys, automatic grading, uploads and classroom controls checks passed.")
           PY
