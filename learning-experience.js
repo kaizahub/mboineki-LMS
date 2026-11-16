@@ -111,7 +111,22 @@
     area.innerHTML='<div class="lx-wrap"><header class="lx-hero"><h2>Learning Experience</h2><p>A connected workspace for course activities, learner participation, discussions and school events.</p></header>'+tabs()+body+'</div>';
     $("tree")?.querySelectorAll(".tree-item.active").forEach(n=>n.classList.remove("active"));
   }
-  async function refresh(){try{await load();render();}catch(e){toast("Learning workspace could not load: "+e.message,"err");}}
+  async function refresh(){
+    const area=$("lessonArea");
+    if(!area){toast("The Learning Experience area is not available on this page.","err");return;}
+    // Render the workspace shell first so a data/API error never leaves the dashboard
+    // visible and makes the shortcut appear not to work.
+    render();
+    try{
+      await load();
+      render();
+    }catch(e){
+      render();
+      const message=esc(e?.message||"An unexpected error occurred.");
+      area.insertAdjacentHTML("afterbegin",'<section class="lx-card" role="alert"><h3>Learning Experience could not load its data</h3><p class="lx-muted">'+message+'</p><button class="btn primary" type="button" onclick="window.openLearningExperienceWorkspace()">Retry</button></section>');
+      toast("Learning Experience opened, but its data could not be loaded: "+(e.message||"Unknown error"),"err");
+    }
+  }
   function parseQuestions(raw){
     if(!String(raw||"").trim())return [];
     let list;try{list=JSON.parse(raw);}catch{throw new Error("Objective questions must be valid JSON.");}
@@ -283,8 +298,7 @@ Enter a file ID to open/download it, or leave blank to continue grading.");if(fi
       button.className="btn primary";
       button.textContent="📚 Learning Experience";
       button.addEventListener("click",()=>{
-        if(!canUse())return toast("Your account must be active and assigned to a school workspace.","err");
-        refresh();
+        window.openLearningExperienceWorkspace();
       });
       if(anchor&&anchor.parentElement===row)row.insertBefore(button,anchor);
       else row.appendChild(button);
@@ -294,7 +308,24 @@ Enter a file ID to open/download it, or leave blank to continue grading.");if(fi
     button.style.removeProperty("display");
     return true;
   }
-  window.openLearningExperienceWorkspace=()=>{if(!canUse())return toast("Your account must be active and assigned to a school workspace.","err");const button=$("learningExperienceButton");if(button)button.classList.add("active");const dashboard=$("schoolDashboardButton");if(dashboard)dashboard.classList.remove("active");refresh();};
+  window.openLearningExperienceWorkspace=()=>{
+    const area=$("lessonArea");
+    if(!area){toast("The Learning Experience area is not available on this page.","err");return;}
+    const button=$("learningExperienceButton");if(button)button.classList.add("active");
+    const dashboard=$("schoolDashboardButton");if(dashboard)dashboard.classList.remove("active");
+    const heading=$("heading"),subheading=$("subheading");
+    if(heading)heading.textContent="Learning Experience";
+    if(subheading)subheading.textContent="Activities, assignments, peer feedback, forums and academic events";
+    if(!sb()||!profile().id){
+      area.innerHTML='<section class="lx-card"><h2>Learning Experience</h2><p class="lx-muted">Your account session is still loading. Please refresh the page and try again.</p></section>';
+      return;
+    }
+    if(!schoolId()){
+      area.innerHTML='<section class="lx-card"><h2>Learning Experience</h2><p class="lx-muted">Select an active school workspace from the Master Management Portal before opening school learning activities.</p></section>';
+      return;
+    }
+    refresh();
+  };
   window.learningExperienceTab=tab=>{if(!["activities","discussions","peer-review","calendar"].includes(tab))return;activeTab=tab;render();};
   window.learningExperienceComplete=id=>complete(id).catch(e=>toast(e.message,"err"));
   window.learningExperienceSubmissions=id=>submissions(id).catch(e=>toast(e.message,"err"));
