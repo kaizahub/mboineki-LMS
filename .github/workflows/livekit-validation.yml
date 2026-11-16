@@ -7,6 +7,7 @@ on:
       - "classroom-livekit.js"
       - "index.html"
       - "supabase/functions/livekit-token/**"
+      - "supabase/functions/livekit-moderation/**"
       - "supabase/config.toml"
       - ".github/workflows/livekit-validation.yml"
   pull_request:
@@ -14,6 +15,7 @@ on:
       - "classroom-livekit.js"
       - "index.html"
       - "supabase/functions/livekit-token/**"
+      - "supabase/functions/livekit-moderation/**"
       - "supabase/config.toml"
       - ".github/workflows/livekit-validation.yml"
 
@@ -32,6 +34,8 @@ jobs:
         run: node --check classroom-livekit.js
       - name: Type-check secure token function
         run: deno check supabase/functions/livekit-token/index.ts
+      - name: Type-check secure moderation function
+        run: deno check supabase/functions/livekit-moderation/index.ts
       - name: Confirm the LMS loads the SFU adapter after the legacy media layer
         run: |
           node - <<'NODE'
@@ -39,7 +43,7 @@ jobs:
           const html = fs.readFileSync('index.html', 'utf8');
           const legacy = html.indexOf('classroom-media.js?v=20261116-full-duplex-media-1');
           const sdk = html.indexOf('livekit-client@2.24.1');
-          const adapter = html.indexOf('classroom-livekit.js?v=20261116-sfu-1');
+          const adapter = html.indexOf('classroom-livekit.js?v=20261116-audio-moderation-1');
           if (legacy < 0 || sdk < 0 || adapter < 0 || !(legacy < sdk && sdk < adapter)) {
             throw new Error('LiveKit SDK and adapter must load after the legacy classroom media layer.');
           }

@@ -8,3 +8,7 @@ verify_jwt = false
 [functions.livekit-token]
 # The function validates the caller session before minting a short-lived LiveKit token.
 verify_jwt = false
+
+[functions.livekit-moderation]
+# This function validates Supabase bearer sessions and enforces tutor/admin roles itself.
+verify_jwt = false
