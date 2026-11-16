@@ -21,6 +21,7 @@
     ["whiteboard", "Use classroom whiteboard"],
     ["sharePlatform", "Share platform links"],
     ["view_reports", "View school reports"],
+    ["manage_activity_logs", "Clear recent management activity logs for this school"],
     ["changePassword", "Change own password"],
     ["viewNotifications", "View notifications"],
     ["manage_school_settings", "Manage permitted school settings"],
@@ -278,16 +279,32 @@
           </form>
         </section>` : "";
 
-      const auditSection = (master() || can("view_reports")) ? `
+      const mayClearActivity = master() || can("manage_activity_logs");
+      const activityClearControls = master()
+        ? `<div class="row wrap" style="gap:8px;margin:10px 0 14px">
+            <button class="btn warn" type="button" ${selectedSchoolId ? "" : "disabled"} onclick="tenantClearManagementActivityLogs('${escHtml(selectedSchoolId)}')">Clear selected school's logs</button>
+            <button class="btn danger" type="button" onclick="tenantClearManagementActivityLogs(null)">Clear all platform logs</button>
+          </div>`
+        : (mayClearActivity
+          ? `<div class="row wrap" style="gap:8px;margin:10px 0 14px">
+              <button class="btn danger" type="button" onclick="tenantClearManagementActivityLogs()">Clear my school's logs</button>
+            </div>`
+          : "");
+      const auditSection = (master() || can("view_reports") || mayClearActivity) ? `
         <section class="panel">
-          <h3>🧾 Recent management activity</h3>
+          <div class="row wrap" style="justify-content:space-between;align-items:center">
+            <h3>🧾 Recent management activity</h3>
+            ${master() ? '<small class="muted">Platform-wide oversight</small>' : ''}
+          </div>
+          ${activityClearControls}
           <div class="list" style="max-height:260px;overflow:auto">
-            ${auditRows.map(row => `<div class="item">
+            ${(master() || can("view_reports") ? auditRows.map(row => `<div class="item">
               <div><strong>${escHtml(row.action)}</strong><br>
               <small class="muted">${escHtml(schoolMap.get(row.school_id)?.name || "Platform")} · ${escHtml(new Date(row.created_at).toLocaleString())}</small><br>
               <small class="muted">${escHtml(JSON.stringify(row.details || {}))}</small></div>
-            </div>`).join("") || '<p class="muted">No management activity has been recorded yet.</p>'}
+            </div>`).join("") : "") || '<p class="muted">No management activity is available to display.</p>'}
           </div>
+          ${mayClearActivity ? '<p class="small muted">Clearing activity logs does not affect school accounts, lessons, resources, assessments or other LMS records. A protected clearing record is retained for oversight.</p>' : ""}
         </section>` : "";
 
       const createSchool = master() ? `
@@ -405,6 +422,26 @@
   window.tenantClearMasterTargetUser=()=>{if(!master())return;delete state.masterTargetUserId;openTenantManagementPortal("users");};
   window.openTenantManagementPortal = openTenantManagementPortal;
   window.openUserManagementModal = () => openTenantManagementPortal("users");
+  window.tenantClearManagementActivityLogs = async schoolId => {
+    if (!master() && !(schoolAdmin() && can("manage_activity_logs"))) {
+      return toast("The Master Super Admin has not delegated permission to clear management activity logs.", "err");
+    }
+    const targetSchoolId = master() ? (schoolId || null) : state.profile.school_id;
+    if (!master() && !targetSchoolId) return toast("Your account is not assigned to a school.", "err");
+    const scopeLabel = targetSchoolId ? "the selected school's" : "all platform";
+    const confirmed = window.confirm(
+      "Clear " + scopeLabel + " recent management activity logs? This permanently removes only the selected activity entries. School accounts, lessons, learning resources, assessments and all other LMS data will remain untouched. A protected clearing record will be retained."
+    );
+    if (!confirmed) return;
+    try {
+      const result = await invokeTenant("clear_management_activity_logs", { school_id: targetSchoolId });
+      toast("Activity logs cleared. " + Number(result.deleted_count || 0) + " record(s) removed.");
+      await openTenantManagementPortal("overview");
+    } catch (error) {
+      toast(error.message || "Could not clear management activity logs.", "err");
+    }
+  };
+
 
   window.tenantSelectSchool = async schoolId => {
     if (!master()) return;
