@@ -103,12 +103,28 @@ Deno.serve(async (req: Request) => {
       .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60);
     if (name.length < 2 || !slug) return json({ error: "Enter a valid school name." }, 400);
 
+    // Make create_school safe to retry after a network timeout or a lost
+    // response. A slug is unique platform-wide; only the original creator may
+    // recover their own school through an identical retry.
     const { data: school, error } = await admin.from("schools")
       .insert({ name, slug, contact_email: contactEmail, created_by: actorId, status: "ACTIVE" })
       .select("*").single();
-    if (error) return json({ error: error.message }, 400);
+
+    if (error) {
+      if (error.code === "23505") {
+        const { data: existing, error: lookupError } = await admin.from("schools")
+          .select("*")
+          .eq("slug", slug)
+          .maybeSingle();
+        if (!lookupError && existing && existing.created_by === actorId) {
+          return json({ school: existing, already_exists: true });
+        }
+      }
+      return json({ error: error.message, code: error.code || null }, 400);
+    }
+
     await audit(school.id, "school.created", school.id, { name: school.name });
-    return json({ school });
+    return json({ school, already_exists: false });
   }
 
   if (action === "create_user") {
