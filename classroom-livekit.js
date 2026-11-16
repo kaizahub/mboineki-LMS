@@ -504,8 +504,8 @@
       if (error.code === "LIVEKIT_CONFIGURATION_MISSING" && typeof legacyInit === "function") {
         // Keep the existing classroom media working until the owner adds LiveKit secrets and deploys the token function.
         live.usingLegacy = true;
-        byId("classroomLiveKitControls")?.classList.add("hidden");
-        updateControls("LiveKit is not configured yet. Using the existing classroom media transport temporarily.");
+        ensureControls();
+        updateControls("LiveKit is not configured yet. Using the existing classroom media transport temporarily. Audio controls remain available.");
         try { await legacyInit(); notify("LiveKit setup is pending. The existing classroom media transport is active temporarily."); }
         catch (fallbackError) { console.error("Legacy classroom media fallback failed:", fallbackError); notify("Neither LiveKit nor the temporary classroom fallback could connect.", true); }
       } else {
