@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "supabase/functions/livekit-token/**"
+      - "supabase/functions/livekit-moderation/**"
       - "supabase/config.toml"
       - ".github/workflows/deploy-livekit-token.yml"
 
@@ -33,8 +34,9 @@ jobs:
         with:
           version: latest
 
-      - name: Deploy livekit-token
+      - name: Deploy LiveKit classroom functions
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           supabase functions deploy livekit-token --project-ref nexmtpbwgdnmbtdqpusb --yes
+          supabase functions deploy livekit-moderation --project-ref nexmtpbwgdnmbtdqpusb --yes
