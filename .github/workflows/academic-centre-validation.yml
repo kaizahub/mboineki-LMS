@@ -21,6 +21,7 @@ on:
       - "platform-management.js"
       - "school-dashboard.js"
       - "index.html"
+      - "classroom-media.js"
       - "nginx.conf"
       - "portal.html"
       - "robots.txt"
@@ -45,6 +46,7 @@ on:
       - "platform-management.js"
       - "school-dashboard.js"
       - "index.html"
+      - "classroom-media.js"
       - "ACADEMIC_CENTRE_SETUP.md"
 
 jobs:
@@ -73,6 +75,8 @@ jobs:
         run: node --check school-dashboard.js
       - name: Check tenant management JavaScript syntax
         run: node --check tenant-management.js
+      - name: Check global classroom media JavaScript syntax
+        run: node --check classroom-media.js
       - name: Check Master account selector scope
         run: |
           node <<'NODE'
