@@ -34,27 +34,37 @@
     if (byId("classroomLiveKitStyles")) return;
     const style = document.createElement("style");
     style.id = "classroomLiveKitStyles";
-    style.textContent = ".classroom-livekit-controls{margin:12px 0;padding:12px;border:1px solid var(--line,#49345f);border-radius:12px;background:var(--surface3,#1b1028)}.classroom-livekit-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.classroom-livekit-controls select{max-width:230px;min-width:150px}.classroom-livekit-remote-audio{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}.classroom-livekit-participants{margin-top:14px;border-top:1px solid var(--line,#49345f);padding-top:12px}.classroom-livekit-participant{display:grid;grid-template-columns:minmax(110px,1fr) minmax(100px,180px) auto;gap:9px;align-items:center;padding:9px 0;border-bottom:1px solid #49345f88}.classroom-livekit-participant input[type=range]{width:100%;padding:0}.classroom-livekit-participant-name{min-width:0;overflow-wrap:anywhere}.classroom-livekit-participant-actions{display:flex;gap:5px;flex-wrap:wrap}.classroom-livekit-participant-actions button{padding:6px 9px;font-size:12px}.classroom-livekit-master-volume{display:flex;align-items:center;gap:10px;max-width:320px;margin-top:10px}.classroom-livekit-master-volume input{padding:0}.classroom-livekit-tile{position:relative;min-width:0;background:#000;border-radius:10px;overflow:hidden;min-height:160px}.classroom-livekit-tile video{display:block;width:100%;height:auto;min-height:160px;max-height:70vh;object-fit:contain;background:#000}.classroom-livekit-label{position:absolute;left:8px;bottom:8px;background:#000b;color:#fff;padding:4px 7px;border-radius:6px;font-size:11px}@media(max-width:700px){.classroom-livekit-actions{display:grid;grid-template-columns:1fr}.classroom-livekit-actions button,.classroom-livekit-actions select{width:100%;max-width:none}.classroom-livekit-participant{grid-template-columns:1fr 1fr}.classroom-livekit-participant-actions{grid-column:1/-1}}";
+    style.textContent = ".classroom-livekit-controls{grid-column:1/-1;width:100%;box-sizing:border-box;margin:14px 0;padding:16px;border:1px solid var(--line,#49345f);border-radius:14px;background:var(--surface3,#1b1028);display:block;position:relative;z-index:2}.classroom-livekit-controls h3{margin:0 0 12px;font-size:16px}.classroom-livekit-controls .audio-control-icon{width:19px;height:19px;display:inline-block;vertical-align:middle;flex:0 0 auto}.classroom-livekit-controls button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px}.classroom-livekit-controls .classroom-livekit-master-volume{display:flex;align-items:center;gap:12px;max-width:520px;margin:14px 0;padding:12px;border:1px solid #49345f88;border-radius:10px}.classroom-livekit-controls .classroom-livekit-master-volume input{flex:1;min-width:100px;padding:0}.classroom-livekit-controls .classroom-livekit-volume-value{min-width:42px;text-align:right;font-variant-numeric:tabular-nums}.classroom-livekit-controls .classroom-livekit-audio-heading{display:flex;align-items:center;gap:9px;margin-bottom:12px}.classroom-livekit-controls .classroom-livekit-participants{margin-top:14px;border-top:1px solid var(--line,#49345f);padding-top:12px}.classroom-livekit-controls .classroom-livekit-participants-heading{display:flex;align-items:center;gap:8px;margin-bottom:8px}.classroom-livekit-controls .classroom-livekit-participant{display:grid;grid-template-columns:minmax(130px,1fr) minmax(160px,240px) auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #49345f88}.classroom-livekit-controls .classroom-livekit-participant input[type=range]{width:100%;padding:0}.classroom-livekit-controls .classroom-livekit-participant-name{min-width:0;overflow-wrap:anywhere}.classroom-livekit-controls .classroom-livekit-participant-actions{display:flex;gap:5px;flex-wrap:wrap}.classroom-livekit-controls .classroom-livekit-participant-actions button{padding:6px 9px;font-size:12px;min-height:34px}.classroom-livekit-controls .classroom-livekit-remote-audio{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}.classroom-livekit-controls .classroom-livekit-tile{position:relative;min-width:0;background:#000;border-radius:10px;overflow:hidden;min-height:160px}.classroom-livekit-controls .classroom-livekit-tile video{display:block;width:100%;height:auto;min-height:160px;max-height:70vh;object-fit:contain;background:#000}.classroom-livekit-controls .classroom-livekit-label{position:absolute;left:8px;bottom:8px;background:#000b;color:#fff;padding:4px 7px;border-radius:6px;font-size:11px}@media(max-width:700px){.classroom-livekit-actions{display:flex;flex-wrap:wrap}.classroom-livekit-controls .classroom-livekit-actions button,.classroom-livekit-controls .classroom-livekit-actions select{width:auto;max-width:100%}.classroom-livekit-controls .classroom-livekit-participant{grid-template-columns:1fr}.classroom-livekit-controls .classroom-livekit-master-volume{max-width:100%}}.classroom-livekit-remote-audio{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}.classroom-livekit-tile{position:relative;min-width:0;background:#000;border-radius:10px;overflow:hidden;min-height:160px}.classroom-livekit-tile video{display:block;width:100%;height:auto;min-height:160px;max-height:70vh;object-fit:contain;background:#000}.classroom-livekit-label{position:absolute;left:8px;bottom:8px;background:#000b;color:#fff;padding:4px 7px;border-radius:6px;font-size:11px}";
     document.head.appendChild(style);
   }
   function ensureControls() {
     ensureStyles();
     const localTile = byId("localVideo")?.closest(".peer-video");
-    if (!localTile) return;
-    if (!byId("classroomLiveKitControls")) {
-      const panel = document.createElement("section");
+    const videoGrid = localTile?.closest(".video-grid");
+    if (!localTile || !videoGrid) return;
+    let panel = byId("classroomLiveKitControls");
+    if (!panel) {
+      panel = document.createElement("section");
       panel.id = "classroomLiveKitControls";
       panel.className = "classroom-livekit-controls";
-      panel.innerHTML = '<div class="classroom-livekit-actions"><button type="button" class="btn" id="livekitMicToggle" aria-pressed="false">Unmute microphone</button><button type="button" class="btn" id="livekitAudioToggle">Enable classroom audio</button><label class="small">Speaker output <select id="livekitAudioOutput" aria-label="Choose speaker output"><option value="default">System default</option></select></label></div><p id="livekitMediaStatus" class="muted small" role="status">Connecting to classroom media…</p><section class="classroom-livekit-participants"><div class="classroom-livekit-actions"><strong>Class participants</strong><button type="button" class="btn warn hidden" id="livekitMuteAll">Mute all learners</button><button type="button" class="btn success hidden" id="livekitUnmuteAll">Allow all learners to speak</button></div><label class="classroom-livekit-master-volume">Classroom playback volume <input id="livekitMasterVolume" type="range" min="0" max="100" value="100" aria-label="Classroom playback volume"></label><div id="livekitParticipantList" aria-live="polite"><p class="muted small">Waiting for participants…</p></div></section>';
-      localTile.appendChild(panel);
+      panel.setAttribute("aria-label", "Classroom audio and microphone controls");
+      panel.innerHTML = '<div class="classroom-livekit-audio-heading"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg><h3>Classroom audio controls</h3></div><div class="classroom-livekit-actions"><button type="button" class="btn primary" id="livekitMicToggle" aria-pressed="false"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3m-4 0h8"/></svg><span>Unmute microphone</span></button><button type="button" class="btn" id="livekitAudioToggle"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span>Enable classroom audio</span></button><label class="small">Speaker device <select id="livekitAudioOutput" aria-label="Choose speaker output"><option value="default">System default</option></select></label></div><p id="livekitMediaStatus" class="muted small" role="status">Connecting to classroom media…</p><label class="classroom-livekit-master-volume"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg><strong>My classroom volume</strong><input id="livekitMasterVolume" type="range" min="0" max="100" value="100" aria-label="My classroom playback volume"><span class="classroom-livekit-volume-value" id="livekitMasterVolumeValue">100%</span></label><section class="classroom-livekit-participants"><div class="classroom-livekit-participants-heading"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><strong>Participants and microphone controls</strong></div><div class="classroom-livekit-actions"><button type="button" class="btn warn hidden" id="livekitMuteAll"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M4 4l16 16"/></svg><span>Mute all learners</span></button><button type="button" class="btn success hidden" id="livekitUnmuteAll"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3m-4 0h8"/></svg><span>Allow all learners to speak</span></button></div><div id="livekitParticipantList" aria-live="polite"><p class="muted small">Participant volume sliders and microphone buttons appear when learners join.</p></div></section>';
+      videoGrid.appendChild(panel);
       byId("livekitMicToggle").addEventListener("click", toggleMicrophone);
       byId("livekitAudioToggle").addEventListener("click", enableRemoteAudio);
       byId("livekitAudioOutput").addEventListener("change", chooseAudioOutput);
-      byId("livekitMasterVolume").addEventListener("input", event => { live.masterVolume = Number(event.target.value) / 100; applyAllAudioVolumes(); });
+      byId("livekitMasterVolume").addEventListener("input", event => {
+        live.masterVolume = Number(event.target.value) / 100;
+        const value = byId("livekitMasterVolumeValue");
+        if (value) value.textContent = event.target.value + "%";
+        applyAllAudioVolumes();
+      });
       byId("livekitMuteAll").addEventListener("click", () => moderateParticipants("mute_all"));
       byId("livekitUnmuteAll").addEventListener("click", () => moderateParticipants("unmute_all"));
+    } else if (panel.parentElement !== videoGrid) {
+      videoGrid.appendChild(panel);
     }
-    byId("classroomLiveKitControls")?.classList.remove("hidden");
+    panel.classList.remove("hidden");
     updateControls();
     renderParticipantPanel();
     populateAudioOutputs();
@@ -64,7 +74,9 @@
     const status = byId("livekitMediaStatus");
     const enabled = !!live.room?.localParticipant?.isMicrophoneEnabled;
     if (button) {
-      button.textContent = enabled ? "Mute microphone" : "Unmute microphone";
+      button.querySelector("span").textContent = enabled ? "Mute microphone" : "Unmute microphone";
+      const micIcon = button.querySelector("svg");
+      if (micIcon) micIcon.innerHTML = enabled ? '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3m-4 0h8"/>' : '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M4 4l16 16"/>';
       button.setAttribute("aria-pressed", String(enabled));
       button.classList.toggle("primary", enabled);
       button.disabled = !live.room || !live.permissions.microphone;
@@ -121,7 +133,7 @@
       name.textContent = participantLabel(participant) + " · " + role.replaceAll("_", " ") + " · " + (isMuted ? "Mic muted" : "Mic live");
       const volumeWrap = document.createElement("label");
       volumeWrap.className = "small";
-      volumeWrap.textContent = "Your volume ";
+      volumeWrap.innerHTML = '<span><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg> Your playback</span>';
       const volume = document.createElement("input");
       volume.type = "range"; volume.min = "0"; volume.max = "100";
       volume.value = String(Math.round((live.participantVolumes.get(identity) ?? 1) * 100));
@@ -136,7 +148,7 @@
       if (moderator && role === "STUDENT") {
         const button = document.createElement("button");
         button.type = "button"; button.className = "btn " + (isMuted ? "success" : "warn");
-        button.textContent = isMuted ? "Allow microphone" : "Mute learner";
+        button.innerHTML = isMuted ? '<svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v12m-7-4a7 7 0 0 0 14 0m-7 9v3m-4 0h8"/></svg><span>Allow microphone</span>' : '<svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2v12m-7-4a7 7 0 0 0 14 0m-7 9v3m-4 0h8M4 4l16 16"/></svg><span>Mute learner</span>';
         button.disabled = live.moderationBusy;
         button.addEventListener("click", () => moderateParticipants(isMuted ? "unmute" : "mute", identity));
         actions.appendChild(button);
@@ -209,7 +221,7 @@
       try { await audio.play(); } catch { blocked++; }
     }
     const button = byId("livekitAudioToggle");
-    if (button) button.textContent = blocked ? "Tap to enable classroom audio" : "Classroom audio enabled";
+    if (button) button.querySelector("span").textContent = blocked ? "Tap to enable classroom audio" : "Classroom audio enabled";
     notify(blocked ? "Your browser blocked audio playback. Tap again and check device volume." : "Classroom audio is enabled.", !!blocked);
   }
   async function toggleMicrophone() {
@@ -241,7 +253,7 @@
       if (!live.remoteAudioByParticipant.has(identity)) live.remoteAudioByParticipant.set(identity, new Set());
       live.remoteAudioByParticipant.get(identity).add(element);
       applyAudioVolume(identity);
-      element.play().catch(() => { const button = byId("livekitAudioToggle"); if (button) button.textContent = "Tap to enable classroom audio"; });
+      element.play().catch(() => { const button = byId("livekitAudioToggle"); if (button) button.querySelector("span").textContent = "Tap to enable classroom audio"; });
       return;
     }
     if (track.kind === "video") {
