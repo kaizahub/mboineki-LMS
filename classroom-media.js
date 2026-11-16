@@ -583,6 +583,12 @@
       mediaState.channelGeneration++;
       try { await sb.removeChannel(channel); } catch (error) { console.warn("Media channel cleanup:", error); }
     }
+    // Preserve the original Live Studio chat cleanup as part of disconnect.
+    if (state.liveChannel) {
+      const chatChannel = state.liveChannel;
+      state.liveChannel = null;
+      try { await sb.removeChannel(chatChannel); } catch (error) { console.warn("Chat channel cleanup:", error); }
+    }
     for (const audio of mediaState.remoteAudio.values()) {
       audio.pause();
       audio.srcObject = null;
