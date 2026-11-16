@@ -200,7 +200,8 @@ Enter a file ID to open/download it, or leave blank to continue grading.");if(fi
       if(peerCount<2)throw new Error("This activity requires feedback from two different classmates before grading. Current peer feedback: "+peerCount+"/2.");
       let tutorCount=(reviewRows||[]).filter(x=>x.feedback_type==="TUTOR").length;
       while(tutorCount<2){
-        const peerSummary=peerComments.map((x,i)=>"Peer comment "+(i+1)+": "+x.body).join("\n\n");\n        const comment=window.prompt("Review the peer feedback below, then add tutor feedback comment "+(tutorCount+1)+" of 2 (minimum 20 characters):\n\n"+peerSummary);
+        const peerSummary=peerComments.map((x,i)=>"Peer comment "+(i+1)+": "+x.body).join("\n\n");
+        const comment=window.prompt("Review the peer feedback below, then add tutor feedback comment "+(tutorCount+1)+" of 2 (minimum 20 characters):\n\n"+peerSummary);
         if(comment===null)return;
         if(comment.trim().length<20)throw new Error("Each tutor comment must contain at least 20 characters.");
         const {error}=await sb().from("learning_peer_feedback").insert({activity_id:activityId,school_id:schoolId(),submission_id:row.id,reviewer_id:profile().id,feedback_type:"TUTOR",body:comment.trim()});
