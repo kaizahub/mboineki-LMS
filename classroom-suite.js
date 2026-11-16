@@ -1,7 +1,7 @@
 
 (function(){
 'use strict';
-let BW=1600,BH=900;const SECTION_WIDTH=1600,MAX_BOARD_WIDTH=16000,MAX_BOARD_HEIGHT=9000,MAX_BOARD_PIXELS=32000000,BUCKET='classroom-assets',MAX_FILE=100*1024*1024;
+let BW=1600,BH=1200;const SECTION_WIDTH=1600,MAX_BOARD_WIDTH=16000,MAX_BOARD_HEIGHT=9000,MAX_BOARD_PIXELS=32000000,BUCKET='classroom-assets',MAX_FILE=100*1024*1024;
 let canvas,ctx,toolbar,stage,channel,mapInstance=null,mapMarker=null,documentEditor=null,documentSyncTimer=null,graphPanel=null,pendingRemoteDocument=null,documentLastLocalEditAt=0;
 let operations=[],redo=[],activeTool='pen',colour='#172033',width=4,bg='plain',draft=null,drawing=false;
 let resources=[],activeResource=null,remoteDrafts=new Map(),imageCache=new Map(),activeDraftId=null,lastBoardPoint={x:180,y:140},selectedOperationIndex=-1,clipboardOperation=null,participantsPanel=null;
@@ -126,7 +126,7 @@ function sendSnapshot(){broadcast('classroom-board',{type:'snapshot',operations:
 function syncCanvasDisplaySize(){
  if(!canvas)return;const wrap=canvas.parentElement;if(!wrap)return;
  let baseWidth=wrap.clientWidth||1600;const card=canvas.closest('.classroom-board-card');
- if(card&&(document.fullscreenElement===card||card.classList.contains('classroom-expanded'))&&wrap.clientHeight>0)baseWidth=Math.min(baseWidth,wrap.clientHeight*16/9);
+ if(card&&(document.fullscreenElement===card||card.classList.contains('classroom-expanded'))&&wrap.clientHeight>0)baseWidth=Math.min(baseWidth,wrap.clientHeight*SECTION_WIDTH/BH);
  baseWidth=Math.max(320,baseWidth);const scale=baseWidth/SECTION_WIDTH;
  canvas.style.width=(baseWidth*(BW/SECTION_WIDTH))+'px';canvas.style.height=(BH*scale)+'px';
 }
@@ -340,7 +340,7 @@ async function plotGraphPanel(){
 
 function initMboinekiClassroomBoard(){
  canvas=el('whiteboardCanvas');if(!canvas)return;ctx=canvas.getContext('2d');stage=el('classroomResourceStage');if(!ctx)return;
- buildToolbar();buildDocumentEditor();buildGraphPanel();buildParticipantsPanel();syncCanvasDisplaySize();render();canvas.tabIndex=0;canvas.onpointerdown=pointerDown;canvas.onpointermove=pointerMove;canvas.onpointerup=pointerUp;canvas.onpointercancel=pointerUp;canvas.onlostpointercapture=pointerUp;
+ canvas.width=BW;canvas.height=BH;ctx=canvas.getContext('2d');buildToolbar();buildGraphPanel();buildParticipantsPanel();syncCanvasDisplaySize();render();canvas.tabIndex=0;canvas.onpointerdown=pointerDown;canvas.onpointermove=pointerMove;canvas.onpointerup=pointerUp;canvas.onpointercancel=pointerUp;canvas.onlostpointercapture=pointerUp;
  canvas.addEventListener('paste',handleBoardPaste);canvas.addEventListener('copy',handleBoardCopy);canvas.addEventListener('keydown',handleBoardKeys);
  window.addEventListener('resize',syncCanvasDisplaySize);initBoardExpansion();initRealtime();initMapControls();renderParticipants();
  setStatus('Collaborative board ready: tutor and learners can work together');
