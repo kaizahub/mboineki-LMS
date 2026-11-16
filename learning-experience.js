@@ -86,7 +86,7 @@
     if(!selected)return;
     const row=rows.find(r=>r.learner_id===selected.trim());if(!row){toast("That learner ID was not found in this activity.","err");return;}
     const grade=window.prompt("Enter grade (0 to maximum):",row.grade??"");if(grade===null)return;
-    const feedback=window.prompt("Feedback for learner:",row.feedback||"")??row.feedback||"";
+    const feedback=window.prompt("Feedback for learner:",row.feedback||"")??(row.feedback||"");
     const {error}=await sb().from("learning_activity_submissions").update({grade:Number(grade),feedback,status:"GRADED",graded_by:profile().id,graded_at:new Date().toISOString()}).eq("id",row.id);
     if(error)throw error;toast("Submission graded.");await refresh();
   }
