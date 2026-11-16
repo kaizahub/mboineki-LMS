@@ -128,8 +128,7 @@ with check (
 drop policy if exists learning_activities_delete on public.learning_activities;
 create policy learning_activities_delete on public.learning_activities for delete to authenticated
 using (
-  created_by=auth.uid()
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
+  exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activities.school_id and p.status='ACTIVE' and p.platform_role='SCHOOL_ADMIN')
 );
 
