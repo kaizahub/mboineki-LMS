@@ -71,13 +71,13 @@
   }
   async function submit(activityId){
     const activity=activities.find(a=>a.id===activityId);if(!activity)return;
-    const textValue=window.prompt("Enter your response or submission. You can submit again to update it:");if(textValue===null)return;
-    const {error}=await sb().from("learning_activity_submissions").upsert({activity_id:activityId,school_id:schoolId(),learner_id:profile().id,response_text:textValue,status:"SUBMITTED",submitted_at:new Date().toISOString()},{onConflict:"activity_id,learner_id"});
+    const textValue=window.prompt("Enter your response or submission. This activity currently accepts one recorded attempt:");if(textValue===null)return;
+    const {error}=await sb().from("learning_activity_submissions").insert({activity_id:activityId,school_id:schoolId(),learner_id:profile().id,response_text:textValue,status:"SUBMITTED",submitted_at:new Date().toISOString()});
     if(error)throw error;toast("Your submission has been recorded.");
   }
   async function complete(activityId){
-    const {error}=await sb().from("learning_activity_completions").upsert({activity_id:activityId,school_id:schoolId(),learner_id:profile().id},{onConflict:"activity_id,learner_id"});
-    if(error)throw error;toast("Activity marked as complete.");
+    const {error}=await sb().from("learning_activity_completions").insert({activity_id:activityId,school_id:schoolId(),learner_id:profile().id});
+    if(error&&error.code!=="23505")throw error;toast(error?"This activity is already marked complete.":"Activity marked as complete.");
   }
   async function submissions(activityId){
     const rows=await query("learning_activity_submissions","id,learner_id,response_text,status,grade,feedback,submitted_at",q=>q.eq("activity_id",activityId).order("submitted_at",{ascending:false}).limit(300));
