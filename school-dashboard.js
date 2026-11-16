@@ -209,7 +209,6 @@
       const updatedText = latest ? new Date(latest).toLocaleDateString() : "No lesson updates yet";
       const adminShortcuts = previewProfile ? '<div class="sd-empty">Read-only account dashboard preview. Account actions remain available through the Master Management Portal; no action will run as the selected user.</div>' : [
         shortcut("📚","Curriculum","Browse levels, classes and lessons","window.schoolDashboardOpenCurriculum()"),
-        shortcut("🎓","Learning Experience","Activities, assignments, peer feedback, forums and academic events","window.openLearningExperienceWorkspace()"),
         shortcut("🧪","Digital Learning Spaces","Open the school library and laboratories","window.openLearningSpacesPortal?.()"),
         (isMaster() || window.isSchoolAdmin?.() || can("manage_learners") || can("admit_learners"))
           ? shortcut("👥","School accounts","Learners, teachers and administrators","window.openTenantManagementPortal?.('users')")
