@@ -152,8 +152,8 @@
     const assign = byId("livekitRosterAssign");
     if (assign) assign.disabled = live.rosterBusy || !select || ![...select.selectedOptions].some(option => option.value);
   }
-  async function loadRoomRoster() {
-    if (!canModerateClass() || live.rosterBusy) return;
+  async function loadRoomRoster(force = false) {
+    if (!canModerateClass() || (live.rosterBusy && !force)) return;
     const status = byId("livekitRosterStatus");
     if (status) status.textContent = "Loading learners for " + currentRoomCode() + "…";
     try {
@@ -178,7 +178,7 @@
     try {
       const result = await callRoomRoster("assign", { member_ids: memberIds });
       notify(result.message || "Learners assigned to this room.");
-      await loadRoomRoster();
+      await loadRoomRoster(true);
     } catch (error) {
       console.error("Assign classroom learners failed:", error);
       notify(error.message || "Could not assign learners.", true);
@@ -194,7 +194,7 @@
     try {
       const result = await callRoomRoster("remove", { member_id: memberId });
       notify(result.message || "Learner removed from this room.");
-      await loadRoomRoster();
+      await loadRoomRoster(true);
     } catch (error) {
       console.error("Remove classroom learner failed:", error);
       notify(error.message || "Could not remove learner.", true);
