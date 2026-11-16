@@ -47,7 +47,7 @@ jobs:
           const html = fs.readFileSync('index.html', 'utf8');
           const legacy = html.indexOf('classroom-media.js?v=20261116-full-duplex-media-1');
           const sdk = html.indexOf('livekit-client@2.24.1');
-          const adapter = html.indexOf('classroom-livekit.js?v=20261116-room-roster-1');
+          const adapter = html.indexOf('classroom-livekit.js?v=20261116-volume-controls-persistent-1');
           if (legacy < 0 || sdk < 0 || adapter < 0 || !(legacy < sdk && sdk < adapter)) {
             throw new Error('LiveKit SDK and adapter must load after the legacy classroom media layer.');
           }
@@ -79,6 +79,6 @@ jobs:
           for (const marker of ['livekitRoomRoster', 'Assign selected learners', 'classroom-room-members', 'removeRoomLearner']) {
             if (!adapterSource.includes(marker)) throw new Error('Missing global room assignment UI: ' + marker);
           }
-          if (!html.includes('classroom-livekit.js?v=20261116-room-roster-1')) throw new Error('Live Studio room roster cache version is missing.');
+          if (!html.includes('classroom-livekit.js?v=20261116-volume-controls-persistent-1')) throw new Error('Live Studio room roster cache version is missing.');
           console.log('LiveKit and secure classroom room assignment checks passed.');
           NODE
