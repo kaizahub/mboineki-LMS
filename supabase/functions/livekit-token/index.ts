@@ -3,9 +3,21 @@ import { AccessToken } from "npm:livekit-server-sdk@2.19.3";
 import { TrackSource } from "npm:@livekit/protocol@1.53.0";
 
 const corsHeaders = {
+  // This endpoint uses bearer-token authentication, not cookies, so wildcard origin is safe here.
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": [
+    "authorization",
+    "x-client-info",
+    "apikey",
+    "content-type",
+    "x-supabase-api-version",
+    "x-supabase-client-platform",
+    "x-supabase-client-version",
+    "x-supabase-client-runtime",
+    "x-supabase-client-runtime-version"
+  ].join(", "),
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Max-Age": "86400",
   "Vary": "Origin"
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
@@ -17,7 +29,11 @@ const cleanRoomCode = (value: unknown) => {
 };
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  // Supabase's gateway must allow verify_jwt=false for this function so OPTIONS
+  // reaches this handler without requiring an Authorization token.
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
   if (req.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
