@@ -121,7 +121,10 @@
   async function saveActivity(form){
     const d=new FormData(form),sid=schoolId(),resourceUrl=String(d.get("resource_url")||"").trim();
     if(resourceUrl&&!/^https?:\/\//i.test(resourceUrl))throw new Error("Resource links must use HTTPS or HTTP.");
-    const questions=parseQuestions(d.get("questions_json")),rubric=parseRubric(d.get("rubric_text"));
+    const questions=parseQuestions(d.get("questions_json")),rubric=parseRubric(d.get("rubric_text")),maxGrade=Number(d.get("max_grade")||0);
+    if((questions.length||rubric.length)&&maxGrade<=0)throw new Error("Set a positive maximum grade when adding questions or a scoring rubric.");
+    if(questions.reduce((sum,q)=>sum+q.points,0)>maxGrade)throw new Error("The objective-question points exceed the activity maximum grade.");
+    if(rubric.reduce((sum,r)=>sum+r.max_points,0)>maxGrade)throw new Error("The rubric points exceed the activity maximum grade.");
     const publicQuestions=questions.map(({correct_answer,...q})=>q);
     const payload={school_id:sid,title:String(d.get("title")||"").trim(),activity_type:d.get("activity_type"),description:String(d.get("description")||""),resource_url:resourceUrl||null,due_at:d.get("due_at")?new Date(d.get("due_at")).toISOString():null,max_grade:Number(d.get("max_grade")||0),settings:{questions:publicQuestions,rubric},status:d.get("publish")==="on"?"PUBLISHED":"DRAFT",created_by:profile().id};
     const {data:activity,error}=await sb().from("learning_activities").insert(payload).select("id").single();if(error)throw error;
