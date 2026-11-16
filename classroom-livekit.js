@@ -39,9 +39,11 @@
   }
   function ensureControls() {
     ensureStyles();
-    const localTile = byId("localVideo")?.closest(".peer-video");
-    const videoGrid = localTile?.closest(".video-grid");
-    if (!localTile || !videoGrid) return;
+    // The audio panel belongs to the Live Studio surface, not to the video grid.
+    // This keeps controls visible immediately below the room selector, even before
+    // local camera tiles or remote participants are available.
+    const mount = byId("livekitControlsMount");
+    if (!mount) return;
     let panel = byId("classroomLiveKitControls");
     if (!panel) {
       panel = document.createElement("section");
@@ -49,7 +51,7 @@
       panel.className = "classroom-livekit-controls";
       panel.setAttribute("aria-label", "Classroom audio and microphone controls");
       panel.innerHTML = '<div class="classroom-livekit-audio-heading"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg><h3>Classroom audio controls</h3></div><div class="classroom-livekit-actions"><button type="button" class="btn primary" id="livekitMicToggle" aria-pressed="false"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3m-4 0h8"/></svg><span>Unmute microphone</span></button><button type="button" class="btn" id="livekitAudioToggle"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg><span>Enable classroom audio</span></button><label class="small">Speaker device <select id="livekitAudioOutput" aria-label="Choose speaker output"><option value="default">System default</option></select></label></div><p id="livekitMediaStatus" class="muted small" role="status">Connecting to classroom media…</p><label class="classroom-livekit-master-volume"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg><strong>My classroom volume</strong><input id="livekitMasterVolume" type="range" min="0" max="100" value="100" aria-label="My classroom playback volume"><span class="classroom-livekit-volume-value" id="livekitMasterVolumeValue">100%</span></label><section class="classroom-livekit-participants"><div class="classroom-livekit-participants-heading"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg><strong>Participants and microphone controls</strong></div><div class="classroom-livekit-actions"><button type="button" class="btn warn hidden" id="livekitMuteAll"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M4 4l16 16"/></svg><span>Mute all learners</span></button><button type="button" class="btn success hidden" id="livekitUnmuteAll"><svg class="audio-control-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 19v3m-4 0h8"/></svg><span>Allow all learners to speak</span></button></div><div id="livekitParticipantList" aria-live="polite"><p class="muted small">Participant volume sliders and microphone buttons appear when learners join.</p></div></section>';
-      videoGrid.appendChild(panel);
+      mount.appendChild(panel);
       byId("livekitMicToggle").addEventListener("click", toggleMicrophone);
       byId("livekitAudioToggle").addEventListener("click", enableRemoteAudio);
       byId("livekitAudioOutput").addEventListener("change", chooseAudioOutput);
@@ -61,8 +63,8 @@
       });
       byId("livekitMuteAll").addEventListener("click", () => moderateParticipants("mute_all"));
       byId("livekitUnmuteAll").addEventListener("click", () => moderateParticipants("unmute_all"));
-    } else if (panel.parentElement !== videoGrid) {
-      videoGrid.appendChild(panel);
+    } else if (panel.parentElement !== mount) {
+      mount.appendChild(panel);
     }
     panel.classList.remove("hidden");
     updateControls();
