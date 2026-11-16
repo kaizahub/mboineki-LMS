@@ -60,7 +60,7 @@ BEGIN
   IF NOT actor_is_master THEN
     IF actor_record.platform_role <> 'SCHOOL_ADMIN'
        OR actor_record.role <> 'ADMIN'
-       OR coalesce((actor_record.permissions ->> 'manage_activity_logs')::boolean, false) IS NOT TRUE THEN
+       OR (actor_record.permissions -> 'manage_activity_logs') IS DISTINCT FROM 'true'::jsonb THEN
       RAISE EXCEPTION 'The Master Super Admin has not delegated activity-log management to this account.'
         USING ERRCODE = '42501';
     END IF;
