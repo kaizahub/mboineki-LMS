@@ -1,0 +1,54 @@
+name: LiveKit Classroom Validation
+
+on:
+  push:
+    branches: [main, feature/livekit-sfu-classroom-media]
+    paths:
+      - "classroom-livekit.js"
+      - "index.html"
+      - "supabase/functions/livekit-token/**"
+      - "supabase/config.toml"
+      - ".github/workflows/livekit-validation.yml"
+  pull_request:
+    paths:
+      - "classroom-livekit.js"
+      - "index.html"
+      - "supabase/functions/livekit-token/**"
+      - "supabase/config.toml"
+      - ".github/workflows/livekit-validation.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check browser integration syntax
+        run: node --check classroom-livekit.js
+      - name: Type-check secure token function
+        run: deno check supabase/functions/livekit-token/index.ts
+      - name: Confirm the LMS loads the SFU adapter after the legacy media layer
+        run: |
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const legacy = html.indexOf('classroom-media.js?v=20261116-full-duplex-media-1');
+          const sdk = html.indexOf('livekit-client@2.24.1');
+          const adapter = html.indexOf('classroom-livekit.js?v=20261116-sfu-1');
+          if (legacy < 0 || sdk < 0 || adapter < 0 || !(legacy < sdk && sdk < adapter)) {
+            throw new Error('LiveKit SDK and adapter must load after the legacy classroom media layer.');
+          }
+          const tokenFunction = fs.readFileSync('supabase/functions/livekit-token/index.ts', 'utf8');
+          for (const secret of ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET']) {
+            if (!tokenFunction.includes(secret)) throw new Error('Missing expected server secret reference: ' + secret);
+          }
+          if (tokenFunction.includes('LIVEKIT_API_SECRET = "') || tokenFunction.includes('LIVEKIT_API_SECRET: "')) {
+            throw new Error('A LiveKit API secret must never be hard-coded.');
+          }
+          console.log('LiveKit integration wiring and secret-handling checks passed.');
+          NODE
