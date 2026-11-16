@@ -291,7 +291,7 @@
               <div><label>Contact email (optional)</label><input id="tenantSchoolEmail" type="email" placeholder="school@example.com"></div>
             </div>
             <div class="grid">
-              <div><label>School URL identifier (optional)</label><input id="tenantSchoolSlug" placeholder="green-valley-secondary"></div>
+              <div><label>School URL identifier (optional — not the website address)</label><input id="tenantSchoolSlug" placeholder="Leave blank to use the school name" autocomplete="off"><p class="small muted">Leave this blank to generate an identifier from the school name. Do not enter a website address or domain here; this field is only for the school's internal URL identifier.</p></div>
               <div><label>First school administrator name</label><input id="tenantFirstAdminName" placeholder="Administrator full name"></div>
             </div>
             <label>First school administrator email (optional)</label>
@@ -299,7 +299,7 @@
             <label>Temporary password for first administrator</label>
             <input id="tenantFirstAdminPassword" type="password" minlength="8" autocomplete="new-password">
             <p class="small muted">If an administrator email is supplied, an invitation will be sent after the school is created.</p>
-            <button class="btn primary" type="submit">Create school</button>
+            <button class="btn primary" id="tenantCreateSchoolButton" type="submit">Create school</button>
           </form>
         </section>` : "";
 
@@ -414,14 +414,20 @@
     const adminName = document.getElementById("tenantFirstAdminName").value.trim();
     const adminEmail = document.getElementById("tenantFirstAdminEmail").value.trim();
     const adminPassword = document.getElementById("tenantFirstAdminPassword").value;
+    const submitButton = event.submitter || event.currentTarget.querySelector('button[type="submit"]');
+    if (slug && /(?:https?:\/\/|www\.|[a-z0-9-]+\.[a-z]{2,}(?:\/|$))/i.test(slug)) {
+      return toast("Enter only a short school URL identifier, not a website address. Leave this field blank to generate it from the school name.", "err");
+    }
     if (adminEmail && adminPassword.length < 8) return toast("Provide a temporary password of at least 8 characters for the first administrator.", "err");
     if (adminEmail && !adminName) return toast("Enter the first administrator name or leave the email blank.", "err");
+    let createdSchool = null;
+    if (submitButton) { submitButton.disabled = true; submitButton.textContent = "Creating school…"; }
     try {
       const result = await invokeTenant("create_school", { name, slug, contact_email: contactEmail });
       // The tenant-admin function must return { school: { id, ... } }.
       // Validate its response before reading school.id so a stale/mismatched
       // Edge Function deployment produces an actionable message, not a crash.
-      const createdSchool = result?.school;
+      createdSchool = result?.school;
       if (!createdSchool || typeof createdSchool.id !== "string" || !createdSchool.id.trim()) {
         console.error("Unexpected create_school response; expected { school: { id } }.", {
           response: result,
@@ -443,10 +449,20 @@
           role: "SCHOOL_ADMIN", permissions: DEFAULT_ADMIN_PERMISSIONS, temporary_password: adminPassword
         });
       }
-      toast(adminEmail ? "School created and administrator invitation sent." : "School created successfully.");
       await openTenantManagementPortal("overview");
+      toast(adminEmail
+        ? `${createdSchool.name || name} was created successfully. The school administrator account was also created.`
+        : `${createdSchool.name || name} was created successfully.`);
     } catch (error) {
-      toast(error.message || "Could not create the school.", "err");
+      if (createdSchool) {
+        try { await openTenantManagementPortal("overview"); } catch (refreshError) { console.error("Could not refresh the school portal:", refreshError); }
+        toast(`${createdSchool.name || name} was created, but the next step failed: ${error.message || "Unknown error"}. Do not create the school again; manage the administrator separately.`, "err");
+      } else {
+        toast(error.message || "Could not create the school.", "err");
+      }
+    } finally {
+      const currentButton = document.getElementById("tenantCreateSchoolButton");
+      if (currentButton) { currentButton.disabled = false; currentButton.textContent = "Create school"; }
     }
   };
 
