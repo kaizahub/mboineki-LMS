@@ -332,6 +332,9 @@ begin
   end if;
 
   if new.graded_by is not null then
+    if auth.uid() is not null and new.graded_by <> auth.uid() then
+      raise exception 'The grader must be the authenticated user performing the grading action.';
+    end if;
     select school_id, platform_role, role
       into grader_school, grader_platform_role, grader_role
       from public.profiles
@@ -405,7 +408,7 @@ begin
   select school_id, status, platform_role into author_school, author_status, author_platform_role
     from public.profiles where id = new.author_id;
 
-  if author_status <> 'ACTIVE' or not (
+  if not found or author_status is distinct from 'ACTIVE' or not (
        author_platform_role = 'MASTER_SUPER_ADMIN'
        or author_school is not distinct from new.school_id
      ) then
