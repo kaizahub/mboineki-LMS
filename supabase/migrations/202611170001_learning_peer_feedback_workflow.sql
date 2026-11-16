@@ -109,6 +109,7 @@ create policy learning_peer_feedback_insert on public.learning_peer_feedback
     where target.id=learning_peer_feedback.submission_id
       and target.activity_id=learning_peer_feedback.activity_id
       and target.school_id=learning_peer_feedback.school_id
+      and target.status in ('SUBMITTED','GRADED')
       and (learning_peer_feedback.feedback_type='TUTOR' or target.learner_id<>auth.uid()))
   and (
    feedback_type='TUTOR'
