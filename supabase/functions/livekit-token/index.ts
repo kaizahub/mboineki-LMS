@@ -147,11 +147,17 @@ Deno.serve(async (req: Request) => {
     const { count: assignedCount, error: rosterCountError } = await admin
       .from("classroom_room_assignments").select("id", { count: "exact", head: true })
       .eq("school_id", schoolId).eq("room_code", roomCode);
-    if (rosterCountError) {
+    if (rosterCountError && ["42P01", "PGRST205"].includes(String(rosterCountError.code || ""))) {
+      // Keep pre-migration rooms working during rollout. The room assignment
+      // Edge Function will clearly report that the migration is still required.
+      console.warn("Classroom room roster table is not installed yet; preserving open-room access.", {
+        code: rosterCountError.code
+      });
+    } else if (rosterCountError) {
       console.error("Classroom room roster verification failed:", rosterCountError);
       return json({ error: "Could not verify this classroom's learner access. Contact your teacher or school administrator." }, 500);
     }
-    if ((assignedCount || 0) > 0) {
+    if (!rosterCountError && (assignedCount || 0) > 0) {
       const { data: assignment, error: assignmentError } = await admin
         .from("classroom_room_assignments").select("id")
         .eq("school_id", schoolId).eq("room_code", roomCode).eq("member_id", actor.id).maybeSingle();
