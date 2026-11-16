@@ -272,9 +272,29 @@ Enter a file ID to open/download it, or leave blank to continue grading.");if(fi
     document.addEventListener("DOMContentLoaded",installButton,{once:true});
   }
   function installButton(){
-    const row=$("liveStudioButton")?.parentElement;if(!row||$("learningExperienceButton"))return;
-    const button=document.createElement("button");button.id="learningExperienceButton";button.type="button";button.className="btn primary";button.textContent="📚 Learning Experience";button.addEventListener("click",()=>{if(!canUse())return toast("Your account must be active and assigned to a school workspace.","err");refresh();});row.insertBefore(button,$("roleBadge")||null);
+    const anchor=$("roleBadge");
+    const row=(anchor&&anchor.parentElement)||$("liveStudioButton")?.parentElement||document.querySelector(".banner .row");
+    if(!row)return false;
+    let button=$("learningExperienceButton");
+    if(!button){
+      button=document.createElement("button");
+      button.id="learningExperienceButton";
+      button.type="button";
+      button.className="btn primary";
+      button.textContent="📚 Learning Experience";
+      button.addEventListener("click",()=>{
+        if(!canUse())return toast("Your account must be active and assigned to a school workspace.","err");
+        refresh();
+      });
+      if(anchor&&anchor.parentElement===row)row.insertBefore(button,anchor);
+      else row.appendChild(button);
+    }
+    button.hidden=false;
+    button.classList.remove("hidden");
+    button.style.removeProperty("display");
+    return true;
   }
+  window.openLearningExperienceWorkspace=()=>{if(!canUse())return toast("Your account must be active and assigned to a school workspace.","err");const button=$("learningExperienceButton");if(button)button.classList.add("active");const dashboard=$("schoolDashboardButton");if(dashboard)dashboard.classList.remove("active");refresh();};
   window.learningExperienceTab=tab=>{if(!["activities","discussions","peer-review","calendar"].includes(tab))return;activeTab=tab;render();};
   window.learningExperienceComplete=id=>complete(id).catch(e=>toast(e.message,"err"));
   window.learningExperienceSubmissions=id=>submissions(id).catch(e=>toast(e.message,"err"));
