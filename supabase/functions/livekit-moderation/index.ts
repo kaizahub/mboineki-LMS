@@ -81,6 +81,10 @@ Deno.serve(async (req: Request) => {
   const roomService = new RoomServiceClient(host, livekitApiKey, livekitApiSecret);
   try {
     const participants = await roomService.listParticipants(roomName);
+    const actorIdentityPrefix = "u-" + actor.id.replace(/-/g, "").slice(0, 12) + "-";
+    if (!participants.some(participant => participant.identity.startsWith(actorIdentityPrefix))) {
+      return json({ error: "Join this classroom as a tutor or administrator before moderating its learners." }, 403);
+    }
     const targets = action.endsWith("_all")
       ? participants.filter(participant => getRole(participant) === "STUDENT")
       : participants.filter(participant => participant.identity === String(body.identity || ""));
