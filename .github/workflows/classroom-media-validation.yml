@@ -1,0 +1,31 @@
+name: Classroom Media Validation
+
+on:
+  pull_request:
+    paths:
+      - "classroom-media.js"
+      - "index.html"
+      - ".github/workflows/classroom-media-validation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "classroom-media.js"
+      - "index.html"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate classroom media JavaScript syntax
+        run: node --check classroom-media.js
+      - name: Validate classroom media is loaded globally
+        run: grep -q 'src="classroom-media.js' index.html
