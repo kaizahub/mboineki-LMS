@@ -86,7 +86,7 @@
 
   function roomRosterEndpoint() {
     const config = window.APP_CONFIG || {};
-    return String(config.SUPABASE_URL || "").replace(/\\/$/, "") + "/functions/v1/classroom-room-members";
+    return String(config.SUPABASE_URL || "").replace(/\/$/, "") + "/functions/v1/classroom-room-members";
   }
   async function callRoomRoster(action, extra = {}) {
     const sessionResult = await sb.auth.getSession();
