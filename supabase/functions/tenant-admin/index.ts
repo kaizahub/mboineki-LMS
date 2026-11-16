@@ -357,7 +357,7 @@ Deno.serve(async (req: Request) => {
     if (!isMaster) return json({ error: "Only the Master Super Admin can change a school's status." }, 403);
     const schoolId = String(body.school_id || "");
     const status = String(body.status || "").toUpperCase();
-    if (!schoolId || !["ACTIVE", "PAUSED", "SUSPENDED"].includes(status)) return json({ error: "A valid school and status are required." }, 400);
+    if (!schoolId || !["ACTIVE", "DISABLED", "PAUSED", "SUSPENDED"].includes(status)) return json({ error: "A valid school and status are required." }, 400);
     const { data: updatedSchool, error } = await admin.from("schools")
       .update({ status, updated_at: new Date().toISOString() })
       .eq("id", schoolId).select("id").maybeSingle();
@@ -365,6 +365,26 @@ Deno.serve(async (req: Request) => {
     if (!updatedSchool) return json({ error: "The selected school was not found." }, 404);
     await audit(schoolId, "school.status_changed", schoolId, { status });
     return json({ success: true, status });
+  }
+
+  if (action === "delete_school") {
+    if (!isMaster) return json({ error: "Only the Master Super Admin can delete or archive schools." }, 403);
+    const schoolId = String(body.school_id || "");
+    if (!schoolId) return json({ error: "Select a school to delete." }, 400);
+    const { data: target, error: lookupError } = await admin.from("schools")
+      .select("id,name,slug,status").eq("id", schoolId).maybeSingle();
+    if (lookupError || !target) return json({ error: "The selected school was not found." }, 404);
+    if (target.status === "DELETED") return json({ success: true, status: "DELETED", already_deleted: true });
+    const { data: updated, error } = await admin.from("schools")
+      .update({ status: "DELETED", updated_at: new Date().toISOString() })
+      .eq("id", schoolId).select("id").maybeSingle();
+    if (error) return json({ error: error.message }, 400);
+    if (!updated) return json({ error: "The selected school was not found." }, 404);
+    await audit(schoolId, "school.deleted_archived", schoolId, {
+      name: target.name, slug: target.slug, previous_status: target.status,
+      deletion_mode: "SOFT_DELETE_DATA_PRESERVED"
+    });
+    return json({ success: true, status: "DELETED", data_preserved: true });
   }
 
   if (action === "update_school_dashboard_settings") {

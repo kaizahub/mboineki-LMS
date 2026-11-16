@@ -204,8 +204,11 @@
     try {
       const [schools, profiles] = await Promise.all([loadSchools(), loadProfiles()]);
       const schoolMap = new Map(schools.map(s => [s.id, s]));
-      const selectedSchoolId = master() ? (state.activeSchoolId || schools[0]?.id || "") : state.profile.school_id;
-      if (master() && !state.activeSchoolId && selectedSchoolId) state.activeSchoolId = selectedSchoolId;
+      const firstActiveSchoolId = schools.find(s => s.status === "ACTIVE")?.id || "";
+      const selectedSchoolId = master()
+        ? (schools.some(s => s.id === state.activeSchoolId && s.status === "ACTIVE") ? state.activeSchoolId : firstActiveSchoolId)
+        : state.profile.school_id;
+      if (master() && state.activeSchoolId !== selectedSchoolId) state.activeSchoolId = selectedSchoolId;
       const selectedSchool = schoolMap.get(selectedSchoolId);
       let auditRows = [];
       if (master() || can("view_reports")) {
@@ -223,7 +226,8 @@
         else if (profile.platform_role === "SCHOOL_ADMIN") out[profile.school_id].admins++;
         return out;
       }, {});
-      const schoolOptions = master() ? schools.map(s =>
+      const availableSchools = schools.filter(s => s.status === "ACTIVE");
+      const schoolOptions = master() ? availableSchools.map(s =>
         `<option value="${escHtml(s.id)}" ${s.id === selectedSchoolId ? "selected" : ""}>${escHtml(s.name)}</option>`
       ).join("") : `<option value="${escHtml(state.profile.school_id)}">${escHtml(selectedSchool?.name || "My school")}</option>`;
 
@@ -243,10 +247,14 @@
                 <div class="row wrap">
                   <button class="btn" type="button" onclick="tenantOpenAdminInvite('${escHtml(s.id)}')">Add admin</button>
                   <label class="btn" style="cursor:pointer">Upload logo<input type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="tenantUploadSchoolLogo('${escHtml(s.id)}',this.files[0])"></label>
-                  <button class="btn ${s.status === "ACTIVE" ? "danger" : "success"}" type="button"
-                    onclick="tenantSetSchoolStatus('${escHtml(s.id)}','${s.status === "ACTIVE" ? "PAUSED" : "ACTIVE"}')">
-                    ${s.status === "ACTIVE" ? "Pause" : "Activate"}
-                  </button>
+                  ${s.status === "DELETED" ? `
+                    <button class="btn success" type="button" onclick="tenantSetSchoolStatus('${escHtml(s.id)}','ACTIVE')">Restore school</button>
+                  ` : `
+                    ${s.status !== "ACTIVE" ? `<button class="btn success" type="button" onclick="tenantSetSchoolStatus('${escHtml(s.id)}','ACTIVE')">Enable</button>` : ""}
+                    ${s.status !== "DISABLED" ? `<button class="btn warn" type="button" onclick="tenantSetSchoolStatus('${escHtml(s.id)}','DISABLED')">Disable</button>` : ""}
+                    ${s.status !== "SUSPENDED" ? `<button class="btn danger" type="button" onclick="tenantSetSchoolStatus('${escHtml(s.id)}','SUSPENDED')">Suspend</button>` : ""}
+                    <button class="btn danger" type="button" onclick="tenantDeleteSchool('${escHtml(s.id)}','${escHtml(s.name)}')">Delete</button>
+                  `}
                 </div>
               </div>`;
             }).join("") || '<p class="muted">No schools have been created yet.</p>'}
@@ -365,7 +373,7 @@
           <h3>Current school workspace</h3>
           <label>Select the school whose lessons you want to manage</label>
           <select id="tenantActiveSchool" onchange="tenantSelectSchool(this.value)">
-            ${schools.map(s => `<option value="${escHtml(s.id)}" ${s.id === selectedSchoolId ? "selected" : ""}>${escHtml(s.name)}</option>`).join("")}
+            ${availableSchools.map(s => `<option value="${escHtml(s.id)}" ${s.id === selectedSchoolId ? "selected" : ""}>${escHtml(s.name)}</option>`).join("") || '<option value="">No active schools available</option>'}
           </select>
           <p class="small muted">Changing this selection sets the destination for new lessons created by the Master Super Admin. It does not move existing lessons.</p>
         </section>` : ""}
@@ -570,11 +578,31 @@
   };
 
   window.tenantSetSchoolStatus = async (schoolId, status) => {
+    if (!master()) return toast("Only the Master Super Admin can change school status.", "err");
+    const labels = { ACTIVE: "enable", DISABLED: "disable", PAUSED: "pause", SUSPENDED: "suspend" };
+    const action = labels[String(status).toUpperCase()];
+    if (!action) return toast("Choose a valid school action.", "err");
+    if (status !== "ACTIVE" && !window.confirm("Are you sure you want to " + action + " this school? Its records will be preserved, but school users will lose access until it is enabled again.")) return;
     try {
       await invokeTenant("set_school_status", { school_id: schoolId, status });
-      toast("School status changed to " + status + ".");
+      toast("School " + action + "d successfully.");
+      if (state.activeSchoolId === schoolId && status !== "ACTIVE") state.activeSchoolId = null;
       await openTenantManagementPortal("overview");
     } catch (error) { toast(error.message || "Could not change school status.", "err"); }
+  };
+
+  window.tenantDeleteSchool = async (schoolId, schoolName) => {
+    if (!master()) return toast("Only the Master Super Admin can delete a school.", "err");
+    const confirmed = window.confirm(
+      "Delete " + schoolName + "? This is a safe archive, not a permanent data erasure. All learners, staff, lessons, resources and records will be retained, but nobody in the school will be able to access them. You can restore the school later."
+    );
+    if (!confirmed) return;
+    try {
+      await invokeTenant("delete_school", { school_id: schoolId });
+      if (state.activeSchoolId === schoolId) state.activeSchoolId = null;
+      toast("School archived. Its data has been preserved and can be restored.");
+      await openTenantManagementPortal("overview");
+    } catch (error) { toast(error.message || "Could not archive this school.", "err"); }
   };
 
   window.tenantEditPermissions = async userId => {
