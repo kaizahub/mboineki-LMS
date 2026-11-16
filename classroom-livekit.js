@@ -15,7 +15,8 @@
   const byId = id => document.getElementById(id);
   const live = {
     room: null, connecting: false, disconnecting: false, audioEnabled: false, usingLegacy: false,
-    remoteAudio: new Set(), remoteVideo: new Map(), sessionId: null,
+    remoteAudio: new Set(), remoteAudioByParticipant: new Map(), participantVolumes: new Map(), masterVolume: 1,
+    remoteVideo: new Map(), sessionId: null, moderationBusy: false,
     permissions: { microphone: false, screen: false }
   };
   const notify = (message, error = false) => {
@@ -33,7 +34,7 @@
     if (byId("classroomLiveKitStyles")) return;
     const style = document.createElement("style");
     style.id = "classroomLiveKitStyles";
-    style.textContent = ".classroom-livekit-controls{margin:12px 0;padding:12px;border:1px solid var(--line,#49345f);border-radius:12px;background:var(--surface3,#1b1028)}.classroom-livekit-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.classroom-livekit-controls select{max-width:230px;min-width:150px}.classroom-livekit-remote-audio{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}.classroom-livekit-tile{position:relative;min-width:0;background:#000;border-radius:10px;overflow:hidden;min-height:160px}.classroom-livekit-tile video{display:block;width:100%;height:auto;min-height:160px;max-height:70vh;object-fit:contain;background:#000}.classroom-livekit-label{position:absolute;left:8px;bottom:8px;background:#000b;color:#fff;padding:4px 7px;border-radius:6px;font-size:11px}@media(max-width:600px){.classroom-livekit-actions{display:grid;grid-template-columns:1fr}.classroom-livekit-actions button,.classroom-livekit-actions select{width:100%;max-width:none}}";
+    style.textContent = ".classroom-livekit-controls{margin:12px 0;padding:12px;border:1px solid var(--line,#49345f);border-radius:12px;background:var(--surface3,#1b1028)}.classroom-livekit-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.classroom-livekit-controls select{max-width:230px;min-width:150px}.classroom-livekit-remote-audio{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}.classroom-livekit-participants{margin-top:14px;border-top:1px solid var(--line,#49345f);padding-top:12px}.classroom-livekit-participant{display:grid;grid-template-columns:minmax(110px,1fr) minmax(100px,180px) auto;gap:9px;align-items:center;padding:9px 0;border-bottom:1px solid #49345f88}.classroom-livekit-participant input[type=range]{width:100%;padding:0}.classroom-livekit-participant-name{min-width:0;overflow-wrap:anywhere}.classroom-livekit-participant-actions{display:flex;gap:5px;flex-wrap:wrap}.classroom-livekit-participant-actions button{padding:6px 9px;font-size:12px}.classroom-livekit-master-volume{display:flex;align-items:center;gap:10px;max-width:320px;margin-top:10px}.classroom-livekit-master-volume input{padding:0}.classroom-livekit-tile{position:relative;min-width:0;background:#000;border-radius:10px;overflow:hidden;min-height:160px}.classroom-livekit-tile video{display:block;width:100%;height:auto;min-height:160px;max-height:70vh;object-fit:contain;background:#000}.classroom-livekit-label{position:absolute;left:8px;bottom:8px;background:#000b;color:#fff;padding:4px 7px;border-radius:6px;font-size:11px}@media(max-width:700px){.classroom-livekit-actions{display:grid;grid-template-columns:1fr}.classroom-livekit-actions button,.classroom-livekit-actions select{width:100%;max-width:none}.classroom-livekit-participant{grid-template-columns:1fr 1fr}.classroom-livekit-participant-actions{grid-column:1/-1}}
     document.head.appendChild(style);
   }
   function ensureControls() {
@@ -44,14 +45,18 @@
       const panel = document.createElement("section");
       panel.id = "classroomLiveKitControls";
       panel.className = "classroom-livekit-controls";
-      panel.innerHTML = '<div class="classroom-livekit-actions"><button type="button" class="btn" id="livekitMicToggle" aria-pressed="false">Unmute microphone</button><button type="button" class="btn" id="livekitAudioToggle">Enable classroom audio</button><label class="small">Speaker output <select id="livekitAudioOutput" aria-label="Choose speaker output"><option value="default">System default</option></select></label></div><p id="livekitMediaStatus" class="muted small" role="status">Connecting to classroom media…</p>';
+      panel.innerHTML = '<div class="classroom-livekit-actions"><button type="button" class="btn" id="livekitMicToggle" aria-pressed="false">Unmute microphone</button><button type="button" class="btn" id="livekitAudioToggle">Enable classroom audio</button><label class="small">Speaker output <select id="livekitAudioOutput" aria-label="Choose speaker output"><option value="default">System default</option></select></label></div><p id="livekitMediaStatus" class="muted small" role="status">Connecting to classroom media…</p><section class="classroom-livekit-participants"><div class="classroom-livekit-actions"><strong>Class participants</strong><button type="button" class="btn warn hidden" id="livekitMuteAll">Mute all learners</button><button type="button" class="btn success hidden" id="livekitUnmuteAll">Allow all learners to speak</button></div><label class="classroom-livekit-master-volume">Classroom playback volume <input id="livekitMasterVolume" type="range" min="0" max="100" value="100" aria-label="Classroom playback volume"></label><div id="livekitParticipantList" aria-live="polite"><p class="muted small">Waiting for participants…</p></div></section>';
       localTile.appendChild(panel);
       byId("livekitMicToggle").addEventListener("click", toggleMicrophone);
       byId("livekitAudioToggle").addEventListener("click", enableRemoteAudio);
       byId("livekitAudioOutput").addEventListener("change", chooseAudioOutput);
+      byId("livekitMasterVolume").addEventListener("input", event => { live.masterVolume = Number(event.target.value) / 100; applyAllAudioVolumes(); });
+      byId("livekitMuteAll").addEventListener("click", () => moderateParticipants("mute_all"));
+      byId("livekitUnmuteAll").addEventListener("click", () => moderateParticipants("unmute_all"));
     }
     byId("classroomLiveKitControls")?.classList.remove("hidden");
     updateControls();
+    renderParticipantPanel();
     populateAudioOutputs();
   }
   function updateControls(message) {
@@ -67,6 +72,106 @@
     if (status) status.textContent = message || (live.room
       ? (enabled ? "Connected. Your microphone is live." : "Connected. Your microphone is muted; you can listen and unmute when ready.")
       : "Not connected to classroom media.");
+    renderParticipantPanel();
+  }
+  function canModerateClass() {
+    const role = String(state.profile?.role || "").toUpperCase();
+    const platformRole = String(state.profile?.platform_role || "").toUpperCase();
+    return role === "TUTOR" || (role === "ADMIN" && platformRole === "SCHOOL_ADMIN") || platformRole === "MASTER_SUPER_ADMIN";
+  }
+  function participantRole(participant) {
+    try { return String(JSON.parse(participant.metadata || "{}").role || "PARTICIPANT").toUpperCase(); }
+    catch { return "PARTICIPANT"; }
+  }
+  function applyAudioVolume(identity) {
+    const volume = live.masterVolume * (live.participantVolumes.get(identity) ?? 1);
+    (live.remoteAudioByParticipant.get(identity) || []).forEach(element => { element.volume = Math.max(0, Math.min(1, volume)); });
+  }
+  function applyAllAudioVolumes() {
+    for (const identity of live.remoteAudioByParticipant.keys()) applyAudioVolume(identity);
+  }
+  function renderParticipantPanel() {
+    const list = byId("livekitParticipantList");
+    if (!list) return;
+    const participants = live.room ? [...live.room.remoteParticipants.values()] : [];
+    const moderator = canModerateClass();
+    const muteAll = byId("livekitMuteAll");
+    const unmuteAll = byId("livekitUnmuteAll");
+    if (muteAll) muteAll.classList.toggle("hidden", !moderator || !participants.some(p => participantRole(p) === "STUDENT"));
+    if (unmuteAll) unmuteAll.classList.toggle("hidden", !moderator || !participants.some(p => participantRole(p) === "STUDENT"));
+    list.replaceChildren();
+    if (!participants.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted small";
+      empty.textContent = live.room ? "You are the first participant in this classroom." : "Participant controls appear when you join a LiveKit classroom.";
+      list.appendChild(empty);
+      return;
+    }
+    participants.sort((a, b) => participantLabel(a).localeCompare(participantLabel(b)));
+    participants.forEach(participant => {
+      const identity = String(participant.identity || "");
+      const role = participantRole(participant);
+      const publication = [...(participant.trackPublications?.values?.() || [])]
+        .find(item => item.source === window.LivekitClient?.Track?.Source?.Microphone);
+      const isMuted = !publication || publication.isMuted;
+      const row = document.createElement("div");
+      row.className = "classroom-livekit-participant";
+      const name = document.createElement("div");
+      name.className = "classroom-livekit-participant-name";
+      name.textContent = participantLabel(participant) + " · " + role.replaceAll("_", " ") + " · " + (isMuted ? "Mic muted" : "Mic live");
+      const volumeWrap = document.createElement("label");
+      volumeWrap.className = "small";
+      volumeWrap.textContent = "Your volume ";
+      const volume = document.createElement("input");
+      volume.type = "range"; volume.min = "0"; volume.max = "100";
+      volume.value = String(Math.round((live.participantVolumes.get(identity) ?? 1) * 100));
+      volume.setAttribute("aria-label", "Your playback volume for " + participantLabel(participant));
+      volume.addEventListener("input", () => {
+        live.participantVolumes.set(identity, Number(volume.value) / 100);
+        applyAudioVolume(identity);
+      });
+      volumeWrap.appendChild(volume);
+      const actions = document.createElement("div");
+      actions.className = "classroom-livekit-participant-actions";
+      if (moderator && role === "STUDENT") {
+        const button = document.createElement("button");
+        button.type = "button"; button.className = "btn " + (isMuted ? "success" : "warn");
+        button.textContent = isMuted ? "Allow microphone" : "Mute learner";
+        button.disabled = live.moderationBusy;
+        button.addEventListener("click", () => moderateParticipants(isMuted ? "unmute" : "mute", identity));
+        actions.appendChild(button);
+      }
+      row.append(name, volumeWrap, actions);
+      list.appendChild(row);
+    });
+  }
+  async function moderateParticipants(action, identity) {
+    if (!canModerateClass()) return notify("Only tutors, authorised school administrators and the Master Super Admin can moderate learner microphones.", true);
+    if (live.moderationBusy) return;
+    if (!live.room) return notify("Join the LiveKit classroom before moderating microphones.", true);
+    const sessionResult = await sb.auth.getSession();
+    const accessToken = sessionResult.data?.session?.access_token;
+    if (sessionResult.error || !accessToken) return notify("Your sign-in session expired. Sign in again.", true);
+    live.moderationBusy = true;
+    renderParticipantPanel();
+    try {
+      const config = window.APP_CONFIG || {};
+      const endpoint = String(config.SUPABASE_URL || "").replace(/\/$/, "") + "/functions/v1/livekit-moderation";
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + accessToken, "apikey": config.SUPABASE_ANON_KEY || "" },
+        body: JSON.stringify({ action, identity, room_id: currentRoomCode(), school_id: selectedSchoolId() })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Microphone moderation failed (" + response.status + ").");
+      notify(payload.message || "Classroom microphone settings updated.");
+    } catch (error) {
+      console.error("LiveKit microphone moderation failed:", error);
+      notify(error.message || "Could not update the learner microphone.", true);
+    } finally {
+      live.moderationBusy = false;
+      renderParticipantPanel();
+    }
   }
   async function populateAudioOutputs() {
     const select = byId("livekitAudioOutput");
@@ -132,6 +237,10 @@
       element.muted = !live.audioEnabled;
       document.body.appendChild(element);
       live.remoteAudio.add(element);
+      const identity = String(participant?.identity || "");
+      if (!live.remoteAudioByParticipant.has(identity)) live.remoteAudioByParticipant.set(identity, new Set());
+      live.remoteAudioByParticipant.get(identity).add(element);
+      applyAudioVolume(identity);
       element.play().catch(() => { const button = byId("livekitAudioToggle"); if (button) button.textContent = "Tap to enable classroom audio"; });
       return;
     }
@@ -161,7 +270,14 @@
   function detachRemoteTrack(track, publication, participant) {
     const tile = track.kind === "video" ? live.remoteVideo.get(String(participant?.identity || "")) : null;
     const elements = track.detach();
-    elements.forEach(element => { live.remoteAudio.delete(element); element.remove(); });
+    elements.forEach(element => {
+      live.remoteAudio.delete(element);
+      const identity = String(participant?.identity || "");
+      live.remoteAudioByParticipant.get(identity)?.delete(element);
+      if (!live.remoteAudioByParticipant.get(identity)?.size) live.remoteAudioByParticipant.delete(identity);
+      element.remove();
+    });
+    renderParticipantPanel();
     if (track.kind === "video") {
       tile?.remove();
       if (participant?.identity) live.remoteVideo.delete(String(participant.identity));
@@ -202,6 +318,11 @@
         .on(window.LivekitClient.RoomEvent.TrackSubscribed, attachRemoteTrack)
         .on(window.LivekitClient.RoomEvent.TrackUnsubscribed, detachRemoteTrack)
         .on(window.LivekitClient.RoomEvent.ParticipantConnected, () => updateControls("Connected. Participants can speak and share screens according to their permissions."))
+        .on(window.LivekitClient.RoomEvent.ParticipantDisconnected, participant => { live.remoteAudioByParticipant.delete(String(participant.identity)); live.participantVolumes.delete(String(participant.identity)); renderParticipantPanel(); })
+        .on(window.LivekitClient.RoomEvent.TrackMuted, renderParticipantPanel)
+        .on(window.LivekitClient.RoomEvent.TrackUnmuted, renderParticipantPanel)
+        .on(window.LivekitClient.RoomEvent.TrackPublished, renderParticipantPanel)
+        .on(window.LivekitClient.RoomEvent.TrackUnpublished, renderParticipantPanel)
         .on(window.LivekitClient.RoomEvent.LocalTrackPublished, () => updateControls())
         .on(window.LivekitClient.RoomEvent.LocalTrackUnpublished, publication => {
           if (publication.source === window.LivekitClient.Track.Source.ScreenShare) {
@@ -274,6 +395,8 @@
     if (room) { try { await room.disconnect(); } catch (error) { console.warn("LiveKit disconnect:", error); } }
     for (const audio of live.remoteAudio) { try { audio.pause(); audio.srcObject = null; audio.remove(); } catch {} }
     live.remoteAudio.clear();
+    live.remoteAudioByParticipant.clear();
+    live.participantVolumes.clear();
     live.remoteVideo.clear();
     byId("remoteVideoGrid")?.replaceChildren();
     byId("remoteScreenHeading")?.classList.add("hidden");
