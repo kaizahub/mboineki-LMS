@@ -40,7 +40,7 @@ Deno.serve(async (req: Request) => {
   if (!livekitUrl || !livekitApiKey || !livekitApiSecret) return json({ error: "LiveKit server credentials are not configured." }, 503);
 
   const authorization = req.headers.get("Authorization") || "";
-  const bearer = authorization.replace(/^Bearer\\s+/i, "").trim();
+  const bearer = authorization.replace(/^Bearer\s+/i, "").trim();
   if (!bearer) return json({ error: "Sign in before managing classroom microphones." }, 401);
   const userClient = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: "Bearer " + bearer } },
