@@ -1,0 +1,55 @@
+name: Learning Experience Validation
+on:
+  push:
+    branches: [main, feature/advanced-learning-platform-upgrade]
+    paths:
+      - 'learning-experience.js'
+      - 'supabase/migrations/202611160004_learning_experience_core.sql'
+      - 'index.html'
+      - '.github/workflows/learning-experience-validation.yml'
+  pull_request:
+    paths:
+      - 'learning-experience.js'
+      - 'supabase/migrations/202611160004_learning_experience_core.sql'
+      - 'index.html'
+      - '.github/workflows/learning-experience-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: node --check learning-experience.js
+      - name: Validate additive schema and integration
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          sql = Path("supabase/migrations/202611160004_learning_experience_core.sql").read_text()
+          js = Path("learning-experience.js").read_text()
+          html = Path("index.html").read_text()
+          tables = [
+              "learning_activities", "learning_activity_submissions",
+              "learning_activity_completions", "learning_discussion_posts",
+              "learning_calendar_events"
+          ]
+          for table in tables:
+              assert f"create table if not exists public.{table}" in sql, f"Missing table: {table}"
+              assert f"alter table public.{table} enable row level security" in sql, f"RLS missing: {table}"
+          assert "p.school_id=school_id" not in sql, "Unqualified tenant scope detected"
+          assert "learning_activity_submissions.school_id" in sql
+          assert "learning_discussion_posts.school_id" in sql
+          assert "learning-experience.js?v=" in html, "Module not loaded by the application"
+          assert "learningExperienceButton" in js
+          assert "learningExperienceSubmissions" in js
+          assert "learningExperienceComplete" in js
+          print("Learning experience schema, RLS and integration checks passed.")
+          PY
