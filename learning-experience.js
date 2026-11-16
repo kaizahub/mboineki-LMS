@@ -123,8 +123,7 @@
     if(resourceUrl&&!/^https?:\/\//i.test(resourceUrl))throw new Error("Resource links must use HTTPS or HTTP.");
     const questions=parseQuestions(d.get("questions_json")),rubric=parseRubric(d.get("rubric_text")),maxGrade=Number(d.get("max_grade")||0);
     if((questions.length||rubric.length)&&maxGrade<=0)throw new Error("Set a positive maximum grade when adding questions or a scoring rubric.");
-    if(questions.reduce((sum,q)=>sum+q.points,0)>maxGrade)throw new Error("The objective-question points exceed the activity maximum grade.");
-    if(rubric.reduce((sum,r)=>sum+r.max_points,0)>maxGrade)throw new Error("The rubric points exceed the activity maximum grade.");
+    if(questions.reduce((sum,q)=>sum+q.points,0)+rubric.reduce((sum,r)=>sum+r.max_points,0)>maxGrade)throw new Error("The combined objective-question and rubric points exceed the activity maximum grade.");
     const publicQuestions=questions.map(({correct_answer,...q})=>q);
     const payload={school_id:sid,title:String(d.get("title")||"").trim(),activity_type:d.get("activity_type"),description:String(d.get("description")||""),resource_url:resourceUrl||null,due_at:d.get("due_at")?new Date(d.get("due_at")).toISOString():null,max_grade:Number(d.get("max_grade")||0),settings:{questions:publicQuestions,rubric},status:d.get("publish")==="on"?"PUBLISHED":"DRAFT",created_by:profile().id};
     const {data:activity,error}=await sb().from("learning_activities").insert(payload).select("id").single();if(error)throw error;
@@ -162,7 +161,7 @@
 \
 Enter a file ID to open/download it, or leave blank to continue grading.");if(fileChoice){await downloadFile(fileChoice.trim());}}
     const maxGrade=Number(activity?.max_grade||0);if(maxGrade<=0)throw new Error("Set a maximum grade on this activity before grading.");
-    let gradeValue=0,rubricScores={};
+    let gradeValue=Number(row.auto_graded?row.grade||0:0),rubricScores={};
     if(rubric.length){
       for(const criterion of rubric){const score=window.prompt(criterion.criterion+" (0 to "+criterion.max_points+")\n"+(criterion.guidance||""),row.rubric_scores?.[criterion.id]??"0");if(score===null)return;const value=Number(score);if(!Number.isFinite(value)||value<0||value>criterion.max_points)throw new Error("Invalid score for rubric criterion: "+criterion.criterion);rubricScores[criterion.id]=value;gradeValue+=value;}
       if(gradeValue>maxGrade)throw new Error("The rubric total exceeds the activity maximum grade.");
@@ -175,8 +174,9 @@ Enter a file ID to open/download it, or leave blank to continue grading.");if(fi
   }
   async function downloadFile(fileId){
     const file=learningFiles.find(x=>x.id===fileId);if(!file)throw new Error("File record not found.");
-    const {data,error}=await sb().storage.from("learning-experience-files").createSignedUrl(file.object_path,3600);if(error)throw error;
-    window.open(data.signedUrl,"_blank","noopener,noreferrer");
+    const popup=window.open("about:blank","_blank");
+    try{const {data,error}=await sb().storage.from("learning-experience-files").createSignedUrl(file.object_path,3600);if(error)throw error;if(popup)popup.location=data.signedUrl;else window.location.assign(data.signedUrl);}
+    catch(error){if(popup)popup.close();throw error;}
   }
   async function publish(id,status){const {error}=await sb().from("learning_activities").update({status,updated_at:new Date().toISOString()}).eq("id",id);if(error)throw error;await refresh();}
   async function post(form,parentId=null){
