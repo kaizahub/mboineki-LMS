@@ -70,6 +70,10 @@
       byId("livekitUnmuteAll").addEventListener("click", () => moderateParticipants("unmute_all"));
       byId("livekitRosterRefresh").addEventListener("click", loadRoomRoster);
       byId("livekitRosterSearch").addEventListener("input", renderRoomRoster);
+      byId("livekitRosterMembers").addEventListener("change", () => {
+        const button = byId("livekitRosterAssign");
+        if (button) button.disabled = live.rosterBusy || ![...byId("livekitRosterMembers").selectedOptions].some(option => option.value);
+      });
       byId("livekitRosterAssign").addEventListener("click", assignSelectedLearners);
       byId("classroomRoomCode")?.addEventListener("change", loadRoomRoster);
     } else if (panel.parentElement !== mount) {
