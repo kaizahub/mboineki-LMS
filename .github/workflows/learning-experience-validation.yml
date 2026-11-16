@@ -13,6 +13,8 @@ on:
     paths:
       - 'learning-experience.js'
       - 'supabase/migrations/202611160004_learning_experience_core.sql'
+      - 'supabase/migrations/202611160005_learning_assessment_rubrics_files.sql'
+      - 'classroom-livekit.js'
       - 'index.html'
       - '.github/workflows/learning-experience-validation.yml'
   workflow_dispatch:
@@ -69,7 +71,7 @@ jobs:
           assert "auto_grade_learning_submission" in upgrade
           assert "create trigger learning_submission_auto_grade" in upgrade
           assert "learning-experience-files" in upgrade and "public=false" in upgrade
-          assert "correct_answer" in js and "const {correct_answer,...q}" in js
+          assert "correct_answer" in js and "const publicQuestions=questions.map(({correct_answer,...q})=>q)" in js
           assert "learningExperienceDownload" in js
           assert "classroom-livekit.js?v=" in html
           assert "Audio controls remain available" in Path("classroom-livekit.js").read_text()
