@@ -267,7 +267,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $$
 declare
   activity_school uuid;
   activity_max_grade numeric(8,2);
@@ -352,7 +352,7 @@ begin
 
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists learning_submission_integrity on public.learning_activity_submissions;
 create trigger learning_submission_integrity
@@ -364,7 +364,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $$
 declare
   activity_school uuid;
   activity_status text;
@@ -386,7 +386,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists learning_completion_integrity on public.learning_activity_completions;
 create trigger learning_completion_integrity
@@ -398,7 +398,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $$
 declare
   parent_school uuid;
   author_school uuid;
@@ -424,7 +424,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists learning_discussion_parent_integrity on public.learning_discussion_posts;
 create trigger learning_discussion_parent_integrity
