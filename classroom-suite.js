@@ -3,7 +3,7 @@
 'use strict';
 let BW=1600,BH=1200;const SECTION_WIDTH=1600,MAX_BOARD_WIDTH=16000,MAX_BOARD_HEIGHT=9000,MAX_BOARD_PIXELS=32000000,BUCKET='classroom-assets',MAX_FILE=100*1024*1024;
 let canvas,ctx,toolbar,stage,channel,mapInstance=null,mapMarker=null,documentEditor=null,documentSyncTimer=null,graphPanel=null,pendingRemoteDocument=null,documentLastLocalEditAt=0;
-let operations=[],redo=[],activeTool='pen',colour='#172033',width=4,bg='plain',draft=null,drawing=false;
+let operations=[],redo=[],activeTool='none',colour='#172033',width=4,bg='plain',draft=null,drawing=false;
 let resources=[],activeResource=null,remoteDrafts=new Map(),imageCache=new Map(),activeDraftId=null,lastBoardPoint={x:180,y:140},selectedOperationIndex=-1,clipboardOperation=null,participantsPanel=null;
 
 const canTeach=()=>isAdmin()||isTutor()||hasPermission('whiteboard');
@@ -149,7 +149,7 @@ function setBoardHeight(nextHeight,announce=false,scrollToEnd=false){
  setStatus('Shared board: '+(BH/900)+' rows high');
 }
 function commit(op){if(!canCollaborate())return;uniqueOperation(op);operations.push(op);redo=[];selectedOperationIndex=-1;drawOperation(op);broadcast('classroom-board',{type:'operation',operation:op});}
-function setTool(t){activeTool=t;toolbar?.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('tool-active',b.dataset.tool===t));if(canvas){canvas.style.cursor=t==='eraser'?'cell':t==='select'?'copy':'crosshair';canvas.style.pointerEvents=t==='text'?'none':'auto';if(canvas.parentElement)canvas.parentElement.style.pointerEvents=t==='text'?'none':'auto';}if(documentEditor){documentEditor.style.pointerEvents=t==='text'?'auto':'none';documentEditor.setAttribute('aria-readonly',t==='text'?'false':'true');}if(t==='text'&&documentEditor)documentEditor.focus({preventScroll:true});}
+function setTool(t){activeTool=t;toolbar?.querySelectorAll('[data-action^="tool-"]').forEach(b=>{const selected=b.dataset.action==='tool-'+t;b.classList.toggle('tool-active',selected);b.setAttribute('aria-pressed',selected?'true':'false');});if(canvas){canvas.style.cursor=t==='eraser'?'cell':t==='select'?'copy':t==='none'?'default':'crosshair';canvas.style.pointerEvents=t==='text'||t==='none'?'none':'auto';if(canvas.parentElement)canvas.parentElement.style.pointerEvents=t==='text'||t==='none'?'none':'auto';}if(documentEditor){documentEditor.style.pointerEvents=t==='text'?'auto':'none';documentEditor.setAttribute('aria-readonly',t==='text'?'false':'true');}if(t==='text'&&documentEditor)documentEditor.focus({preventScroll:true});if(t==='none')setStatus('Drawing tools are off. Select a tool when you want to write or draw.');else setStatus('Active whiteboard tool: '+t+'. Select it again to switch it off.');}
 function button(label,action,extra){return '<button type="button" class="btn '+(extra||'')+'" data-action="'+action+'">'+label+'</button>';}
 function buildToolbar(){
  toolbar=el('classroomToolbar');if(!toolbar)return;
@@ -157,7 +157,7 @@ function buildToolbar(){
  const moderation=canTeach()?button('↶ Undo','undo')+button('↷ Redo','redo')+button('Clear','clear','danger'):'';
  const imports=canTeach()?button('📎 Import files','import','success')+'<input id="classroomFileInput" type="file" hidden multiple accept=".pdf,.ppt,.pptx,.xls,.xlsx,.csv,.doc,.docx,.txt,image/*,audio/*,video/*">':'';
  toolbar.innerHTML=
- '<div>'+button('✏️ Pen','tool-pen','tool-active')+button('🖍️ Highlighter','tool-highlighter')+button('▱ Eraser','tool-eraser')+button('↗ Line','tool-line')+button('▭ Rectangle','tool-rect')+button('◯ Ellipse','tool-ellipse')+button('➤ Arrow','tool-arrow')+button('T Text','tool-text')+button('↖ Select / copy','tool-select')+'</div>'+
+ '<div>'+button('✏️ Pen','tool-pen')+button('🖍️ Highlighter','tool-highlighter')+button('▱ Eraser','tool-eraser')+button('↗ Line','tool-line')+button('▭ Rectangle','tool-rect')+button('◯ Ellipse','tool-ellipse')+button('➤ Arrow','tool-arrow')+button('T Text','tool-text')+button('↖ Select / copy','tool-select')+'</div>'+
  '<span class="tool-separator"></span><label class="small">Colour <input id="classroomColour" type="color" value="#172033"></label>'+
  '<label class="small">Size <input id="classroomWidth" type="range" min="1" max="32" value="4"></label>'+
  '<select id="classroomBackground" aria-label="Board background"><option value="plain">Plain</option><option value="grid">Grid</option><option value="graph">Graph paper</option><option value="dots">Dots</option></select>'+
@@ -169,7 +169,7 @@ function buildToolbar(){
 }
 async function toolbarClick(e){
  const b=e.target.closest('button');if(!b)return;const a=b.dataset.action;
- if(a&&a.indexOf('tool-')===0){setTool(a.slice(5));return;}
+ if(a&&a.indexOf('tool-')===0){const requested=a.slice(5);setTool(activeTool===requested?'none':requested);return;}
  if(['undo','redo','clear'].includes(a)&&!canTeach()){tell('Only the tutor or administrator can manage the shared board history.','err');return;}
  if(a==='undo'&&operations.length){redo.push(operations.pop());selectedOperationIndex=-1;render();sendSnapshot();}
  if(a==='redo'&&redo.length){operations.push(redo.pop());selectedOperationIndex=-1;render();sendSnapshot();}
