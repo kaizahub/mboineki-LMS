@@ -237,14 +237,14 @@
           <div class="grid">
             ${schools.map(s => {
               const c = counts[s.id] || { learners: 0, teachers: 0, admins: 0 };
-              return `<div class="item" style="align-items:flex-start">
-                <div style="min-width:0;flex:1">
-                  <div class="row wrap" style="align-items:center;gap:10px"><img src="${s.logo_path ? escHtml(sb.storage.from("school-logos").getPublicUrl(s.logo_path).data.publicUrl) : ""}" alt="" style="width:52px;height:52px;object-fit:contain;border-radius:8px;display:${s.logo_path ? "block" : "none"}"><strong>${escHtml(s.name)}</strong></div><br>
+              return `<div class="item" style="align-items:stretch;flex-direction:column;gap:12px">
+                <div style="min-width:0;width:100%">
+                  <div class="row wrap" style="align-items:center;gap:10px"><img src="${s.logo_path ? escHtml(sb.storage.from("school-logos").getPublicUrl(s.logo_path).data.publicUrl) : ""}" alt="" style="width:52px;height:52px;flex:0 0 52px;object-fit:contain;border-radius:8px;display:${s.logo_path ? "block" : "none"}"><strong>${escHtml(s.name)}</strong></div><br>
                   <small class="muted">${escHtml(s.slug)} · ${escHtml(s.contact_email || "No contact email")}</small><br>
                   <small class="muted">${c.admins} admins · ${c.learners} learners · ${c.teachers} teachers</small><br>
                   <span class="status ${s.status === "ACTIVE" ? "" : "disabled"}">${escHtml(s.status)}</span>
                 </div>
-                <div class="row wrap">
+                <div class="row wrap" style="width:100%;justify-content:flex-start;gap:8px;position:relative;z-index:1">
                   <button class="btn" type="button" onclick="tenantOpenAdminInvite('${escHtml(s.id)}')">Add admin</button>
                   <label class="btn" style="cursor:pointer">Upload logo<input type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="tenantUploadSchoolLogo('${escHtml(s.id)}',this.files[0])"></label>
                   ${s.status === "DELETED" ? `
