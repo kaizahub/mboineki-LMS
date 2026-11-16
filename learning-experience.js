@@ -191,6 +191,17 @@
     const lines=rows.map(r=>r.learner_id+"\n"+r.response_text+"\nAnswers: "+JSON.stringify(r.response_data||{})+"\nGrade: "+(r.grade??"Not graded")+(r.auto_graded?" (automatic objective score)":"")+"\nRubric: "+JSON.stringify(r.rubric_scores||{})+"\nFeedback: "+(r.feedback||""));
     const selected=window.prompt("Submissions (learner IDs shown). Enter a learner ID to grade:\n\n"+lines.join("\n\n---\n\n"));if(!selected)return;
     const row=rows.find(r=>r.learner_id===selected.trim());if(!row){toast("That learner ID was not found in this activity.","err");return;}
+    if(master()||profile().platform_role==="SCHOOL_ADMIN"){
+      const action=window.prompt("For this learner, enter G to grade or A to grant a peer-review allowance:","G");
+      if(action===null)return;
+      if(action.trim().toUpperCase()==="A"){
+        const until=window.prompt("Allowance expiry (ISO date/time, e.g. 2026-11-20T17:00:00+03:00):");if(!until)return;
+        const reason=window.prompt("Reason for this allowance (at least 5 characters):");if(!reason)return;
+        const {data,error}=await sb().rpc("grant_learning_peer_review_allowance",{p_activity_id:activityId,p_learner_id:row.learner_id,p_allowed_until:new Date(until).toISOString(),p_reason:reason.trim()});
+        if(error)throw error;toast("Peer-review allowance granted and recorded.");return;
+      }
+      if(action.trim().toUpperCase()!=="G")return;
+    }
     const attached=learningFiles.filter(file=>file.submission_id===row.id);
     if(attached.length){const fileChoice=window.prompt("Files attached to this submission:\
 "+attached.map(file=>file.file_name+" [file ID: "+file.id+"]").join("\
