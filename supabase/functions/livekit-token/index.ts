@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { AccessToken } from "npm:livekit-server-sdk@2.19.3";
+import { TrackSource } from "npm:@livekit/protocol@1.53.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -80,9 +81,9 @@ Deno.serve(async (req: Request) => {
   // Match the LMS defaults when a profile has no explicit override: learners and tutors may use a microphone; tutors may share screens.
   const canUseMicrophone = isAdmin || permissions.microphone === true || (permissions.microphone === undefined && (actor.role === "STUDENT" || actor.role === "TUTOR"));
   const canShareScreen = isAdmin || permissions.screen === true || (permissions.screen === undefined && actor.role === "TUTOR");
-  const sources: Array<"microphone" | "screen_share"> = [];
-  if (canUseMicrophone) sources.push("microphone");
-  if (canShareScreen) sources.push("screen_share");
+  const sources: TrackSource[] = [];
+  if (canUseMicrophone) sources.push(TrackSource.MICROPHONE);
+  if (canShareScreen) sources.push(TrackSource.SCREEN_SHARE);
 
   try {
     const accessToken = new AccessToken(livekitApiKey, livekitApiSecret, {
