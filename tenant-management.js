@@ -418,11 +418,22 @@
     if (adminEmail && !adminName) return toast("Enter the first administrator name or leave the email blank.", "err");
     try {
       const result = await invokeTenant("create_school", { name, slug, contact_email: contactEmail });
-      state.activeSchoolId = result.school.id;
+      // The tenant-admin function must return { school: { id, ... } }.
+      // Validate its response before reading school.id so a stale/mismatched
+      // Edge Function deployment produces an actionable message, not a crash.
+      const createdSchool = result?.school;
+      if (!createdSchool || typeof createdSchool.id !== "string" || !createdSchool.id.trim()) {
+        console.error("Unexpected create_school response; expected { school: { id } }.", {
+          responseKeys: result && typeof result === "object" ? Object.keys(result) : [],
+          hasSchool: !!createdSchool
+        });
+        throw new Error("The school creation service returned an incomplete response. Check that the latest tenant-admin Supabase Edge Function is deployed, then try again. Do not submit again until you confirm whether the school was created.");
+      }
+      state.activeSchoolId = createdSchool.id;
       if (adminEmail) {
         if (!adminName) throw new Error("The school was created. Enter the first administrator's name and create the administrator separately.");
         await invokeTenant("create_user", {
-          school_id: result.school.id, name: adminName, email: adminEmail,
+          school_id: createdSchool.id, name: adminName, email: adminEmail,
           role: "SCHOOL_ADMIN", permissions: DEFAULT_ADMIN_PERMISSIONS, temporary_password: adminPassword
         });
       }
