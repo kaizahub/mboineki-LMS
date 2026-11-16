@@ -109,6 +109,19 @@ create policy learning_peer_feedback_insert on public.learning_peer_feedback
       and target.school_id=learning_peer_feedback.school_id
       and (learning_peer_feedback.feedback_type='TUTOR' or target.learner_id<>auth.uid()))
   and (
+   feedback_type='TUTOR'
+   or exists(select 1 from public.learning_activities a
+     where a.id=learning_peer_feedback.activity_id
+       and (nullif(a.settings->>'peer_review_opens_at','') is null
+         or now()>=(a.settings->>'peer_review_opens_at')::timestamptz)
+       and (nullif(a.settings->>'peer_review_closes_at','') is null
+         or now()<=(a.settings->>'peer_review_closes_at')::timestamptz
+           + make_interval(mins=>greatest(0,coalesce(nullif(a.settings->>'peer_review_grace_minutes','')::integer,0)))
+         or exists(select 1 from public.learning_peer_review_allowances x
+           where x.activity_id=a.id and x.learner_id=auth.uid() and x.allowed_until>=now()))
+   )
+  )
+  and (
    (feedback_type='PEER' and exists(
      select 1 from public.profiles p
      join public.learning_activity_submissions own on own.learner_id=p.id
