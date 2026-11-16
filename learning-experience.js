@@ -167,7 +167,8 @@
     if(!activity||activity.status!=="PUBLISHED")throw new Error("This activity is no longer accepting submissions.");
     if(learnerSubmissions.some(x=>x.activity_id===activityId))throw new Error("You have already submitted this activity.");
     const answers={};(activity.settings?.questions||[]).forEach((q,i)=>{const value=d.get("answer_"+q.id);if(value!==null&&String(value).trim())answers[q.id]=String(value).trim();});
-    if(activity.settings?.peer_review_enabled&&responseText.length<20)throw new Error("This activity requires written work of at least 20 characters so classmates can review your submission.");\n    if(!responseText&&!Object.keys(answers).length&&!(d.getAll("submission_files")||[]).some(f=>f.size)&&d.get("google_form_completed")!=="yes")throw new Error("Complete the Google Form, write an answer, complete the questions or attach a file before submitting.");
+    if(activity.settings?.peer_review_enabled&&responseText.length<20)throw new Error("This activity requires written work of at least 20 characters so classmates can review your submission.");
+    if(!responseText&&!Object.keys(answers).length&&!(d.getAll("submission_files")||[]).some(f=>f.size)&&d.get("google_form_completed")!=="yes")throw new Error("Complete the Google Form, write an answer, complete the questions or attach a file before submitting.");
     if(d.get("google_form_completed")==="yes")answers._google_form_completed=true;
     const {data:submission,error}=await sb().from("learning_activity_submissions").insert({activity_id:activityId,school_id:schoolId(),learner_id:profile().id,response_text:responseText,response_data:answers,status:"SUBMITTED",submitted_at:new Date().toISOString()}).select("id").single();
     if(error)throw error;
