@@ -259,6 +259,156 @@ using (
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_calendar_events.school_id and p.status='ACTIVE' and p.platform_role='SCHOOL_ADMIN')
 );
 
+
+-- Integrity guards complement RLS: relationships and grades must remain
+-- within one school even if a privileged client submits malformed payloads.
+create or replace function public.validate_learning_submission()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+declare
+  activity_school uuid;
+  activity_max_grade numeric(8,2);
+  activity_status text;
+  learner_school uuid;
+  learner_status text;
+  learner_role text;
+  grader_school uuid;
+  grader_platform_role text;
+  grader_role text;
+begin
+  select school_id, max_grade, status
+    into activity_school, activity_max_grade, activity_status
+    from public.learning_activities
+   where id = new.activity_id;
+
+  if not found then
+    raise exception 'Learning activity does not exist.';
+  end if;
+
+  if activity_school <> new.school_id then
+    raise exception 'Submission and activity must belong to the same school.';
+  end if;
+
+  select school_id, status, role
+    into learner_school, learner_status, learner_role
+    from public.profiles
+   where id = new.learner_id;
+
+  if not found
+     or learner_school is distinct from new.school_id
+     or learner_status <> 'ACTIVE'
+     or learner_role not in ('STUDENT','STUDENT_FREE') then
+    raise exception 'Submission learner must be an active learner in the same school.';
+  end if;
+
+  if tg_op = 'INSERT' and activity_status <> 'PUBLISHED' then
+    raise exception 'Only published activities accept submissions.';
+  end if;
+
+  if new.grade is not null and (new.grade < 0 or new.grade > activity_max_grade) then
+    raise exception 'Grade must be between zero and the activity maximum grade (%).', activity_max_grade;
+  end if;
+
+  if new.status = 'GRADED' and new.grade is null then
+    raise exception 'A graded submission must have a grade.';
+  end if;
+
+  if new.graded_by is not null then
+    select school_id, platform_role, role
+      into grader_school, grader_platform_role, grader_role
+      from public.profiles
+     where id = new.graded_by;
+
+    if not found
+       or not (
+         grader_platform_role = 'MASTER_SUPER_ADMIN'
+         or (grader_school = new.school_id and
+             (grader_platform_role = 'SCHOOL_ADMIN' or grader_role = 'TUTOR' or grader_role = 'ADMIN'))
+       ) then
+      raise exception 'Only an authorised school educator or Master Super Admin may grade submissions.';
+    end if;
+  end if;
+
+  return new;
+end;
+$;
+
+drop trigger if exists learning_submission_integrity on public.learning_activity_submissions;
+create trigger learning_submission_integrity
+before insert or update on public.learning_activity_submissions
+for each row execute function public.validate_learning_submission();
+
+create or replace function public.validate_learning_completion()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+declare
+  activity_school uuid;
+  activity_status text;
+  learner_school uuid;
+  learner_status text;
+  learner_role text;
+begin
+  select school_id, status into activity_school, activity_status
+    from public.learning_activities where id = new.activity_id;
+  select school_id, status, role into learner_school, learner_status, learner_role
+    from public.profiles where id = new.learner_id;
+
+  if activity_school is distinct from new.school_id
+     or activity_status <> 'PUBLISHED'
+     or learner_school is distinct from new.school_id
+     or learner_status <> 'ACTIVE'
+     or learner_role not in ('STUDENT','STUDENT_FREE') then
+    raise exception 'Completion must reference a published activity and an active learner in the same school.';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists learning_completion_integrity on public.learning_activity_completions;
+create trigger learning_completion_integrity
+before insert or update on public.learning_activity_completions
+for each row execute function public.validate_learning_completion();
+
+create or replace function public.validate_learning_discussion_parent()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+declare
+  parent_school uuid;
+  author_school uuid;
+  author_status text;
+begin
+  select school_id into author_school from public.profiles where id = new.author_id;
+  select status into author_status from public.profiles where id = new.author_id;
+
+  if author_school is distinct from new.school_id or author_status <> 'ACTIVE' then
+    raise exception 'Discussion author must be active in the same school.';
+  end if;
+
+  if new.parent_id is not null then
+    select school_id into parent_school
+      from public.learning_discussion_posts where id = new.parent_id;
+    if parent_school is distinct from new.school_id then
+      raise exception 'Discussion replies must remain within the same school.';
+    end if;
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists learning_discussion_parent_integrity on public.learning_discussion_posts;
+create trigger learning_discussion_parent_integrity
+before insert or update on public.learning_discussion_posts
+for each row execute function public.validate_learning_discussion_parent();
+
 grant select,insert,update,delete on public.learning_activities to authenticated;
 grant select,insert,update,delete on public.learning_activity_submissions to authenticated;
 grant select,insert,delete on public.learning_activity_completions to authenticated;
