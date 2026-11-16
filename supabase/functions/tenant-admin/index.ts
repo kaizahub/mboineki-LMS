@@ -21,7 +21,7 @@ const permissionKeys = new Set([
   "manage_space_geography_lab", "manage_space_podcast_studio",
   "manage_space_other_departments",
   "manage_academic_terms", "manage_weekly_content", "manage_assessments",
-  "view_academic_results", "manage_results", "manage_signatures"
+  "view_academic_results", "manage_results", "manage_signatures", "manage_activity_logs"
 ]);
 
 const json = (body: unknown, status = 200) =>
@@ -92,6 +92,29 @@ Deno.serve(async (req: Request) => {
       target_id: targetId, details
     });
   };
+
+  if (action === "clear_management_activity_logs") {
+    const requestedSchoolId = String(body.school_id || "").trim() || null;
+    if (!isMaster && (!isSchoolAdmin || !has("manage_activity_logs"))) {
+      return json({ error: "The Master Super Admin has not delegated permission to clear management activity logs." }, 403);
+    }
+    if (!isMaster && requestedSchoolId !== actor.school_id) {
+      return json({ error: "School administrators may clear activity logs for their own school only." }, 403);
+    }
+    const { data: deletedCount, error } = await admin.rpc("clear_management_activity_logs", {
+      p_actor_id: actorId,
+      p_school_id: requestedSchoolId
+    });
+    if (error) {
+      const denied = error.code === "42501";
+      return json({ error: error.message || "Could not clear management activity logs." }, denied ? 403 : 400);
+    }
+    return json({
+      success: true,
+      deleted_count: Number(deletedCount || 0),
+      scope: requestedSchoolId ? "SCHOOL" : "PLATFORM"
+    });
+  }
 
   if (action === "create_school") {
     if (!isMaster) return json({ error: "Only the Master Super Admin can create schools." }, 403);
