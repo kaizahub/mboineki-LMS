@@ -16,7 +16,7 @@
   const canUse=()=>!!(sb()&&profile().id&&schoolId());
   const toast=(m,t)=>window.toast?window.toast(m,t||"success"):window.alert(m);
   const TYPES=[["PAGE","Learning page"],["FILE","File/resource"],["URL","External link"],["VIDEO","Video"],["AUDIO","Audio/podcast"],["ASSIGNMENT","Assignment"],["QUIZ","Quiz"],["FORUM","Discussion forum"],["CHOICE","Choice/poll"],["GLOSSARY","Glossary"],["DATABASE","Database activity"],["WIKI","Collaborative wiki"],["WORKSHOP","Peer assessment"],["SCORM","SCORM package"],["EXTERNAL_TOOL","External learning tool"]];
-  let activeTab="activities",activities=[],events=[],posts=[],learnerSubmissions=[],learnerCompletions=[];
+  let activeTab="activities",activities=[],events=[],posts=[],learnerSubmissions=[],learnerCompletions=[],learningFiles=[];
   function styles(){
     if($("learningExperienceStyles"))return;
     const s=document.createElement("style");s.id="learningExperienceStyles";
@@ -34,17 +34,18 @@
       query("learning_activity_submissions","id,activity_id,school_id,learner_id,response_text,status,grade,feedback,submitted_at",q=>q.eq("school_id",sid).eq("learner_id",profile().id).order("submitted_at",{ascending:false}).limit(300)),
       query("learning_activity_completions","activity_id,school_id,learner_id,completed_at",q=>q.eq("school_id",sid).eq("learner_id",profile().id).limit(300))
     ]:[Promise.resolve([]),Promise.resolve([])];
-    [activities,events,posts,learnerSubmissions,learnerCompletions]=await Promise.all([
+    [activities,events,posts,learnerSubmissions,learnerCompletions,learningFiles]=await Promise.all([
       query("learning_activities","*",q=>q.eq("school_id",sid).order("created_at",{ascending:false}).limit(200)),
       query("learning_calendar_events","*",q=>q.eq("school_id",sid).gte("starts_at",new Date(Date.now()-30*86400000).toISOString()).order("starts_at").limit(100)),
       query("learning_discussion_posts","id,school_id,activity_id,parent_id,author_id,body,created_at",q=>q.eq("school_id",sid).order("created_at",{ascending:false}).limit(100)),
-      ...learnerQueries
+      ...learnerQueries,
+      query("learning_activity_files","id,activity_id,submission_id,school_id,uploader_id,object_path,file_name,mime_type,size_bytes,created_at",q=>q.eq("school_id",sid).order("created_at",{ascending:false}).limit(500))
     ]);
   }
   function tabs(){return '<nav class="lx-tabs" aria-label="Learning workspace tabs">'+[["activities","📚 Activities"],["discussions","💬 Discussions"],["calendar","📅 Calendar"]].map(([id,label])=>'<button type="button" class="'+(activeTab===id?"active":"")+'" onclick="window.learningExperienceTab(\''+id+'\')">'+label+'</button>').join("")+'</nav>';}
   function activityForm(){
     if(!staff())return "";
-    return '<section class="lx-card"><h3>Create a learning activity</h3><p class="lx-muted">Create structured resources, assignments, collaborative tasks and learning activities within this school.</p><form class="lx-form" id="lxActivityForm"><label>Activity title<input name="title" maxlength="240" required placeholder="e.g. Introduction to waves"></label><label>Activity type<select name="activity_type">'+TYPES.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join("")+'</select></label><label>Instructions / learning content<textarea name="description" maxlength="20000" placeholder="Explain the learning task, instructions and expected outcomes"></textarea></label><label>Resource URL (optional)<input name="resource_url" type="url" placeholder="https://..."></label><div class="lx-row"><label style="flex:1">Due date (optional)<input name="due_at" type="datetime-local"></label><label style="flex:1">Maximum grade<input name="max_grade" type="number" min="0" max="100000" step="0.01" value="0"></label></div><label><input type="checkbox" name="publish" style="width:auto"> Publish immediately</label><button class="btn primary" type="submit">Save learning activity</button></form></section>';
+    return '<section class="lx-card"><h3>Create a learning activity</h3><p class="lx-muted">Write or paste content, attach resources, optionally add objective questions for automatic marking and a scoring rubric for educator assessment.</p><form class="lx-form" id="lxActivityForm"><label>Activity title<input name="title" maxlength="240" required placeholder="e.g. Introduction to waves"></label><label>Activity type<select name="activity_type">'+TYPES.map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join("")+'</select></label><label>Instructions / learning content<textarea name="description" maxlength="100000" rows="8" placeholder="Write or paste lesson notes, instructions, questions or other learning content here"></textarea></label><label>Attach learning files (optional)<input name="activity_files" type="file" multiple></label><p class="lx-muted">You may attach documents, presentations, spreadsheets, PDFs, images, audio, video, archives and other file formats. File size limits depend on the school's storage configuration.</p><label>Objective questions for automatic marking (optional)<textarea name="questions_json" rows="8" spellcheck="false" placeholder='[{"id":"q1","type":"MULTIPLE_CHOICE","prompt":"Which is the SI unit of force?","options":["Joule","Newton","Watt"],"correct_answer":"Newton","points":2},{"id":"q2","type":"TRUE_FALSE","prompt":"Mass is measured in kilograms.","correct_answer":"true","points":1},{"id":"q3","type":"SHORT_ANSWER","prompt":"Write the chemical symbol for water.","correct_answer":"H2O","points":1}]'></textarea></label><p class="lx-muted">Supported automatic marking: multiple choice, true/false and exact-match short answers. Keep answer keys private; learners only receive question text and options.</p><label>Scoring rubric (optional; one criterion per line: criterion | maximum points | guidance)<textarea name="rubric_text" rows="5" placeholder="Scientific accuracy | 5 | Correct facts and principles\nExplanation | 3 | Clear reasoning\nPresentation | 2 | Logical organisation"></textarea></label><label>Resource URL (optional)<input name="resource_url" type="url" placeholder="https://..."></label><div class="lx-row"><label style="flex:1">Due date (optional)<input name="due_at" type="datetime-local"></label><label style="flex:1">Maximum grade<input name="max_grade" type="number" min="0" max="100000" step="0.01" value="0"></label></div><label><input type="checkbox" name="publish" style="width:auto"> Publish immediately</label><button class="btn primary" type="submit">Save learning activity</button></form></section>';
   }
   function renderActivities(){
     const rows=activities.filter(a=>staff()||a.status==="PUBLISHED");
@@ -53,11 +54,20 @@
       const due=a.due_at?new Date(a.due_at).toLocaleString():"No deadline";
       const submission=learnerSubmissions.find(x=>x.activity_id===a.id);
       const completed=learnerCompletions.some(x=>x.activity_id===a.id);
+      const questions=Array.isArray(a.settings?.questions)?a.settings.questions:[];
+      const attachments=learningFiles.filter(f=>f.activity_id===a.id&&!f.submission_id);
+      const questionForm=questions.length?'<div class="lx-post"><strong>Assessment questions</strong>'+questions.map((q,i)=>{
+        const id=esc(q.id||("q"+i));const prompt=esc(q.prompt||"");const points=esc(q.points||0);
+        if(q.type==="MULTIPLE_CHOICE")return '<label>'+prompt+' ('+points+' points)'+(q.options||[]).map((o,j)=>'<span style="display:block"><input style="width:auto" type="radio" name="answer_'+id+'" value="'+esc(o)+'" '+(j===0?'':'')+' required> '+esc(o)+'</span>').join("")+'</label>';
+        if(q.type==="TRUE_FALSE")return '<label>'+prompt+' ('+points+' points)<select name="answer_'+id+'" required><option value="">Choose…</option><option value="true">True</option><option value="false">False</option></select></label>';
+        if(q.type==="SHORT_ANSWER")return '<label>'+prompt+' ('+points+' points)<input name="answer_'+id+'" required></label>';
+        return "";
+      }).join("")+'</div>':'';
       const learnerPanel=learner()?(submission
-        ?'<section class="lx-post"><strong>Submission recorded</strong><p class="lx-muted">'+esc(new Date(submission.submitted_at).toLocaleString())+' · '+esc(submission.status)+'</p>'+(submission.grade!==null?'<p><strong>Grade: '+esc(submission.grade)+' / '+esc(a.max_grade)+'</strong></p>':'<p class="lx-muted">Your work is awaiting teacher review.</p>')+(submission.feedback?'<p>'+esc(submission.feedback)+'</p>':'')+'</section>'
-        :'<form class="lx-form lx-post" id="lxSubmissionForm"><input type="hidden" name="activity_id" value="'+esc(a.id)+'"><label>Your response<textarea name="response_text" required maxlength="20000" placeholder="Enter your answer or work here..."></textarea></label><button class="btn primary" type="submit">Submit activity</button></form>')
+        ?'<section class="lx-post"><strong>Submission recorded</strong><p class="lx-muted">'+esc(new Date(submission.submitted_at).toLocaleString())+' · '+esc(submission.status)+'</p>'+(submission.grade!==null?'<p><strong>Grade: '+esc(submission.grade)+' / '+esc(a.max_grade)+'</strong></p>':'<p class="lx-muted">Your work is awaiting teacher review.</p>')+(submission.auto_graded?'<p class="lx-muted">Objective questions were automatically marked. Any written or rubric-based work may still require educator review.</p>':'')+(submission.feedback?'<p>'+esc(submission.feedback)+'</p>':'')+'</section>'
+        :'<form class="lx-form lx-post" id="lxSubmissionForm"><input type="hidden" name="activity_id" value="'+esc(a.id)+'">'+questionForm+'<label>Your written response / pasted work<textarea name="response_text" maxlength="100000" rows="7" placeholder="Write or paste your answer or work here…"></textarea></label><label>Attach your work (optional)<input name="submission_files" type="file" multiple></label><button class="btn primary" type="submit">Submit activity</button></form>')
         +'<button class="btn" type="button" '+(completed?'disabled':'')+' onclick="window.learningExperienceComplete(\''+a.id+'\')">'+(completed?'✓ Completed':'Mark complete')+'</button>':'';
-      return '<article class="lx-card"><div class="lx-row" style="justify-content:space-between"><span class="lx-pill">'+esc(type)+'</span><span class="lx-pill">'+esc(a.status)+'</span></div><h3>'+esc(a.title)+'</h3><p class="lx-muted">'+esc(a.description||"No additional instructions.")+'</p><div class="lx-meta"><span>Due: '+esc(due)+'</span><span>Maximum grade: '+esc(a.max_grade)+'</span></div>'+(a.resource_url && /^https?:\/\//i.test(a.resource_url)?'<p><a href="'+esc(a.resource_url)+'" target="_blank" rel="noopener noreferrer">Open learning resource ↗</a></p>':'')+(learner()?learnerPanel:staff()?'<div class="lx-row"><button class="btn" type="button" onclick="window.learningExperienceSubmissions(\''+a.id+'\')">View submissions</button><button class="btn" type="button" onclick="window.learningExperiencePublish(\''+a.id+'\',\''+(a.status==="PUBLISHED"?"DRAFT":"PUBLISHED")+'\')">'+(a.status==="PUBLISHED"?"Unpublish":"Publish")+'</button></div>':'')+'</article>';
+      return '<article class="lx-card"><div class="lx-row" style="justify-content:space-between"><span class="lx-pill">'+esc(type)+'</span><span class="lx-pill">'+esc(a.status)+'</span></div><h3>'+esc(a.title)+'</h3><p class="lx-muted">'+esc(a.description||"No additional instructions.")+'</p><div class="lx-meta"><span>Due: '+esc(due)+'</span><span>Maximum grade: '+esc(a.max_grade)+'</span><span>'+questions.length+' auto-mark question(s)</span><span>'+(Array.isArray(a.settings?.rubric)?a.settings.rubric.length:0)+' rubric criterion/criteria</span></div>'+(a.resource_url && /^https?:\/\//i.test(a.resource_url)?'<p><a href="'+esc(a.resource_url)+'" target="_blank" rel="noopener noreferrer">Open learning resource ↗</a></p>':'')+(attachments.length?'<section class="lx-post"><strong>Attached learning resources</strong>'+attachments.map(f=>'<p><button class="btn" type="button" onclick="window.learningExperienceDownload(\''+f.id+'\')">📎 '+esc(f.file_name)+' ('+Math.ceil(Number(f.size_bytes||0)/1024)+' KB) · Open/download</button></p>').join("")+'</section>':'')+(learner()?learnerPanel:staff()?'<div class="lx-row"><button class="btn" type="button" onclick="window.learningExperienceSubmissions(\''+a.id+'\')">View submissions</button><button class="btn" type="button" onclick="window.learningExperiencePublish(\''+a.id+'\',\''+(a.status==="PUBLISHED"?"DRAFT":"PUBLISHED")+'\')">'+(a.status==="PUBLISHED"?"Unpublish":"Publish")+'</button></div>':'')+'</article>';
     }).join("")||'<div class="lx-empty">No learning activities are available yet.</div>')+'</div></section>';
   }
   function renderDiscussions(){
@@ -75,33 +85,89 @@
     $("tree")?.querySelectorAll(".tree-item.active").forEach(n=>n.classList.remove("active"));
   }
   async function refresh(){try{await load();render();}catch(e){toast("Learning workspace could not load: "+e.message,"err");}}
+  function parseQuestions(raw){
+    if(!String(raw||"").trim())return [];
+    let list;try{list=JSON.parse(raw);}catch{throw new Error("Objective questions must be valid JSON.");}
+    if(!Array.isArray(list))throw new Error("Objective questions must be a JSON array.");
+    return list.map((q,i)=>{
+      const type=String(q.type||"").toUpperCase(),id=String(q.id||("q"+(i+1))).trim(),prompt=String(q.prompt||"").trim(),points=Number(q.points??1);
+      if(!id||!prompt||!Number.isFinite(points)||points<0)throw new Error("Each question needs an id, prompt and non-negative points.");
+      if(!["MULTIPLE_CHOICE","TRUE_FALSE","SHORT_ANSWER"].includes(type))throw new Error("Unsupported auto-mark question type: "+type);
+      if(type==="MULTIPLE_CHOICE"&&(!Array.isArray(q.options)||q.options.length<2))throw new Error("Multiple-choice questions need at least two options.");
+      if(q.correct_answer===undefined||q.correct_answer===null||String(q.correct_answer)==="")throw new Error("Every auto-mark question needs a correct_answer.");
+      return {id,type,prompt,points,options:type==="MULTIPLE_CHOICE"?q.options.map(String):[],correct_answer:String(q.correct_answer)};
+    });
+  }
+  function parseRubric(raw){
+    return String(raw||"").split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map((line,i)=>{
+      const parts=line.split("|").map(x=>x.trim());const max=Number(parts[1]);
+      if(parts.length<2||!parts[0]||!Number.isFinite(max)||max<0)throw new Error("Rubric line "+(i+1)+" must be: criterion | maximum points | guidance.");
+      return {id:"r"+(i+1),criterion:parts[0],max_points:max,guidance:parts.slice(2).join(" | ")};
+    });
+  }
+  async function uploadActivityFiles(activityId,files,submissionId=null){
+    const selected=[...(files||[])];if(!selected.length)return;
+    const bucket="learning-experience-files",sid=schoolId(),uploader=profile().id;
+    for(const file of selected){
+      if(file.size>100*1024*1024)throw new Error(file.name+" exceeds the 100 MB per-file application limit.");
+      const safeName=String(file.name||"file").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-120);
+      const path=sid+"/"+activityId+"/"+uploader+"/"+crypto.randomUUID()+"_"+safeName;
+      const {error:uploadError}=await sb().storage.from(bucket).upload(path,file,{contentType:file.type||"application/octet-stream",upsert:false});
+      if(uploadError)throw uploadError;
+      const {error:metaError}=await sb().from("learning_activity_files").insert({activity_id:activityId,submission_id:submissionId,school_id:sid,uploader_id:uploader,object_path:path,file_name:file.name,mime_type:file.type||"application/octet-stream",size_bytes:file.size});
+      if(metaError){await sb().storage.from(bucket).remove([path]);throw metaError;}
+    }
+  }
   async function saveActivity(form){
-    const d=new FormData(form),sid=schoolId();const resourceUrl=String(d.get("resource_url")||"").trim();if(resourceUrl&&!/^https?:\/\//i.test(resourceUrl))throw new Error("Resource links must use HTTPS or HTTP.");const payload={school_id:sid,title:String(d.get("title")||"").trim(),activity_type:d.get("activity_type"),description:String(d.get("description")||""),resource_url:resourceUrl||null,due_at:d.get("due_at")?new Date(d.get("due_at")).toISOString():null,max_grade:Number(d.get("max_grade")||0),status:d.get("publish")==="on"?"PUBLISHED":"DRAFT",created_by:profile().id};
-    const {error}=await sb().from("learning_activities").insert(payload);if(error)throw error;toast("Learning activity saved.");await refresh();
+    const d=new FormData(form),sid=schoolId(),resourceUrl=String(d.get("resource_url")||"").trim();
+    if(resourceUrl&&!/^https?:\/\//i.test(resourceUrl))throw new Error("Resource links must use HTTPS or HTTP.");
+    const questions=parseQuestions(d.get("questions_json")),rubric=parseRubric(d.get("rubric_text"));
+    const publicQuestions=questions.map(({correct_answer,...q})=>q);
+    const payload={school_id:sid,title:String(d.get("title")||"").trim(),activity_type:d.get("activity_type"),description:String(d.get("description")||""),resource_url:resourceUrl||null,due_at:d.get("due_at")?new Date(d.get("due_at")).toISOString():null,max_grade:Number(d.get("max_grade")||0),settings:{questions:publicQuestions,rubric},status:d.get("publish")==="on"?"PUBLISHED":"DRAFT",created_by:profile().id};
+    const {data:activity,error}=await sb().from("learning_activities").insert(payload).select("id").single();if(error)throw error;
+    if(questions.length){const {error:keyError}=await sb().from("learning_activity_assessment_keys").insert({activity_id:activity.id,school_id:sid,questions,created_by:profile().id});if(keyError)throw keyError;}
+    await uploadActivityFiles(activity.id,d.getAll("activity_files"));
+    toast("Learning activity saved with "+questions.length+" auto-mark question(s), "+rubric.length+" rubric criterion/criteria and attached resources.");
+    await refresh();
   }
   async function submit(form){
-    const d=new FormData(form),activityId=String(d.get("activity_id")||""),responseText=String(d.get("response_text")||"").trim();
-    const activity=activities.find(a=>a.id===activityId);
+    const d=new FormData(form),activityId=String(d.get("activity_id")||""),responseText=String(d.get("response_text")||"").trim(),activity=activities.find(a=>a.id===activityId);
     if(!activity||activity.status!=="PUBLISHED")throw new Error("This activity is no longer accepting submissions.");
-    if(!responseText)throw new Error("Enter your response before submitting.");
     if(learnerSubmissions.some(x=>x.activity_id===activityId))throw new Error("You have already submitted this activity.");
-    const {error}=await sb().from("learning_activity_submissions").insert({activity_id:activityId,school_id:schoolId(),learner_id:profile().id,response_text:responseText,status:"SUBMITTED",submitted_at:new Date().toISOString()});
-    if(error)throw error;toast("Your submission has been recorded.");await refresh();
+    const answers={};(activity.settings?.questions||[]).forEach((q,i)=>{const value=d.get("answer_"+q.id);if(value!==null&&String(value).trim())answers[q.id]=String(value).trim();});
+    if(!responseText&&!Object.keys(answers).length&&!(d.getAll("submission_files")||[]).some(f=>f.size))throw new Error("Write an answer, complete the questions or attach a file before submitting.");
+    const {data:submission,error}=await sb().from("learning_activity_submissions").insert({activity_id:activityId,school_id:schoolId(),learner_id:profile().id,response_text:responseText,response_data:answers,status:"SUBMITTED",submitted_at:new Date().toISOString()}).select("id").single();
+    if(error)throw error;
+    await uploadActivityFiles(activityId,d.getAll("submission_files"),submission.id);
+    toast("Your submission and attached files have been recorded. Objective questions are automatically marked where configured.");
+    await refresh();
   }
   async function complete(activityId){
     const {error}=await sb().from("learning_activity_completions").insert({activity_id:activityId,school_id:schoolId(),learner_id:profile().id});
     if(error&&error.code!=="23505")throw error;toast(error?"This activity is already marked complete.":"Activity marked as complete.");await refresh();
   }
   async function submissions(activityId){
-    const rows=await query("learning_activity_submissions","id,learner_id,response_text,status,grade,feedback,submitted_at",q=>q.eq("activity_id",activityId).order("submitted_at",{ascending:false}).limit(300));
-    const lines=rows.map(r=>r.learner_id+"\n"+r.response_text+"\nCurrent grade: "+(r.grade??"Not graded")+"\nFeedback: "+(r.feedback||""));
-    const selected=window.prompt("Submissions (learner IDs shown). Enter a learner ID to grade:\n\n"+lines.join("\n\n---\n\n"));
-    if(!selected)return;
+    const rows=await query("learning_activity_submissions","id,learner_id,response_text,response_data,status,grade,feedback,submitted_at,auto_graded,rubric_scores",q=>q.eq("activity_id",activityId).order("submitted_at",{ascending:false}).limit(300));
+    const activity=activities.find(a=>a.id===activityId),rubric=Array.isArray(activity?.settings?.rubric)?activity.settings.rubric:[];
+    const lines=rows.map(r=>r.learner_id+"\n"+r.response_text+"\nAnswers: "+JSON.stringify(r.response_data||{})+"\nGrade: "+(r.grade??"Not graded")+(r.auto_graded?" (automatic objective score)":"")+"\nRubric: "+JSON.stringify(r.rubric_scores||{})+"\nFeedback: "+(r.feedback||""));
+    const selected=window.prompt("Submissions (learner IDs shown). Enter a learner ID to grade:\n\n"+lines.join("\n\n---\n\n"));if(!selected)return;
     const row=rows.find(r=>r.learner_id===selected.trim());if(!row){toast("That learner ID was not found in this activity.","err");return;}
-    const maxGrade=Number(activities.find(a=>a.id===activityId)?.max_grade||0);if(maxGrade<=0)throw new Error("Set a maximum grade on this activity before grading.");const grade=window.prompt("Enter grade (0 to "+maxGrade+"):",row.grade??"");if(grade===null)return;const gradeValue=Number(grade);if(!Number.isFinite(gradeValue)||gradeValue<0||gradeValue>maxGrade)throw new Error("Enter a valid grade between zero and "+maxGrade+".");
+    const maxGrade=Number(activity?.max_grade||0);if(maxGrade<=0)throw new Error("Set a maximum grade on this activity before grading.");
+    let gradeValue=0,rubricScores={};
+    if(rubric.length){
+      for(const criterion of rubric){const score=window.prompt(criterion.criterion+" (0 to "+criterion.max_points+")\n"+(criterion.guidance||""),row.rubric_scores?.[criterion.id]??"0");if(score===null)return;const value=Number(score);if(!Number.isFinite(value)||value<0||value>criterion.max_points)throw new Error("Invalid score for rubric criterion: "+criterion.criterion);rubricScores[criterion.id]=value;gradeValue+=value;}
+      if(gradeValue>maxGrade)throw new Error("The rubric total exceeds the activity maximum grade.");
+    }else{
+      const grade=window.prompt("Enter grade (0 to "+maxGrade+"):",row.grade??"");if(grade===null)return;gradeValue=Number(grade);if(!Number.isFinite(gradeValue)||gradeValue<0||gradeValue>maxGrade)throw new Error("Enter a valid grade between zero and "+maxGrade+".");
+    }
     const feedback=window.prompt("Feedback for learner:",row.feedback||"")??(row.feedback||"");
-    const {error}=await sb().from("learning_activity_submissions").update({grade:gradeValue,feedback,status:"GRADED",graded_by:profile().id,graded_at:new Date().toISOString()}).eq("id",row.id);
-    if(error)throw error;toast("Submission graded.");await refresh();
+    const {error}=await sb().from("learning_activity_submissions").update({grade:gradeValue,rubric_scores:rubricScores,feedback,status:"GRADED",graded_by:profile().id,graded_at:new Date().toISOString()}).eq("id",row.id);
+    if(error)throw error;toast("Submission graded"+(rubric.length?" using the scoring rubric.":".")+"; automatic objective score was retained for review.");await refresh();
+  }
+  async function downloadFile(fileId){
+    const file=learningFiles.find(x=>x.id===fileId);if(!file)throw new Error("File record not found.");
+    const {data,error}=await sb().storage.from("learning-experience-files").createSignedUrl(file.object_path,3600);if(error)throw error;
+    window.open(data.signedUrl,"_blank","noopener,noreferrer");
   }
   async function publish(id,status){const {error}=await sb().from("learning_activities").update({status,updated_at:new Date().toISOString()}).eq("id",id);if(error)throw error;await refresh();}
   async function post(form,parentId=null){
@@ -134,5 +200,6 @@
   window.learningExperienceSubmissions=id=>submissions(id).catch(e=>toast(e.message,"err"));
   window.learningExperiencePublish=(id,status)=>publish(id,status).catch(e=>toast(e.message,"err"));
   window.learningExperienceReply=id=>reply(id).catch(e=>toast(e.message,"err"));
+  window.learningExperienceDownload=id=>downloadFile(id).catch(e=>toast(e.message,"err"));
   bind();
 })();
