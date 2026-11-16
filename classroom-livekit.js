@@ -148,13 +148,13 @@
       byId("remoteScreenHeading")?.classList.remove("hidden");
     }
   }
-  function detachRemoteTrack(track) {
+  function detachRemoteTrack(track, publication, participant) {
+    const tile = track.kind === "video" ? live.remoteVideo.get(String(participant?.identity || "")) : null;
     const elements = track.detach();
     elements.forEach(element => { live.remoteAudio.delete(element); element.remove(); });
     if (track.kind === "video") {
-      const tile = elements[0]?.parentElement;
       tile?.remove();
-      for (const [key, value] of live.remoteVideo) if (!value.isConnected || value === tile) live.remoteVideo.delete(key);
+      if (participant?.identity) live.remoteVideo.delete(String(participant.identity));
       if (!byId("remoteVideoGrid")?.children.length) byId("remoteScreenHeading")?.classList.add("hidden");
     }
   }
