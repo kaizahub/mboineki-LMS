@@ -115,13 +115,13 @@ with check (
 drop policy if exists learning_activities_update on public.learning_activities;
 create policy learning_activities_update on public.learning_activities for update to authenticated
 using (
-  created_by=auth.uid()
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activities.school_id and p.status='ACTIVE' and p.platform_role='SCHOOL_ADMIN')
+  exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activities.school_id and p.status='ACTIVE'
+    and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 )
 with check (
   exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activity_submissions.school_id and p.status='ACTIVE'
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activities.school_id and p.status='ACTIVE'
     and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 
@@ -137,14 +137,14 @@ create policy learning_submissions_read on public.learning_activity_submissions 
 using (
   learner_id=auth.uid()
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activities.school_id and p.status='ACTIVE'
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activity_submissions.school_id and p.status='ACTIVE'
     and (p.platform_role='SCHOOL_ADMIN' or p.role='TUTOR'))
 );
 drop policy if exists learning_submissions_insert on public.learning_activity_submissions;
 create policy learning_submissions_insert on public.learning_activity_submissions for insert to authenticated
 with check (
   learner_id=auth.uid()
-  and exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activities.school_id
+  and exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_activity_submissions.school_id
     and p.status='ACTIVE' and p.role in ('STUDENT','STUDENT_FREE'))
   and exists(select 1 from public.learning_activities a where a.id=activity_id and a.school_id=learning_activity_submissions.school_id and a.status='PUBLISHED')
 );
