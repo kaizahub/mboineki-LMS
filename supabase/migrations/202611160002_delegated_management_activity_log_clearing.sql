@@ -85,7 +85,7 @@ BEGIN
   END IF;
 
   IF p_school_id IS NULL THEN
-    DELETE FROM public.tenant_audit_logs;
+    DELETE FROM public.tenant_audit_logs WHERE true;
   ELSE
     DELETE FROM public.tenant_audit_logs WHERE school_id = p_school_id;
   END IF;
