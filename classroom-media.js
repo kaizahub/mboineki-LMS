@@ -13,6 +13,7 @@
 (() => {
   "use strict";
 
+  const legacyStartCameraStream = window.startCameraStream;
   const mediaState = {
     audioMuted: true,
     microphoneStream: null,
@@ -64,7 +65,23 @@
     }
   }
 
+  function ensureAudioControlStyles() {
+    if (document.getElementById("classroomMediaControlStyles")) return;
+    const style = document.createElement("style");
+    style.id = "classroomMediaControlStyles";
+    style.textContent = `
+      .classroom-media-controls{margin-top:12px;padding:12px;border:1px solid var(--border-color,#d7dce2);border-radius:12px;background:var(--card-bg,rgba(127,127,127,.06));}
+      .classroom-audio-actions{align-items:center;gap:8px}
+      .classroom-device-picker{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.9rem}
+      .classroom-device-picker select{max-width:220px;min-width:145px;padding:8px;border-radius:8px}
+      .classroom-remote-audio{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+      @media(max-width:600px){.classroom-audio-actions{display:flex;flex-direction:column;align-items:stretch}.classroom-audio-actions .btn,.classroom-device-picker select{width:100%;max-width:none}.classroom-device-picker{align-items:stretch;flex-direction:column}}
+    `;
+    document.head.appendChild(style);
+  }
+
   function ensureAudioControls() {
+    ensureAudioControlStyles();
     const localTile = byId("localVideo")?.closest(".peer-video");
     if (!localTile) return;
     let panel = byId("classroomMediaControls");
@@ -584,6 +601,20 @@
 
   // Publish controls as global handlers for existing inline LMS controls.
   window.startScreenShare = startScreenShare;
+  if (typeof legacyStartCameraStream === "function") {
+    window.startCameraStream = async function() {
+      await legacyStartCameraStream();
+      const track = state.activeStream?.getAudioTracks?.()[0];
+      if (track) track.enabled = false;
+      mediaState.audioMuted = true;
+      updateAudioControls();
+      for (const [id, pc] of state.mediaPeers) {
+        const sender = pc.getSenders().find(item => item._classroomKind === "audio");
+        if (sender) await sender.replaceTrack(null);
+      }
+      await updateMediaPresence(!!state.screenStream);
+    };
+  }
   window.stopScreenShare = stopScreenShare;
   window.initRealtimeMedia = initRealtimeMedia;
   window.stopLiveStudioResources = stopLiveStudioResources;
