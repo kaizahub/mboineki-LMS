@@ -8,6 +8,7 @@ on:
       - "index.html"
       - "supabase/functions/livekit-token/**"
       - "supabase/functions/livekit-moderation/**"
+      - "supabase/functions/classroom-room-members/**"
       - "supabase/config.toml"
       - ".github/workflows/livekit-validation.yml"
   pull_request:
@@ -36,6 +37,8 @@ jobs:
         run: deno check supabase/functions/livekit-token/index.ts
       - name: Type-check secure moderation function
         run: deno check supabase/functions/livekit-moderation/index.ts
+      - name: Type-check secure classroom room membership function
+        run: deno check supabase/functions/classroom-room-members/index.ts
       - name: Confirm the LMS loads the SFU adapter after the legacy media layer
         run: |
           node - <<'NODE'
@@ -43,12 +46,14 @@ jobs:
           const html = fs.readFileSync('index.html', 'utf8');
           const legacy = html.indexOf('classroom-media.js?v=20261116-full-duplex-media-1');
           const sdk = html.indexOf('livekit-client@2.24.1');
-          const adapter = html.indexOf('classroom-livekit.js?v=20261116-audio-controls-surface-2');
+          const adapter = html.indexOf('classroom-livekit.js?v=20261116-room-roster-1');
           if (legacy < 0 || sdk < 0 || adapter < 0 || !(legacy < sdk && sdk < adapter)) {
             throw new Error('LiveKit SDK and adapter must load after the legacy classroom media layer.');
           }
           const tokenFunction = fs.readFileSync('supabase/functions/livekit-token/index.ts', 'utf8');
           const adapterSource = fs.readFileSync('classroom-livekit.js', 'utf8');
+          const rosterFunction = fs.readFileSync('supabase/functions/classroom-room-members/index.ts', 'utf8');
+          const rosterMigration = fs.readFileSync('supabase/migrations/202611160003_classroom_room_assignments.sql', 'utf8');
           for (const secret of ['LIVEKIT_URL', 'LIVEKIT_API_KEY', 'LIVEKIT_API_SECRET']) {
             if (!tokenFunction.includes(secret)) throw new Error('Missing expected server secret reference: ' + secret);
           }
@@ -64,5 +69,15 @@ jobs:
           if (!adapterSource.includes('error.code === "LIVEKIT_CONFIGURATION_MISSING"')) {
             throw new Error('Legacy media fallback must only run for an explicitly diagnosed missing LiveKit configuration.');
           }
-          console.log('LiveKit integration wiring, secure secret handling and runtime diagnostics checks passed.');
+          for (const marker of ['classroom_room_assignments', 'CLASSROOM_ASSIGNMENT_REQUIRED', 'member_ids', 'assigned_member_ids']) {
+            if (!rosterFunction.includes(marker) && !tokenFunction.includes(marker)) throw new Error('Missing classroom roster security marker: ' + marker);
+          }
+          if (!rosterMigration.includes('ENABLE ROW LEVEL SECURITY') || !rosterMigration.includes('TO service_role')) {
+            throw new Error('Classroom roster table must be protected by RLS and service-role-only access.');
+          }
+          for (const marker of ['livekitRoomRoster', 'Assign selected learners', 'classroom-room-members', 'removeRoomLearner']) {
+            if (!adapterSource.includes(marker)) throw new Error('Missing global room assignment UI: ' + marker);
+          }
+          if (!html.includes('classroom-livekit.js?v=20261116-room-roster-1')) throw new Error('Live Studio room roster cache version is missing.');
+          console.log('LiveKit and secure classroom room assignment checks passed.');
           NODE
