@@ -140,6 +140,32 @@ Deno.serve(async (req: Request) => {
     if (schoolError || !school || school.status !== "ACTIVE") return json({ error: "This school is unavailable or inactive." }, 403);
   }
 
+  // A room without an explicit roster remains open, preserving existing room links.
+  // Once a teacher assigns learners, enforce that roster before issuing a token.
+  const isLearner = ["STUDENT", "STUDENT_FREE"].includes(String(actor.role || "").toUpperCase());
+  if (isLearner) {
+    const { count: assignedCount, error: rosterCountError } = await admin
+      .from("classroom_room_assignments").select("id", { count: "exact", head: true })
+      .eq("school_id", schoolId).eq("room_code", roomCode);
+    if (rosterCountError) {
+      console.error("Classroom room roster verification failed:", rosterCountError);
+      return json({ error: "Could not verify this classroom's learner access. Contact your teacher or school administrator." }, 500);
+    }
+    if ((assignedCount || 0) > 0) {
+      const { data: assignment, error: assignmentError } = await admin
+        .from("classroom_room_assignments").select("id")
+        .eq("school_id", schoolId).eq("room_code", roomCode).eq("member_id", actor.id).maybeSingle();
+      if (assignmentError) {
+        console.error("Classroom learner assignment lookup failed:", assignmentError);
+        return json({ error: "Could not verify your assignment to this classroom." }, 500);
+      }
+      if (!assignment) return json({
+        error: "You have not been assigned to this classroom. Ask your teacher to add you to the room roster.",
+        code: "CLASSROOM_ASSIGNMENT_REQUIRED"
+      }, 403);
+    }
+  }
+
   const sessionId = String(body.session_id || crypto.randomUUID());
   if (!/^[a-zA-Z0-9-]{8,64}$/.test(sessionId)) return json({ error: "Invalid classroom session identifier." }, 400);
   // Opaque identifiers only: never put names or email addresses in room or participant IDs.
