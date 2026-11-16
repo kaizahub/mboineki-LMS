@@ -294,6 +294,7 @@ Enter a file ID to open/download it, or leave blank to continue grading.");if(fi
     button.style.removeProperty("display");
     return true;
   }
+  window.openLearningExperienceWorkspace=()=>{if(!canUse())return toast("Your account must be active and assigned to a school workspace.","err");const button=$("learningExperienceButton");if(button)button.classList.add("active");const dashboard=$("schoolDashboardButton");if(dashboard)dashboard.classList.remove("active");refresh();};
   window.learningExperienceTab=tab=>{if(!["activities","discussions","peer-review","calendar"].includes(tab))return;activeTab=tab;render();};
   window.learningExperienceComplete=id=>complete(id).catch(e=>toast(e.message,"err"));
   window.learningExperienceSubmissions=id=>submissions(id).catch(e=>toast(e.message,"err"));
