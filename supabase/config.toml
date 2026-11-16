@@ -12,3 +12,7 @@ verify_jwt = false
 [functions.livekit-moderation]
 # This function validates Supabase bearer sessions and enforces tutor/admin roles itself.
 verify_jwt = false
+
+[functions.classroom-room-members]
+# This function verifies the caller session and teacher/admin school scope itself.
+verify_jwt = false
