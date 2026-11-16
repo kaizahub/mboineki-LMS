@@ -3,8 +3,8 @@
 (() => {
   "use strict";
   const app = () => window.MboinekiLMS;
-  const state = () => app()?.state?.() || {};
-  const sb = () => app()?.sb?.();
+  const state = () => app()?.state || {};
+  const sb = () => app()?.sb;
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
