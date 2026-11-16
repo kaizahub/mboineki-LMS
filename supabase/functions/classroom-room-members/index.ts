@@ -39,7 +39,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Classroom roster service configuration is incomplete." }, 500);
   }
 
-  const bearer = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+  const bearer = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!bearer) return json({ error: "Sign in before managing classroom members." }, 401);
   const userClient = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: "Bearer " + bearer } },
