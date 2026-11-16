@@ -243,9 +243,9 @@ with check (
 drop policy if exists learning_calendar_update on public.learning_calendar_events;
 create policy learning_calendar_update on public.learning_calendar_events for update to authenticated
 using (
-  created_by=auth.uid()
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_calendar_events.school_id and p.status='ACTIVE' and p.platform_role='SCHOOL_ADMIN')
+  exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
+  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_calendar_events.school_id and p.status='ACTIVE'
+    and (p.platform_role='SCHOOL_ADMIN' or (p.role='TUTOR' and learning_calendar_events.created_by=auth.uid())))
 )
 with check (
   exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
@@ -255,8 +255,7 @@ with check (
 drop policy if exists learning_calendar_delete on public.learning_calendar_events;
 create policy learning_calendar_delete on public.learning_calendar_events for delete to authenticated
 using (
-  created_by=auth.uid()
-  or exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
+  exists(select 1 from public.profiles p where p.id=auth.uid() and p.platform_role='MASTER_SUPER_ADMIN')
   or exists(select 1 from public.profiles p where p.id=auth.uid() and p.school_id=learning_calendar_events.school_id and p.status='ACTIVE' and p.platform_role='SCHOOL_ADMIN')
 );
 
