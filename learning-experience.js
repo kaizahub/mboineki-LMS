@@ -155,6 +155,12 @@
     const lines=rows.map(r=>r.learner_id+"\n"+r.response_text+"\nAnswers: "+JSON.stringify(r.response_data||{})+"\nGrade: "+(r.grade??"Not graded")+(r.auto_graded?" (automatic objective score)":"")+"\nRubric: "+JSON.stringify(r.rubric_scores||{})+"\nFeedback: "+(r.feedback||""));
     const selected=window.prompt("Submissions (learner IDs shown). Enter a learner ID to grade:\n\n"+lines.join("\n\n---\n\n"));if(!selected)return;
     const row=rows.find(r=>r.learner_id===selected.trim());if(!row){toast("That learner ID was not found in this activity.","err");return;}
+    const attached=learningFiles.filter(file=>file.submission_id===row.id);
+    if(attached.length){const fileChoice=window.prompt("Files attached to this submission:\
+"+attached.map(file=>file.file_name+" [file ID: "+file.id+"]").join("\
+")+"\
+\
+Enter a file ID to open/download it, or leave blank to continue grading.");if(fileChoice){await downloadFile(fileChoice.trim());}}
     const maxGrade=Number(activity?.max_grade||0);if(maxGrade<=0)throw new Error("Set a maximum grade on this activity before grading.");
     let gradeValue=0,rubricScores={};
     if(rubric.length){
