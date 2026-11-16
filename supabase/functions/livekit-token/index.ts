@@ -80,7 +80,7 @@ Deno.serve(async (req: Request) => {
   // Match the LMS defaults when a profile has no explicit override: learners and tutors may use a microphone; tutors may share screens.
   const canUseMicrophone = isAdmin || permissions.microphone === true || (permissions.microphone === undefined && (actor.role === "STUDENT" || actor.role === "TUTOR"));
   const canShareScreen = isAdmin || permissions.screen === true || (permissions.screen === undefined && actor.role === "TUTOR");
-  const sources: string[] = [];
+  const sources: Array<"microphone" | "screen_share"> = [];
   if (canUseMicrophone) sources.push("microphone");
   if (canShareScreen) sources.push("screen_share");
 
