@@ -5126,7 +5126,7 @@ async function openManager(){
     ]);
     if(lr.error)throw lr.error;if(cr.error)throw cr.error;if(sr.error)throw sr.error;
     const allLevels=lr.data||[],allClasses=cr.data||[],allSubjects=sr.data||[];
-    const scope=master() ? (state.curriculumNatureScope || "SECONDARY") : (state.schoolNature || "UNCLASSIFIED");
+    const scope=state.profile?.platform_role === "MASTER_SUPER_ADMIN" ? (state.curriculumNatureScope || "SECONDARY") : (state.schoolNature || "UNCLASSIFIED");
     const levels=allLevels.filter(x=>String(x.school_nature||"SECONDARY").toUpperCase()===scope);
     const levelIds=new Set(levels.map(x=>x.id));
     const classes=allClasses.filter(x=>levelIds.has(x.level_id));
