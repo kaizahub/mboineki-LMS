@@ -201,6 +201,46 @@
     if(error)return notify(error.message,"err");notify("School department created.");await openSpaces(id);
   };
 
+  function setupLearningResourceExplorer(){
+    const root=$("modalBox")||document;
+    const search=$("lhResourceSearch"),collection=$("lhCollectionFilter"),status=$("lhStatusFilter");
+    const crumb=$("lhExplorerBreadcrumb"),empty=$("lhExplorerEmpty");
+    if(!search||!collection||!status)return;
+    const rows=[...root.querySelectorAll(".lh-resource")];
+    const update=()=>{
+      const q=search.value.trim().toLocaleLowerCase(),c=collection.value,s=status.value;
+      let shown=0;
+      rows.forEach(row=>{
+        const text=(row.innerText||"").toLocaleLowerCase();
+        const ok=(!q||text.includes(q))&&(!s||text.includes(s.toLocaleLowerCase()));
+        row.hidden=!ok;if(ok)shown++;
+      });
+      root.querySelectorAll(".lh-collection").forEach(box=>{
+        const matchesCollection=!c||box.dataset.collection===c;
+        const hasVisible=[...box.querySelectorAll(".lh-resource")].some(row=>!row.hidden);
+        box.hidden=!matchesCollection||!hasVisible;
+        if((q||s)&&hasVisible)box.open=true;
+      });
+      root.querySelectorAll(".lh-tree-node").forEach(box=>{
+        const hasVisible=[...box.querySelectorAll(".lh-resource")].some(row=>!row.hidden);
+        box.hidden=!hasVisible;
+        if((q||s)&&hasVisible)box.open=true;
+      });
+      if(crumb)crumb.textContent=[q?"Search: "+search.value.trim():"All learning resources",c?"Collection: "+collection.options[collection.selectedIndex].text:"",s?"Status: "+s:""].filter(Boolean).join(" › ");
+      if(empty)empty.hidden=shown>0;
+    };
+    [search,collection,status].forEach(el=>el.addEventListener("input",update));
+    [collection,status].forEach(el=>el.addEventListener("change",update));
+    const toolbar=$("lhExplorerToolbarActions");
+    toolbar?.querySelector('[data-action="expand"]')?.addEventListener("click",()=>{
+      root.querySelectorAll(".lh-tree-node,.lh-collection").forEach(node=>{if(!node.hidden)node.open=true;});
+    });
+    toolbar?.querySelector('[data-action="collapse"]')?.addEventListener("click",()=>{
+      root.querySelectorAll(".lh-tree-node,.lh-collection").forEach(node=>node.open=false);
+    });
+    update();
+  }
+
   async function openSpace(id,spaceId){
     if(!master()&&id!==state().profile?.school_id)return notify("Access to this school is not authorised.","err");
     const space=await sb().from("global_learning_spaces").select("*").eq("id",spaceId).single();if(space.error)return notify(space.error.message,"err");
@@ -286,13 +326,14 @@
     const groupedSections=[...treeRoots.values()].sort((a,b)=>alpha(a.label,b.label)).map(node=>
       '<details class="lh-tree-node lh-tree-level"><summary><span>'+node.icon+' '+esc(node.label)+'</span><span class="lh-pill">'+node.count+' resources</span></summary><div class="lh-tree-children">'+[...node.children.values()].sort((a,b)=>alpha(a.label,b.label)).map(renderClass).join("")+'</div></details>'
     ).join("");
-    const explorerToolbar='<section class="lh-card lh-explorer-tools"><div class="lh-row"><div><h3>Learning Content Explorer</h3><p class="lh-muted">Browse from education level to the individual resource. Every level opens to its children.</p></div><span class="lh-pill">'+((files.data||[]).length+(links.data||[]).length)+' resources</span></div><div class="lh-explorer-filters"><input id="lhResourceSearch" type="search" placeholder="Search titles, descriptions and filenames…" aria-label="Search learning resources"><select id="lhCollectionFilter" aria-label="Filter by collection"><option value="">All collections</option>'+Object.entries(collectionMeta).sort((a,b)=>alpha(a[1].label,b[1].label)).map(([key,value])=>'<option value="'+esc(key)+'">'+esc(value.label)+'</option>').join("")+'</select><select id="lhStatusFilter" aria-label="Filter by approval status"><option value="">All statuses</option><option value="APPROVED">Approved</option><option value="PENDING">Pending review</option><option value="REJECTED">Rejected</option></select></div><div id="lhExplorerBreadcrumb" class="lh-breadcrumb" aria-live="polite">All learning resources</div><p id="lhExplorerEmpty" class="lh-empty" hidden>No resources match the selected filters.</p></section>';
-    const explorerScript='<script>(function(){const root=document.getElementById("portalContent")||document;const search=document.getElementById("lhResourceSearch"),collection=document.getElementById("lhCollectionFilter"),status=document.getElementById("lhStatusFilter"),crumb=document.getElementById("lhExplorerBreadcrumb"),empty=document.getElementById("lhExplorerEmpty");if(!search)return;const rows=[...root.querySelectorAll(".lh-resource")];const update=()=>{const q=search.value.trim().toLocaleLowerCase(),c=collection.value,s=status.value;let shown=0;rows.forEach(row=>{const text=(row.innerText||"").toLocaleLowerCase(),ok=(!q||text.includes(q))&&(!s||(row.innerText||"").includes(s));row.hidden=!ok;if(ok)shown++;});root.querySelectorAll(".lh-collection").forEach(box=>{const okCollection=!c||box.dataset.collection===c;const any=[...box.querySelectorAll(".lh-resource")].some(row=>!row.hidden);box.hidden=!okCollection||!any;if((q||s)&&any)box.open=true;});root.querySelectorAll(".lh-tree-node").forEach(box=>{const any=[...box.querySelectorAll(".lh-resource")].some(row=>!row.hidden);box.hidden=!any;if((q||s)&&any)box.open=true;});if(crumb)crumb.textContent=[q?"Search: "+search.value.trim():"All resources",c?"Collection: "+collection.options[collection.selectedIndex].text:"",s?"Status: "+s:""].filter(Boolean).join(" › ");if(empty)empty.hidden=shown>0;};[search,collection,status].forEach(el=>el.addEventListener("input",update));[collection,status].forEach(el=>el.addEventListener("change",update));})();</script>';
+    const explorerToolbar='<section class="lh-card lh-explorer-tools"><div class="lh-row"><div><h3>Learning Content Explorer</h3><p class="lh-muted">Browse from education level to the individual resource. Every level opens to its children.</p></div><span class="lh-pill">'+((files.data||[]).length+(links.data||[]).length)+' resources</span></div><div class="lh-explorer-toolbar-actions" id="lhExplorerToolbarActions"><button type="button" class="btn" data-action="expand">Expand all</button><button type="button" class="btn" data-action="collapse">Collapse all</button></div><div class="lh-explorer-filters"><input id="lhResourceSearch" type="search" placeholder="Search titles, descriptions and filenames…" aria-label="Search learning resources"><select id="lhCollectionFilter" aria-label="Filter by collection"><option value="">All collections</option>'+Object.entries(collectionMeta).sort((a,b)=>alpha(a[1].label,b[1].label)).map(([key,value])=>'<option value="'+esc(key)+'">'+esc(value.label)+'</option>').join("")+'</select><select id="lhStatusFilter" aria-label="Filter by approval status"><option value="">All statuses</option><option value="APPROVED">Approved</option><option value="PENDING">Pending review</option><option value="REJECTED">Rejected</option></select></div><div id="lhExplorerBreadcrumb" class="lh-breadcrumb" aria-live="polite">All learning resources</div><p id="lhExplorerEmpty" class="lh-empty" hidden>No resources match the selected filters.</p></section>';
+    const explorerScript="";
     const scopeControl=master()&&space.data.school_id===null?'<div class="full"><label>Upload scope</label><select id="hubFileScope"><option value="school">This school only</option><option value="global">Global — all schools authorised for this learning space</option></select><p class="lh-muted">Global resources are owned by the Master Super Admin and can only be deleted by the Master Super Admin.</p></div>':"";
     const linkScopeControl=master()&&space.data.school_id===null?'<div class="full"><label>Link scope</label><select id="hubLinkScope"><option value="school">This school only</option><option value="global">Global — all schools authorised for this learning space</option></select><p class="lh-muted">Global links are owned by the Master Super Admin and can only be deleted by the Master Super Admin.</p></div>':"";
     const upload=canUpload?'<section class="lh-card"><h3>Upload learning material</h3><form onsubmit="uploadLearningSpaceFile(event,\''+esc(id)+'\',\''+esc(spaceId)+'\')"><div class="lh-form-grid">'+scopeControl+'<div><label>Resource title (optional)</label><input id="hubFileTitle" maxlength="180" placeholder="Leave blank to use the file name"></div><div><label>Learning collection</label><select id="hubFileCategory"><option value="GENERAL">📚 Learning Materials</option><option value="NOTES">📝 Study Notes</option><option value="WORKSHEET">✍️ Worksheets & Practice</option><option value="ASSIGNMENT">📋 Assignments</option><option value="EXAM">🎓 Examinations & Past Papers</option><option value="VIDEO">🎬 Video Lessons</option><option value="AUDIO">🎧 Audio Learning</option><option value="PODCAST">🎙️ Podcasts</option><option value="MAP">🗺️ Maps & Geographic Resources</option><option value="EXPERIMENT">🧪 Practical Experiments</option><option value="SIMULATION_GUIDE">🔬 Simulations & Virtual Labs</option><option value="PRESENTATION">📊 Presentations</option></select></div><div><label>Class (optional)</label><select id="hubFileClass">'+classOptions+'</select></div><div><label>Subject (optional)</label><select id="hubFileSubject">'+subjectOptions+'</select></div><div class="full"><label>Description (optional)</label><textarea id="hubFileDescription" rows="2" maxlength="2000"></textarea></div><div class="full"><label>Choose file *</label><input id="hubFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.csv,.md,.mp3,.wav,.ogg,.m4a,.aac,.flac,.mp4,.webm,.mov,.avi,.mpeg,.jpg,.jpeg,.png,.webp,.gif"></div></div><p class="lh-muted">PDF, Word, Excel, PowerPoint, ODT/ODS/ODP, MP3, podcasts, audio, video, images, maps and experiment files. Maximum 500 MB per file. Uploads may require approval.</p><button class="btn primary">Upload resource</button></form></section>':"";
     const linkForm=canUpload?'<section class="lh-card"><h3>Add an online resource</h3><p>Link to a trusted virtual experiment, interactive map, educational video, podcast or reference. HTTPS links only.</p><form onsubmit="addLearningSpaceLink(event,\''+esc(id)+'\',\''+esc(spaceId)+'\')"><div class="lh-form-grid">'+linkScopeControl+'<div><label>Title</label><input id="hubLinkTitle" required maxlength="180"></div><div><label>Resource type (optional)</label><select id="hubLinkType"><option value="REFERENCE">Reference resource</option><option value="SIMULATION">Virtual simulation</option><option value="VIRTUAL_LAB">Virtual laboratory</option><option value="MAP">Interactive map</option><option value="VIDEO">Video lesson</option><option value="PODCAST">Podcast</option></select></div><div><label>Class (optional)</label><select id="hubLinkClass">'+classOptions+'</select></div><div><label>Subject (optional)</label><select id="hubLinkSubject">'+subjectOptions+'</select></div><div class="full"><label>HTTPS URL</label><input id="hubLinkUrl" type="url" placeholder="https://" pattern="https://.+" required></div><div class="full"><label>Description (optional)</label><textarea id="hubLinkDescription" rows="2"></textarea></div></div><button class="btn">Add online resource</button></form></section>':"";
     portalContent(space.data.name,"School learning workspace",'<div class="lh-hero"><div class="lh-icon">'+esc(space.data.icon||iconFor(space.data.space_type))+'</div><h2>'+esc(space.data.name)+'</h2><p>'+esc(space.data.description||"School learning space")+'</p></div>'+upload+linkForm+explorerToolbar+'<section class="lh-card"><h3>Academic content hierarchy</h3><p class="lh-muted">Education level → class / programme → subject / course → collection → resource. Select any heading to reveal its children.</p>'+(groupedSections||'<p class="lh-empty">No learning resources have been added yet.</p>')+'</section>'+explorerScript+'<button class="btn" onclick="openLearningSpacesPortal(\''+esc(id)+'\')">Back to learning spaces</button>');
+    setupLearningResourceExplorer();
   }
   window.openLearningSpace=openSpace;
 
