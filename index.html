@@ -2349,9 +2349,23 @@ async function loadDataFromCloud(){
   try{
     // Load core LMS tables independently so an optional configuration column
     // cannot prevent curriculum and lesson data from appearing.
+    const targetSchoolId = state.profile?.platform_role === "MASTER_SUPER_ADMIN"
+      ? (state.activeSchoolId || "")
+      : (state.profile?.school_id || "");
+    let schoolNature = "UNCLASSIFIED";
+    if (targetSchoolId) {
+      const schoolResult = await sb.from("schools")
+        .select("school_nature").eq("id", targetSchoolId).maybeSingle();
+      if (schoolResult.error) throw Error("School academic identity: " + schoolResult.error.message);
+      schoolNature = String(schoolResult.data?.school_nature || "UNCLASSIFIED").toUpperCase();
+    }
+    state.schoolNature = schoolNature;
+    const levelQuery = sb.from("education_levels").select("id,name,school_nature").order("name");
+    if (schoolNature !== "UNCLASSIFIED") levelQuery.eq("school_nature", schoolNature);
+    else levelQuery.eq("school_nature", "UNCLASSIFIED");
     const [cfg,lev,cls,sub]=await Promise.all([
       sb.from("platform_config").select("settings").eq("id",1).maybeSingle(),
-      sb.from("education_levels").select("id,name").order("name"),
+      levelQuery,
       sb.from("classes").select("id,level_id,name").order("name"),
       sb.from("subjects").select("id,class_id,name").order("name")
     ]);
