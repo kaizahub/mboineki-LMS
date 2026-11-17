@@ -130,13 +130,19 @@
     return await call("school_assessments",sb().from("school_assessments").select("*").eq("school_id",schoolId()).order("received_at",{ascending:false}));
   }
   async function loadAcademicSubjectCatalog(){
-    const [subjectRows,classRows,levelRows]=await Promise.all([
+    const [allSubjectRows,classRows,allLevelRows]=await Promise.all([
       call("subjects",sb().from("subjects").select("id,name,class_id").order("name")),
       call("classes",sb().from("classes").select("id,name,level_id").order("name")),
-      call("education_levels",sb().from("education_levels").select("id,name").order("name"))
+      call("education_levels",sb().from("education_levels").select("id,name,school_nature").order("name"))
     ]);
-    const classesById=new Map(classRows.map(row=>[row.id,row]));
+    const nature=String(state().schoolNature||"UNCLASSIFIED").toUpperCase();
+    const levelRows=allLevelRows.filter(row=>String(row.school_nature||"SECONDARY").toUpperCase()===nature);
+    const visibleLevelIds=new Set(levelRows.map(row=>row.id));
+    const visibleClasses=classRows.filter(row=>visibleLevelIds.has(row.level_id));
+    const classesById=new Map(visibleClasses.map(row=>[row.id,row]));
     const levelsById=new Map(levelRows.map(row=>[row.id,row]));
+    const visibleClassIds=new Set(visibleClasses.map(row=>row.id));
+    const subjectRows=allSubjectRows.filter(row=>visibleClassIds.has(row.class_id));
     const counts=new Map();
     subjectRows.forEach(row=>{
       const key=[String(row.name||"").trim().toLocaleLowerCase(),row.class_id||"unassigned"].join("|");
