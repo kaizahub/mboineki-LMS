@@ -161,6 +161,12 @@ input[type="checkbox"]{
   padding:10px;
   flex:1;
 }
+.tree-tools{position:sticky;top:-10px;z-index:4;padding:12px 8px 13px;margin:-10px -10px 10px;background:var(--surface);border-bottom:1px solid var(--line);display:grid;gap:9px}
+.tree-tools-heading{display:grid;gap:3px}.tree-tools-heading strong{font-size:13px;letter-spacing:.02em}.tree-tools-heading span{font-size:10px;color:var(--muted)}
+.tree-tools-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tree-tool-btn{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:7px;padding:6px 8px;font-size:10px;font-weight:650}
+.tree-tool-btn:hover{border-color:var(--primary);background:#8b5cf622}
+.tree-sort-label{margin-left:auto;font-size:10px;font-weight:750;color:#86efac;background:#10b98118;border:1px solid #10b98144;padding:5px 8px;border-radius:20px}
 
 .tree-item{
   padding:9px 10px;
@@ -3035,55 +3041,23 @@ function alphaCompare(a,b){
 }
 
 function alphaSorted(list){
-  const copy =
-    Array.isArray(list)
-      ? [...list]
-      : [];
-
-  return state.sortAlphabetically
-    ? copy.sort(alphaCompare)
-    : copy;
+  // Curriculum and learning content always use a stable, case-insensitive
+  // alphabetical order. This is independent of creation date or upload order.
+  return (Array.isArray(list) ? [...list] : []).sort(alphaCompare);
 }
 
 function toggleAlphabeticalSort(){
-  state.sortAlphabetically =
-    !state.sortAlphabetically;
-
+  // Alphabetical ordering is now a platform-wide default and cannot be
+  // accidentally disabled by an individual workspace toggle.
+  state.sortAlphabetically = true;
   renderTree();
-
-  const button =
-    $("sortContentButton");
-
+  const button = $("sortContentButton");
   if(button){
-    button.classList.toggle(
-      "sort-active",
-      state.sortAlphabetically
-    );
-
-    button.textContent =
-      state.sortAlphabetically
-        ? "A–Z ✓"
-        : "A–Z";
+    button.classList.add("sort-active");
+    button.textContent = "A–Z ✓";
+    button.setAttribute("aria-pressed","true");
   }
-
-  if(state.active){
-    const lesson =
-      state.lessons.find(
-        l => l.id === state.active
-      );
-
-    if(lesson){
-      openLesson(
-        lesson.id
-      );
-    }
-  }
-
-  toast(
-    state.sortAlphabetically
-      ? "Curriculum content arranged alphabetically."
-      : "Alphabetical arrangement turned off."
-  );
+  toast("All curriculum and learning content is arranged alphabetically.");
 }
 
 function parseLessonStructure(rawContent){
@@ -3970,13 +3944,42 @@ async function openLessonStructureManager(
 ========================================================= */
 
 function toggleFolder(key){
-
-  state.expanded[key] =
-    !state.expanded[key];
-
+  state.expanded[key] = !state.expanded[key];
   renderTree();
-
 }
+
+function setAllCurriculumFolders(expand){
+  const expanded = {};
+  if(expand){
+    (state.levels||[]).forEach(level=>{
+      expanded[level] = true;
+      (state.classes?.[level]||[]).forEach(cls=>{
+        const classKey = level + "__" + cls;
+        expanded[classKey] = true;
+        (state.subjects?.[classKey]||[]).forEach(subject=>{
+          const subjectKey = classKey + "__" + subject;
+          expanded[subjectKey] = true;
+          (state.lessons||[]).filter(lesson=>
+            lesson.level===level && lesson.class===cls && lesson.subject===subject
+          ).forEach(lesson=>{
+            expanded["lesson__"+lesson.id] = true;
+            const structure = parseLessonStructure(lesson.content);
+            const visit = nodes => (nodes||[]).forEach(item=>{
+              if(item.children?.length) expanded["node__"+item.id] = true;
+              visit(item.children);
+            });
+            visit(structure?.children);
+          });
+        });
+      });
+    });
+  }
+  state.expanded = expanded;
+  renderTree();
+}
+
+window.expandAllCurriculumFolders = () => setAllCurriculumFolders(true);
+window.collapseAllCurriculumFolders = () => setAllCurriculumFolders(false);
 
 
 function renderTree(){
@@ -3988,8 +3991,15 @@ function renderTree(){
     return;
   }
 
-  tree.innerHTML =
-    "";
+  tree.innerHTML = `
+    <div class="tree-tools" role="group" aria-label="Curriculum navigation controls">
+      <div class="tree-tools-heading"><strong>Learning pathways</strong><span>Browse every level and content item</span></div>
+      <div class="tree-tools-actions">
+        <button type="button" class="tree-tool-btn" onclick="expandAllCurriculumFolders()" title="Expand every level and nested content">Expand all</button>
+        <button type="button" class="tree-tool-btn" onclick="collapseAllCurriculumFolders()" title="Collapse all folders">Collapse all</button>
+        <span class="tree-sort-label">A–Z</span>
+      </div>
+    </div>`;
 
   if(
     !hasPermission(
