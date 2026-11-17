@@ -181,7 +181,7 @@
 
   async function loadSchools() {
     const { data, error } = await sb.from("schools")
-      .select("id,name,slug,status,contact_email,logo_path,created_at")
+      .select("id,name,slug,status,contact_email,logo_path,created_at,school_nature")
       .order("name");
     if (error) throw error;
     return data || [];
@@ -241,7 +241,7 @@
               return `<div class="item" style="align-items:stretch;flex-direction:column;gap:12px">
                 <div style="min-width:0;width:100%">
                   <div class="row wrap" style="align-items:center;gap:10px"><img src="${s.logo_path ? escHtml(sb.storage.from("school-logos").getPublicUrl(s.logo_path).data.publicUrl) : ""}" alt="" style="width:52px;height:52px;flex:0 0 52px;object-fit:contain;border-radius:8px;display:${s.logo_path ? "block" : "none"}"><strong>${escHtml(s.name)}</strong></div><br>
-                  <small class="muted">${escHtml(s.slug)} · ${escHtml(s.contact_email || "No contact email")}</small><br>
+                  <small class="muted">${escHtml(s.slug)} · ${escHtml(s.contact_email || "No contact email")}</small><br><small class="muted">Institution type: ${escHtml(s.school_nature || "UNCLASSIFIED")}</small><br>
                   <small class="muted">${c.admins} admins · ${c.learners} learners · ${c.teachers} teachers</small><br>
                   <span class="status ${s.status === "ACTIVE" ? "" : "disabled"}">${escHtml(s.status)}</span>
                 </div>
@@ -313,6 +313,7 @@
           <form onsubmit="tenantCreateSchool(event)">
             <div class="grid">
               <div><label>School name</label><input id="tenantSchoolName" required minlength="2" placeholder="e.g. Green Valley Secondary School"></div>
+              <div><label>Nature of institution</label><select id="tenantSchoolNature" required><option value="">Choose institution type</option><option value="PRIMARY">Primary School</option><option value="SECONDARY">Secondary School</option><option value="COLLEGE">College</option><option value="UNIVERSITY">University</option></select><p class="small muted">This determines which global academic structure is available to the institution.</p></div>
               <div><label>Contact email (optional)</label><input id="tenantSchoolEmail" type="email" placeholder="school@example.com"></div>
             </div>
             <div class="grid">
@@ -454,6 +455,7 @@
     event.preventDefault();
     if (!master()) return toast("Only the Master Super Admin can create schools.", "err");
     const name = document.getElementById("tenantSchoolName").value.trim();
+    const schoolNature = document.getElementById("tenantSchoolNature")?.value || "";
     const contactEmail = document.getElementById("tenantSchoolEmail").value.trim();
     const slug = document.getElementById("tenantSchoolSlug").value.trim();
     const adminName = document.getElementById("tenantFirstAdminName").value.trim();
@@ -468,7 +470,7 @@
     let createdSchool = null;
     if (submitButton) { submitButton.disabled = true; submitButton.textContent = "Creating school…"; }
     try {
-      const result = await invokeTenant("create_school", { name, slug, contact_email: contactEmail });
+      const result = await invokeTenant("create_school", { name, slug, contact_email: contactEmail, school_nature: schoolNature });
       // The tenant-admin function must return { school: { id, ... } }.
       // Validate its response before reading school.id so a stale/mismatched
       // Edge Function deployment produces an actionable message, not a crash.
@@ -509,6 +511,22 @@
       const currentButton = document.getElementById("tenantCreateSchoolButton");
       if (currentButton) { currentButton.disabled = false; currentButton.textContent = "Create school"; }
     }
+  };
+
+  window.tenantSetSchoolNature = async (schoolId, schoolNature) => {
+    if (!master()) return toast("Only the Master Super Admin can change an institution's nature.", "err");
+    const value = String(schoolNature || "").toUpperCase();
+    if (!["PRIMARY","SECONDARY","COLLEGE","UNIVERSITY"].includes(value)) return toast("Choose a valid institution type.", "err");
+    if (!window.confirm("Change this school's nature to " + value + "? Its academic navigation and available curriculum will change accordingly. Existing academic records will be preserved.")) return;
+    try {
+      await invokeTenant("set_school_nature", { school_id: schoolId, school_nature: value });
+      if (state.activeSchoolId === schoolId) {
+        state.schoolNature = value;
+        await refreshData();
+      }
+      toast("Institution type updated. Academic structure refreshed.");
+      await openTenantManagementPortal("overview");
+    } catch (error) { toast(error.message || "Could not update institution type.", "err"); }
   };
 
   window.tenantOpenAdminInvite = schoolId => {
