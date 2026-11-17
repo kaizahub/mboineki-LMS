@@ -5120,22 +5120,36 @@ async function openManager(){
   if(!isAdmin()){toast("Only administrators can manage education levels, classes and subjects.","err");return;}
   try{
     const [lr,cr,sr]=await Promise.all([
-      sb.from("education_levels").select("id,name").order("name"),
+      sb.from("education_levels").select("id,name,school_nature").order("name"),
       sb.from("classes").select("id,level_id,name").order("name"),
       sb.from("subjects").select("id,class_id,name").order("name")
     ]);
     if(lr.error)throw lr.error;if(cr.error)throw cr.error;if(sr.error)throw sr.error;
-    const levels=lr.data||[],classes=cr.data||[],subjects=sr.data||[];
-    state.levelRows=levels;state.classRows=classes;state.subjectRows=subjects;
+    const allLevels=lr.data||[],allClasses=cr.data||[],allSubjects=sr.data||[];
+    const scope=master() ? (state.curriculumNatureScope || "SECONDARY") : (state.schoolNature || "UNCLASSIFIED");
+    const levels=allLevels.filter(x=>String(x.school_nature||"SECONDARY").toUpperCase()===scope);
+    const levelIds=new Set(levels.map(x=>x.id));
+    const classes=allClasses.filter(x=>levelIds.has(x.level_id));
+    const classIds=new Set(classes.map(x=>x.id));
+    const subjects=allSubjects.filter(x=>classIds.has(x.class_id));
+    state.levelRows=allLevels;state.classRows=allClasses;state.subjectRows=allSubjects;
     const lm=new Map(levels.map(x=>[x.id,x.name])),cm=new Map(classes.map(x=>[x.id,x]));
     const classRows=classes.map(x=>({...x,level:lm.get(x.level_id)||"Unknown level"}));
     const subjectRows=subjects.map(x=>{const c=cm.get(x.class_id);return {...x,level:c?(lm.get(c.level_id)||"Unknown level"):"Unknown level",class_name:c?.name||"Unknown class"};});
     openModalContent(`
-      <h2>⚙️ Curriculum Management</h2><p class="muted">Manage levels, classes and subjects. Database relationships are maintained by their IDs.</p>
+      <h2>⚙️ Global Academic Structure</h2>
+      <p class="muted">The Master Super Admin manages one global catalogue, separated by institution nature. Schools receive only the catalogue assigned to their registered type.</p>
+      <label>Institution nature</label>
+      <select id="curriculumNatureSelect" onchange="state.curriculumNatureScope=this.value;openManager()">
+        <option value="PRIMARY" ${scope==="PRIMARY"?"selected":""}>Primary School</option>
+        <option value="SECONDARY" ${scope==="SECONDARY"?"selected":""}>Secondary School</option>
+        <option value="COLLEGE" ${scope==="COLLEGE"?"selected":""}>College</option>
+        <option value="UNIVERSITY" ${scope==="UNIVERSITY"?"selected":""}>University</option>
+      </select>
       <div class="grid3" style="margin-top:15px">
         <div class="card"><h3>Education Levels</h3><input id="newLevelName" placeholder="New level name"><button class="btn primary" style="margin-top:8px;width:100%" onclick="addLevel()">+ Add Level</button><div class="list" style="margin-top:10px;max-height:260px;overflow:auto">${levels.map(x=>`<div class="item"><span>${esc(x.name)}</span><span class="row"><button type="button" class="btn warn" data-level-id="${esc(x.id)}" data-level-name="${esc(x.name)}" onclick="editLevelPrompt(this.dataset.levelId,this.dataset.levelName)">Edit</button><button type="button" class="btn danger" data-level-id="${esc(x.id)}" onclick="deleteLevel(this.dataset.levelId)">Delete</button></span></div>`).join("")||'<div class="empty">No levels found.</div>'}</div></div>
-        <div class="card"><h3>Classes</h3><select id="targetLevelSelect">${levels.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</select><input id="newClassName" placeholder="New class name" style="margin-top:7px"><button class="btn primary" style="margin-top:8px;width:100%" onclick="addClass()">+ Add Class</button><div class="list" style="margin-top:10px;max-height:260px;overflow:auto">${classRows.map(x=>`<div class="item"><span><strong>${esc(x.name)}</strong><br><small class="muted">${esc(x.level)}</small></span><span class="row"><button class="btn warn" onclick="editClassPrompt(${JSON.stringify(x.id)},${JSON.stringify(x.name)},${JSON.stringify(x.level)})">Edit</button><button class="btn danger" onclick="deleteClass(${JSON.stringify(x.id)})">Del</button></span></div>`).join("")||'<div class="empty">No classes found.</div>'}</div></div>
-        <div class="card"><h3>Subjects</h3><select id="subLevelSelect" onchange="updateManagerClassesDropdown(this.value)">${levels.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</select><select id="subClassSelect" style="margin-top:7px"></select><input id="newSubjectName" placeholder="New subject name" style="margin-top:7px"><button class="btn primary" style="margin-top:8px;width:100%" onclick="addSubject()">+ Add Subject</button><div class="list" style="margin-top:10px;max-height:260px;overflow:auto">${subjectRows.map(x=>`<div class="item"><span><strong>${esc(x.name)}</strong><br><small class="muted">${esc(x.level)} / ${esc(x.class_name)}</small></span><span class="row"><button class="btn warn" onclick="editSubjectPrompt(${JSON.stringify(x.id)},${JSON.stringify(x.name)},${JSON.stringify(x.level)},${JSON.stringify(x.class_name)})">Edit</button><button class="btn danger" onclick="deleteSubject(${JSON.stringify(x.id)})">Del</button></span></div>`).join("")||'<div class="empty">No subjects found.</div>'}</div></div>
+        <div class="card"><h3>${scope==="COLLEGE"||scope==="UNIVERSITY"?"Programmes / Departments":"Classes"}</h3><select id="targetLevelSelect">${levels.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</select><input id="newClassName" placeholder="New class name" style="margin-top:7px"><button class="btn primary" style="margin-top:8px;width:100%" onclick="addClass()">+ Add Class</button><div class="list" style="margin-top:10px;max-height:260px;overflow:auto">${classRows.map(x=>`<div class="item"><span><strong>${esc(x.name)}</strong><br><small class="muted">${esc(x.level)}</small></span><span class="row"><button class="btn warn" onclick="editClassPrompt(${JSON.stringify(x.id)},${JSON.stringify(x.name)},${JSON.stringify(x.level)})">Edit</button><button class="btn danger" onclick="deleteClass(${JSON.stringify(x.id)})">Del</button></span></div>`).join("")||'<div class="empty">No classes found.</div>'}</div></div>
+        <div class="card"><h3>${scope==="COLLEGE"||scope==="UNIVERSITY"?"Courses":"Subjects"}</h3><select id="subLevelSelect" onchange="updateManagerClassesDropdown(this.value)">${levels.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</select><select id="subClassSelect" style="margin-top:7px"></select><input id="newSubjectName" placeholder="New subject name" style="margin-top:7px"><button class="btn primary" style="margin-top:8px;width:100%" onclick="addSubject()">+ Add Subject</button><div class="list" style="margin-top:10px;max-height:260px;overflow:auto">${subjectRows.map(x=>`<div class="item"><span><strong>${esc(x.name)}</strong><br><small class="muted">${esc(x.level)} / ${esc(x.class_name)}</small></span><span class="row"><button class="btn warn" onclick="editSubjectPrompt(${JSON.stringify(x.id)},${JSON.stringify(x.name)},${JSON.stringify(x.level)},${JSON.stringify(x.class_name)})">Edit</button><button class="btn danger" onclick="deleteSubject(${JSON.stringify(x.id)})">Del</button></span></div>`).join("")||'<div class="empty">No subjects found.</div>'}</div></div>
       </div><div style="text-align:right;margin-top:16px"><button class="btn" onclick="closeModal();refreshData()">Close & Refresh</button></div>`);
     if(levels.length)updateManagerClassesDropdown(levels[0].id);
   }catch(error){console.error("Curriculum manager:",error);toast("Unable to load curriculum: "+(error.message||"Database error"),"err");}
@@ -5150,7 +5164,7 @@ async function addLevel(){
   const name=$("newLevelName")?.value.trim();
   if(!name){toast("Enter an education level name.","err");return;}
   try{
-    const result=await sb.from("education_levels").insert({name}).select("id,name").single();
+    const schoolNature=$("curriculumNatureSelect")?.value || state.curriculumNatureScope || state.schoolNature || "SECONDARY";const result=await sb.from("education_levels").insert({name,school_nature:schoolNature}).select("id,name,school_nature").single();
     if(result.error)throw result.error;
     if(!result.data?.id)throw Error("Supabase did not confirm that the level was created.");
     toast("Education level added successfully.");
