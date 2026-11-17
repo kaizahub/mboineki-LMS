@@ -120,6 +120,10 @@ Deno.serve(async (req: Request) => {
     if (!isMaster) return json({ error: "Only the Master Super Admin can create schools." }, 403);
     const name = String(body.name || "").trim();
     const contactEmail = String(body.contact_email || "").trim().toLowerCase() || null;
+    const schoolNature = String(body.school_nature || "").trim().toUpperCase();
+    if (!["PRIMARY","SECONDARY","COLLEGE","UNIVERSITY"].includes(schoolNature)) {
+      return json({ error: "Choose whether this institution is a Primary School, Secondary School, College or University." }, 400);
+    }
     if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) return json({ error: "Enter a valid school contact email." }, 400);
     const slug = String(body.slug || name).trim().toLowerCase()
       .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
@@ -130,7 +134,7 @@ Deno.serve(async (req: Request) => {
     // response. A slug is unique platform-wide; only the original creator may
     // recover their own school through an identical retry.
     const { data: school, error } = await admin.from("schools")
-      .insert({ name, slug, contact_email: contactEmail, created_by: actorId, status: "ACTIVE" })
+      .insert({ name, slug, contact_email: contactEmail, school_nature: schoolNature, created_by: actorId, status: "ACTIVE" })
       .select("*").single();
 
     if (error) {
@@ -139,7 +143,7 @@ Deno.serve(async (req: Request) => {
           .select("*")
           .eq("slug", slug)
           .maybeSingle();
-        if (!lookupError && existing && existing.created_by === actorId) {
+        if (!lookupError && existing && existing.created_by === actorId && existing.school_nature === schoolNature) {
           return json({ school: existing, already_exists: true });
         }
       }
@@ -148,6 +152,24 @@ Deno.serve(async (req: Request) => {
 
     await audit(school.id, "school.created", school.id, { name: school.name });
     return json({ school, already_exists: false });
+  }
+
+  if (action === "set_school_nature") {
+    if (!isMaster) return json({ error: "Only the Master Super Admin can change an institution's nature." }, 403);
+    const schoolId = String(body.school_id || "").trim();
+    const schoolNature = String(body.school_nature || "").trim().toUpperCase();
+    if (!schoolId || !["PRIMARY","SECONDARY","COLLEGE","UNIVERSITY"].includes(schoolNature)) {
+      return json({ error: "Select a school and a valid institution type." }, 400);
+    }
+    const { data: school, error } = await admin.from("schools")
+      .update({ school_nature: schoolNature })
+      .eq("id", schoolId)
+      .select("id,name,school_nature")
+      .maybeSingle();
+    if (error) return json({ error: error.message || "Could not update institution type." }, 400);
+    if (!school) return json({ error: "The selected school could not be found." }, 404);
+    await audit(schoolId, "school.nature.updated", schoolId, { school_nature: schoolNature });
+    return json({ school });
   }
 
   if (action === "create_user") {
