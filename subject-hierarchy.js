@@ -58,16 +58,21 @@
     if (hasCompleteCache) return;
 
     const [levelsResult, classesResult, subjectsResult] = await Promise.all([
-      sb.from("education_levels").select("id,name").order("name"),
+      sb.from("education_levels").select("id,name,school_nature").order("name"),
       sb.from("classes").select("id,level_id,name").order("name"),
       sb.from("subjects").select("id,class_id,name").order("name")
     ]);
     for (const result of [levelsResult, classesResult, subjectsResult]) {
       if (result.error) throw result.error;
     }
-    state.levelRows = levelsResult.data || [];
-    state.classRows = classesResult.data || [];
-    state.subjectRows = subjectsResult.data || [];
+    const nature = String(state.schoolNature || "UNCLASSIFIED").toUpperCase();
+    state.levelRows = (levelsResult.data || []).filter(row =>
+      String(row.school_nature || "SECONDARY").toUpperCase() === nature
+    );
+    const visibleLevelIds = new Set(state.levelRows.map(row => row.id));
+    state.classRows = (classesResult.data || []).filter(row => visibleLevelIds.has(row.level_id));
+    const visibleClassIds = new Set(state.classRows.map(row => row.id));
+    state.subjectRows = (subjectsResult.data || []).filter(row => visibleClassIds.has(row.class_id));
     state.levels = state.levelRows.map(row => row.name).filter(Boolean);
   }
 
@@ -166,6 +171,19 @@
     const form = $("lessonForm");
     const titleInput = $("LESSON_TITLE");
     if (!form || !titleInput) return;
+    const higherEducation = ["COLLEGE","UNIVERSITY"].includes(String(state.schoolNature || "").toUpperCase());
+    const labels = {
+      level: higherEducation ? "Programme level" : "Education level",
+      className: higherEducation ? "Programme / Department" : "Class",
+      subject: higherEducation ? "Course" : "Subject"
+    };
+    const formLabels = form.querySelectorAll("label");
+    formLabels.forEach(label => {
+      const target = label.nextElementSibling?.id;
+      if (target === "LESSON_LEVEL") label.textContent = labels.level;
+      if (target === "LESSON_CLASS") label.textContent = labels.className;
+      if (target === "LESSON_SUBJECT") label.textContent = labels.subject;
+    });
 
     const levelSelect = replaceInputWithSelect("LESSON_LEVEL", "Education level");
     const classSelect = replaceInputWithSelect("LESSON_CLASS", "Class");
