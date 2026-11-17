@@ -174,7 +174,7 @@
 
     area.innerHTML = '<section class="card"><p class="muted">Loading your school dashboard…</p></section>';
     try {
-      const schoolPromise = sb.from("schools").select("id,name,status,logo_path,contact_email,created_at,dashboard_enabled,dashboard_settings").eq("id", schoolId).maybeSingle();
+      const schoolPromise = sb.from("schools").select("id,name,status,school_nature,logo_path,contact_email,created_at,dashboard_enabled,dashboard_settings").eq("id", schoolId).maybeSingle();
       const learnersPromise = countQuery(sb, "profiles", schoolId, { role:"STUDENT" });
       const learnersFreePromise = countQuery(sb, "profiles", schoolId, { role:"STUDENT_FREE" });
       const teachersPromise = countQuery(sb, "profiles", schoolId, { role:"TUTOR" });
