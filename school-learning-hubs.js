@@ -41,7 +41,7 @@
       ".lh-actions{display:flex;gap:8px;flex-wrap:wrap}.lh-resource{padding:12px;border:1px solid var(--border,#2b3c55);border-radius:10px;display:grid;gap:7px}",
       ".lh-resource h4{font-size:13px;margin:0}.lh-resource p{margin:0;font-size:12px;color:var(--muted,#9aabc1)}",
       ".lh-resource audio,.lh-resource video{width:100%;max-height:260px}.lh-empty{padding:18px;border:1px dashed var(--border,#2b3c55);border-radius:10px;text-align:center;color:var(--muted,#9aabc1);font-size:12px}",
-      ".lh-course-bucket{background:linear-gradient(145deg,var(--panel,#101d30),#14243a)}.lh-collection{border:1px solid var(--border,#2b3c55);border-radius:11px;background:#0c192a;min-width:0;overflow:hidden}.lh-collection summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;cursor:pointer;font-size:12px;font-weight:750;list-style:none}.lh-collection summary::-webkit-details-marker{display:none}.lh-collection summary:after{content:'⌄';color:var(--muted,#9aabc1);margin-left:auto}.lh-collection[open] summary{border-bottom:1px solid var(--border,#2b3c55);background:#172b43}.lh-collection>.lh-list{padding:10px}.lh-collection .lh-resource{background:#101f32}",
+      ".lh-course-bucket{background:linear-gradient(145deg,var(--panel,#101d30),#14243a)}.lh-collection{border:1px solid var(--border,#2b3c55);border-radius:11px;background:#0c192a;min-width:0;overflow:hidden}.lh-collection summary,.lh-tree-node>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px;cursor:pointer;font-size:12px;font-weight:750;list-style:none}.lh-collection summary::-webkit-details-marker,.lh-tree-node>summary::-webkit-details-marker{display:none}.lh-collection summary:after,.lh-tree-node>summary:after{content:'⌄';color:var(--muted,#9aabc1);margin-left:auto}.lh-collection[open] summary,.lh-tree-node[open]>summary{border-bottom:1px solid var(--border,#2b3c55);background:#172b43}.lh-collection>.lh-list{padding:10px}.lh-collection .lh-resource{background:#101f32}.lh-explorer-tools{display:grid;gap:10px}.lh-explorer-filters{display:grid;grid-template-columns:minmax(180px,2fr) repeat(2,minmax(140px,1fr));gap:9px}.lh-explorer-filters input,.lh-explorer-filters select{width:100%;min-width:0;padding:10px;border:1px solid var(--border,#2b3c55);border-radius:9px;background:var(--panel,#101d30);color:var(--text)}.lh-breadcrumb{font-size:11px;color:var(--muted,#9aabc1);padding:8px 10px;border-radius:8px;background:#2563eb12}.lh-tree-node{display:block;border:1px solid var(--border,#2b3c55);border-radius:12px;background:var(--panel,#101d30);margin:9px 0;overflow:hidden}.lh-tree-children{padding:9px 12px 12px 20px;display:grid;gap:8px}.lh-tree-class{background:#12243a}.lh-tree-subject{background:#0d1c2d}.lh-collection[hidden],.lh-tree-node[hidden],.lh-resource[hidden]{display:none!important}@media(max-width:650px){.lh-explorer-filters{grid-template-columns:1fr}}",
 
       "@media(max-width:560px){.lh-form-grid{grid-template-columns:1fr}.lh-form-grid .full{grid-column:auto}.lh-item{align-items:flex-start;flex-direction:column}}"
     ].join("");
@@ -201,6 +201,46 @@
     if(error)return notify(error.message,"err");notify("School department created.");await openSpaces(id);
   };
 
+  function setupLearningResourceExplorer(){
+    const root=$("modalBox")||document;
+    const search=$("lhResourceSearch"),collection=$("lhCollectionFilter"),status=$("lhStatusFilter");
+    const crumb=$("lhExplorerBreadcrumb"),empty=$("lhExplorerEmpty");
+    if(!search||!collection||!status)return;
+    const rows=[...root.querySelectorAll(".lh-resource")];
+    const update=()=>{
+      const q=search.value.trim().toLocaleLowerCase(),c=collection.value,s=status.value;
+      let shown=0;
+      rows.forEach(row=>{
+        const text=(row.innerText||"").toLocaleLowerCase();
+        const ok=(!q||text.includes(q))&&(!s||text.includes(s.toLocaleLowerCase()));
+        row.hidden=!ok;if(ok)shown++;
+      });
+      root.querySelectorAll(".lh-collection").forEach(box=>{
+        const matchesCollection=!c||box.dataset.collection===c;
+        const hasVisible=[...box.querySelectorAll(".lh-resource")].some(row=>!row.hidden);
+        box.hidden=!matchesCollection||!hasVisible;
+        if((q||s)&&hasVisible)box.open=true;
+      });
+      root.querySelectorAll(".lh-tree-node").forEach(box=>{
+        const hasVisible=[...box.querySelectorAll(".lh-resource")].some(row=>!row.hidden);
+        box.hidden=!hasVisible;
+        if((q||s)&&hasVisible)box.open=true;
+      });
+      if(crumb)crumb.textContent=[q?"Search: "+search.value.trim():"All learning resources",c?"Collection: "+collection.options[collection.selectedIndex].text:"",s?"Status: "+s:""].filter(Boolean).join(" › ");
+      if(empty)empty.hidden=shown>0;
+    };
+    [search,collection,status].forEach(el=>el.addEventListener("input",update));
+    [collection,status].forEach(el=>el.addEventListener("change",update));
+    const toolbar=$("lhExplorerToolbarActions");
+    toolbar?.querySelector('[data-action="expand"]')?.addEventListener("click",()=>{
+      root.querySelectorAll(".lh-tree-node,.lh-collection").forEach(node=>{if(!node.hidden)node.open=true;});
+    });
+    toolbar?.querySelector('[data-action="collapse"]')?.addEventListener("click",()=>{
+      root.querySelectorAll(".lh-tree-node,.lh-collection").forEach(node=>node.open=false);
+    });
+    update();
+  }
+
   async function openSpace(id,spaceId){
     if(!master()&&id!==state().profile?.school_id)return notify("Access to this school is not authorised.","err");
     const space=await sb().from("global_learning_spaces").select("*").eq("id",spaceId).single();if(space.error)return notify(space.error.message,"err");
@@ -252,32 +292,48 @@
       SIMULATION_GUIDE:{label:"Simulations & Virtual Labs",icon:"🔬"},
       PRESENTATION:{label:"Presentations",icon:"📊"}
     };
-    const grouped=new Map();
+    // Build a real expandable academic tree from existing foreign keys.
+    // Missing legacy classifications are retained in an explicit general branch.
+    const treeRoots=new Map();
+    const ensureNode=(map,key,label,icon)=>{if(!map.has(key))map.set(key,{key,label,icon,count:0,children:new Map(),collections:new Map()});return map.get(key);};
     const addGroupedResource=(row,kind)=>{
-      const key=[row.education_level_id||"",row.class_id||"",row.subject_id||""].join("|");
-      const label=[levelNames.get(row.education_level_id),classNames.get(row.class_id),subjectNames.get(row.subject_id)].filter(Boolean).join(" · ")||"General / Cross-curricular";
-      if(!grouped.has(key))grouped.set(key,{label,collections:new Map(),count:0});
-      const group=grouped.get(key);
-      const code=String(kind==="link"?(row.link_type||"REFERENCE"):(row.category||"GENERAL")).toUpperCase();
-      const normalCode=kind==="link"?(code==="SIMULATION"||code==="VIRTUAL_LAB"?"SIMULATION_GUIDE":code==="VIDEO"?"VIDEO":code==="PODCAST"?"PODCAST":code==="MAP"?"MAP":"GENERAL"):code;
-      const meta=collectionMeta[normalCode]||{label:normalCode.replace(/_/g," ").toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()),icon:"🗂️"};
-      if(!group.collections.has(normalCode))group.collections.set(normalCode,{...meta,items:[]});
-      group.collections.get(normalCode).items.push({title:row.title,html:kind==="link"?renderLink(row):renderFile(row)});
-      group.count++;
+      const cls=visibleClasses.find(x=>x.id===row.class_id) || visibleClasses.find(x=>x.id===subjects.find(y=>y.id===row.subject_id)?.class_id);
+      const subject=subjects.find(x=>x.id===row.subject_id);
+      const levelId=row.education_level_id||cls?.level_id||"__general__";
+      const classId=row.class_id||cls?.id||"__general__";
+      const subjectId=row.subject_id||"__general__";
+      const levelLabel=levelNames.get(levelId)||"General / Cross-curricular";
+      const classLabel=classNames.get(classId)||(classId==="__general__"?"General resources":"Unassigned class / programme");
+      const subjectLabel=subjectNames.get(subjectId)||(subjectId==="__general__"?"General resources":"Unassigned subject / course");
+      const level=ensureNode(treeRoots,levelId,levelLabel,levelId==="__general__"?"🌐":"🎓");
+      const clsNode=ensureNode(level.children,classId,classLabel,"🏫");
+      const subjectNode=ensureNode(clsNode.children,subjectId,subjectLabel,"📘");
+      level.count++;clsNode.count++;subjectNode.count++;
+      const rawCode=String(kind==="link"?(row.link_type||"REFERENCE"):(row.category||"GENERAL")).toUpperCase();
+      const code=kind==="link"?(rawCode==="SIMULATION"||rawCode==="VIRTUAL_LAB"?"SIMULATION_GUIDE":rawCode==="VIDEO"?"VIDEO":rawCode==="PODCAST"?"PODCAST":rawCode==="MAP"?"MAP":"GENERAL"):rawCode;
+      const meta=collectionMeta[code]||{label:code.replace(/_/g," ").toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()),icon:"🗂️"};
+      if(!subjectNode.collections.has(code))subjectNode.collections.set(code,{...meta,items:[]});
+      const html=kind==="link"?renderLink(row):renderFile(row);
+      subjectNode.collections.get(code).items.push({title:row.title||row.file_name||"Untitled resource",html});
     };
     (files.data||[]).forEach(row=>addGroupedResource(row,"file"));
     (links.data||[]).forEach(row=>addGroupedResource(row,"link"));
-    const groupedSections=[...grouped.values()].sort((a,b)=>alpha(a.label,b.label)).map(group=>
-      '<section class="lh-card lh-course-bucket"><div class="lh-row"><div><span class="lh-pill">COURSE / SUBJECT COLLECTION</span><h3 style="margin-top:7px">📘 '+esc(group.label)+'</h3></div><span class="lh-pill">'+group.count+' item(s)</span></div>'+
-      '<div class="lh-grid">'+[...group.collections.entries()].sort((a,b)=>alpha(a[1].label,b[1].label)).map(([code,collection])=>
-        '<details class="lh-collection" open><summary><span>'+collection.icon+' '+esc(collection.label)+'</span><span class="lh-pill">'+collection.items.length+'</span></summary><div class="lh-list">'+collection.items.sort((a,b)=>alpha(a.title,b.title)).map(item=>item.html).join("")+'</div></details>'
-      ).join("")+'</div></section>'
+    const renderCollections=node=>[...node.collections.entries()].sort((a,b)=>alpha(a[1].label,b[1].label)).map(([code,collection])=>
+      '<details class="lh-collection" data-collection="'+esc(code)+'"><summary><span>'+collection.icon+' '+esc(collection.label)+'</span><span class="lh-pill">'+collection.items.length+'</span></summary><div class="lh-list">'+collection.items.sort((a,b)=>alpha(a.title,b.title)).map(item=>item.html).join("")+'</div></details>'
     ).join("");
+    const renderSubject=node=>'<details class="lh-tree-node lh-tree-subject"><summary><span>📘 '+esc(node.label)+'</span><span class="lh-pill">'+node.count+' resources</span></summary><div class="lh-tree-children">'+renderCollections(node)+'</div></details>';
+    const renderClass=node=>'<details class="lh-tree-node lh-tree-class"><summary><span>🏫 '+esc(node.label)+'</span><span class="lh-pill">'+node.count+' resources</span></summary><div class="lh-tree-children">'+[...node.children.values()].sort((a,b)=>alpha(a.label,b.label)).map(renderSubject).join("")+'</div></details>';
+    const groupedSections=[...treeRoots.values()].sort((a,b)=>alpha(a.label,b.label)).map(node=>
+      '<details class="lh-tree-node lh-tree-level"><summary><span>'+node.icon+' '+esc(node.label)+'</span><span class="lh-pill">'+node.count+' resources</span></summary><div class="lh-tree-children">'+[...node.children.values()].sort((a,b)=>alpha(a.label,b.label)).map(renderClass).join("")+'</div></details>'
+    ).join("");
+    const explorerToolbar='<section class="lh-card lh-explorer-tools"><div class="lh-row"><div><h3>Learning Content Explorer</h3><p class="lh-muted">Browse from education level to the individual resource. Every level opens to its children.</p></div><span class="lh-pill">'+((files.data||[]).length+(links.data||[]).length)+' resources</span></div><div class="lh-explorer-toolbar-actions" id="lhExplorerToolbarActions"><button type="button" class="btn" data-action="expand">Expand all</button><button type="button" class="btn" data-action="collapse">Collapse all</button></div><div class="lh-explorer-filters"><input id="lhResourceSearch" type="search" placeholder="Search titles, descriptions and filenames…" aria-label="Search learning resources"><select id="lhCollectionFilter" aria-label="Filter by collection"><option value="">All collections</option>'+Object.entries(collectionMeta).sort((a,b)=>alpha(a[1].label,b[1].label)).map(([key,value])=>'<option value="'+esc(key)+'">'+esc(value.label)+'</option>').join("")+'</select><select id="lhStatusFilter" aria-label="Filter by approval status"><option value="">All statuses</option><option value="APPROVED">Approved</option><option value="PENDING">Pending review</option><option value="REJECTED">Rejected</option></select></div><div id="lhExplorerBreadcrumb" class="lh-breadcrumb" aria-live="polite">All learning resources</div><p id="lhExplorerEmpty" class="lh-empty" hidden>No resources match the selected filters.</p></section>';
+    const explorerScript="";
     const scopeControl=master()&&space.data.school_id===null?'<div class="full"><label>Upload scope</label><select id="hubFileScope"><option value="school">This school only</option><option value="global">Global — all schools authorised for this learning space</option></select><p class="lh-muted">Global resources are owned by the Master Super Admin and can only be deleted by the Master Super Admin.</p></div>':"";
     const linkScopeControl=master()&&space.data.school_id===null?'<div class="full"><label>Link scope</label><select id="hubLinkScope"><option value="school">This school only</option><option value="global">Global — all schools authorised for this learning space</option></select><p class="lh-muted">Global links are owned by the Master Super Admin and can only be deleted by the Master Super Admin.</p></div>':"";
     const upload=canUpload?'<section class="lh-card"><h3>Upload learning material</h3><form onsubmit="uploadLearningSpaceFile(event,\''+esc(id)+'\',\''+esc(spaceId)+'\')"><div class="lh-form-grid">'+scopeControl+'<div><label>Resource title (optional)</label><input id="hubFileTitle" maxlength="180" placeholder="Leave blank to use the file name"></div><div><label>Learning collection</label><select id="hubFileCategory"><option value="GENERAL">📚 Learning Materials</option><option value="NOTES">📝 Study Notes</option><option value="WORKSHEET">✍️ Worksheets & Practice</option><option value="ASSIGNMENT">📋 Assignments</option><option value="EXAM">🎓 Examinations & Past Papers</option><option value="VIDEO">🎬 Video Lessons</option><option value="AUDIO">🎧 Audio Learning</option><option value="PODCAST">🎙️ Podcasts</option><option value="MAP">🗺️ Maps & Geographic Resources</option><option value="EXPERIMENT">🧪 Practical Experiments</option><option value="SIMULATION_GUIDE">🔬 Simulations & Virtual Labs</option><option value="PRESENTATION">📊 Presentations</option></select></div><div><label>Class (optional)</label><select id="hubFileClass">'+classOptions+'</select></div><div><label>Subject (optional)</label><select id="hubFileSubject">'+subjectOptions+'</select></div><div class="full"><label>Description (optional)</label><textarea id="hubFileDescription" rows="2" maxlength="2000"></textarea></div><div class="full"><label>Choose file *</label><input id="hubFile" type="file" required accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.csv,.md,.mp3,.wav,.ogg,.m4a,.aac,.flac,.mp4,.webm,.mov,.avi,.mpeg,.jpg,.jpeg,.png,.webp,.gif"></div></div><p class="lh-muted">PDF, Word, Excel, PowerPoint, ODT/ODS/ODP, MP3, podcasts, audio, video, images, maps and experiment files. Maximum 500 MB per file. Uploads may require approval.</p><button class="btn primary">Upload resource</button></form></section>':"";
     const linkForm=canUpload?'<section class="lh-card"><h3>Add an online resource</h3><p>Link to a trusted virtual experiment, interactive map, educational video, podcast or reference. HTTPS links only.</p><form onsubmit="addLearningSpaceLink(event,\''+esc(id)+'\',\''+esc(spaceId)+'\')"><div class="lh-form-grid">'+linkScopeControl+'<div><label>Title</label><input id="hubLinkTitle" required maxlength="180"></div><div><label>Resource type (optional)</label><select id="hubLinkType"><option value="REFERENCE">Reference resource</option><option value="SIMULATION">Virtual simulation</option><option value="VIRTUAL_LAB">Virtual laboratory</option><option value="MAP">Interactive map</option><option value="VIDEO">Video lesson</option><option value="PODCAST">Podcast</option></select></div><div><label>Class (optional)</label><select id="hubLinkClass">'+classOptions+'</select></div><div><label>Subject (optional)</label><select id="hubLinkSubject">'+subjectOptions+'</select></div><div class="full"><label>HTTPS URL</label><input id="hubLinkUrl" type="url" placeholder="https://" pattern="https://.+" required></div><div class="full"><label>Description (optional)</label><textarea id="hubLinkDescription" rows="2"></textarea></div></div><button class="btn">Add online resource</button></form></section>':"";
-    portalContent(space.data.name,"School learning workspace",'<div class="lh-hero"><div class="lh-icon">'+esc(space.data.icon||iconFor(space.data.space_type))+'</div><h2>'+esc(space.data.name)+'</h2><p>'+esc(space.data.description||"School learning space")+'</p></div>'+upload+linkForm+'<section class="lh-card"><h3>Learning materials, media & online resources</h3><p class="lh-muted">Resources are organised by level, class or programme, subject or course, then into named collections. Every collection and item is alphabetised.</p>'+(groupedSections||'<p class="lh-empty">No learning resources have been added yet.</p>')+'</section><button class="btn" onclick="openLearningSpacesPortal(\''+esc(id)+'\')">Back to learning spaces</button>');
+    portalContent(space.data.name,"School learning workspace",'<div class="lh-hero"><div class="lh-icon">'+esc(space.data.icon||iconFor(space.data.space_type))+'</div><h2>'+esc(space.data.name)+'</h2><p>'+esc(space.data.description||"School learning space")+'</p></div>'+upload+linkForm+explorerToolbar+'<section class="lh-card"><h3>Academic content hierarchy</h3><p class="lh-muted">Education level → class / programme → subject / course → collection → resource. Select any heading to reveal its children.</p>'+(groupedSections||'<p class="lh-empty">No learning resources have been added yet.</p>')+'</section>'+explorerScript+'<button class="btn" onclick="openLearningSpacesPortal(\''+esc(id)+'\')">Back to learning spaces</button>');
+    setupLearningResourceExplorer();
   }
   window.openLearningSpace=openSpace;
 
