@@ -106,7 +106,9 @@ Deno.serve(async (req: Request) => {
     const unknown = Object.keys(clean).filter(key => !Object.prototype.hasOwnProperty.call(before, key));
     if (unknown.length) return json({ error: "Unknown field(s): " + unknown.join(", ") }, 400);
 
-    const { data, error } = await admin.from(table).update({ ...clean, updated_at: new Date().toISOString() })
+    const updatePayload = { ...clean };
+    if (Object.prototype.hasOwnProperty.call(before, "updated_at")) updatePayload.updated_at = new Date().toISOString();
+    const { data, error } = await admin.from(table).update(updatePayload)
       .eq("id", id).select("*").maybeSingle();
     if (error) return json({ error: error.message, code: error.code || null, details: error.details || null }, 400);
     if (!data) return json({ error: "No record was updated." }, 404);
@@ -127,7 +129,7 @@ Deno.serve(async (req: Request) => {
       message: "Deletion was blocked. Related records may need to be moved or deleted first; no successful deletion is reported."
     }, 400);
     if (!data) return json({ error: "The database did not confirm deletion." }, 404);
-    await audit("master.global_data.permanently_deleted", id, { record_snapshot: before });
+    await audit("master.global_data.permanently_deleted", id, { record_label: String(before.title || before.name || before.label || before.code || id) });
     return json({ success: true, deleted_id: id, permanently_deleted: true });
   }
 
