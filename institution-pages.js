@@ -325,19 +325,18 @@
       ".institution-website-link small{margin-left:auto;font-size:9px;opacity:.7}" +
       ".institution-website-manage{width:100%;margin-top:8px;text-align:left}" +
       ".institution-website-picker{width:100%;margin:0 0 8px;padding:7px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:11px}" +
-      ".institution-website-frame{width:100%;height:min(76vh,900px);min-height:520px;border:1px solid var(--line);border-radius:12px;background:#fff}";
+      ".institution-website-link{transition:background .18s ease,color .18s ease}";
     document.head.appendChild(style);
   }
 
   function showInstitutionWebsitePage(school, slug) {
     if (!school || !school.slug || !slug) return;
-    const area = $("lessonArea");
-    if (!area) return;
+    // Public sites are standalone pages. Never embed them in an iframe:
+    // the production host may correctly send X-Frame-Options: DENY.
     const url = publicUrl(school, slug);
-    if ($("heading")) $("heading").textContent = "Institution Website";
-    if ($("subheading")) $("subheading").textContent = school.name + " · " + slug.replace(/-/g, " ");
-    area.innerHTML = '<iframe class="institution-website-frame" title="' + esc(school.name + " " + slug) +
-      '" src="' + esc(url) + '" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+    const opened = window.open(url, "_blank");
+    if (opened) opened.opener = null;
+    else toast("Allow pop-ups to open the institution website in a new tab.", "err");
     document.querySelectorAll(".institution-website-link").forEach(node =>
       node.classList.toggle("active", node.dataset.pageSlug === slug)
     );
