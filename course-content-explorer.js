@@ -110,7 +110,28 @@
       .sort((a,b) => alpha(a.title,b.title));
     const subjectId = findSubjectId(level, cls, subject);
     const sid = schoolId();
-    let files = [], links = [], resourceWarning = "";
+    let files = [], links = [], topics = [], subtopics = [], resourceWarning = "", syllabusWarning = "";
+
+    if (subjectId && sb()) {
+      try {
+        const topicResult = await sb().from("subject_topics")
+          .select("id,title,sort_order").eq("subject_id",subjectId)
+          .order("sort_order",{ascending:true}).order("title",{ascending:true}).limit(500);
+        if (topicResult.error) throw topicResult.error;
+        topics = topicResult.data || [];
+        if (topics.length) {
+          const subtopicResult = await sb().from("subject_subtopics")
+            .select("id,title,topic_id,sort_order")
+            .in("topic_id",topics.map(topic => topic.id))
+            .order("sort_order",{ascending:true}).order("title",{ascending:true}).limit(1000);
+          if (subtopicResult.error) throw subtopicResult.error;
+          subtopics = subtopicResult.data || [];
+        }
+      } catch (error) {
+        console.warn("Course syllabus lookup:",error);
+        syllabusWarning = "The course topic outline could not be loaded. Lessons and other resources remain available.";
+      }
+    }
 
     if (subjectId && sid && sb()) {
       try {
@@ -166,13 +187,28 @@
       '<button type="button" class="btn" onclick="window.openLearningResource(' + JSON.stringify(file.id) + ')">Open resource</button></article>'
     ).join("");
 
+    const topicCards = topics.map(topic => {
+      const children = subtopics.filter(row => row.topic_id === topic.id);
+      const topicLessons = lessons.filter(row => String(row.topic_id || "") === String(topic.id));
+      const childCards = children.map(child => {
+        const childLessons = lessons.filter(row => String(row.subtopic_id || "") === String(child.id));
+        return '<article class="cc-resource cc-item" data-search="' + esc([child.title,topic.title,...childLessons.map(x=>x.title)].join(" ").toLocaleLowerCase()) + '">' +
+          '<div><strong>↳ ' + esc(child.title) + '</strong><p>' + childLessons.length + ' linked lesson(s)</p>' +
+          (childLessons.length ? childLessons.map(lesson => '<p><button type="button" class="btn" onclick="openLesson(' + JSON.stringify(lesson.id) + ')">Open ' + esc(lesson.title) + '</button></p>').join("") : "") +
+          '</div></article>';
+      }).join("");
+      return '<details class="cc-card cc-item" data-search="' + esc([topic.title,...children.map(x=>x.title),...topicLessons.map(x=>x.title)].join(" ").toLocaleLowerCase()) + '" open>' +
+        '<summary><strong>📚 ' + esc(topic.title) + '</strong> <span class="cc-pill">' + children.length + ' subtopic(s) · ' + topicLessons.length + ' lesson(s)</span></summary>' +
+        '<div class="cc-outline">' + (topicLessons.length ? topicLessons.map(lesson => '<p><button type="button" class="btn" onclick="openLesson(' + JSON.stringify(lesson.id) + ')">Open ' + esc(lesson.title) + '</button></p>').join("") : '<p class="cc-muted">No lessons are directly linked to this topic.</p>') +
+        (childCards || '<p class="cc-muted">No subtopics have been added yet.</p>') + '</div></details>';
+    }).join("");
     const linkCards = links.map(link =>
       '<article class="cc-resource cc-item" data-search="' + esc([link.title,link.description,link.link_type].join(" ").toLocaleLowerCase()) + '">' +
       '<div><div class="cc-meta"><span class="cc-pill">🔗 ' + esc(link.link_type || "Online resource") + '</span><span class="cc-pill">' + esc(link.status) + '</span></div><strong>' + esc(link.title) + '</strong><p>' + esc(link.description || "Online learning resource") + '</p></div>' +
       '<a class="btn" href="' + esc(link.url) + '" target="_blank" rel="noopener noreferrer">Open link ↗</a></article>'
     ).join("");
 
-    const count = lessons.length + files.length + links.length;
+    const count = lessons.length + files.length + links.length + topics.length + subtopics.length;
     const empty = count ? "" : '<div class="cc-empty">No learning content has been added to this course yet. Authorised staff can add lessons, upload learning materials or attach trusted online resources. New content will appear here automatically.</div>';
     const staffHint = isStaff() ? '<p class="cc-muted">To add structured lesson content, use <strong>+ Add Lesson</strong> and select this level, programme and course. Course-linked library uploads and online resources are also shown here.</p>' : "";
     area.innerHTML = '<div class="cc-wrap">' +
@@ -180,8 +216,10 @@
       '<h2>' + esc(subject) + '</h2><p class="cc-muted">All learning content belonging to this ' + (isHigherEd() ? "course" : "subject") + ', organised alphabetically. Open any lesson to access its complete notes, topics, subtopics, media and learning materials.</p>' +
       '<div class="cc-stats"><span class="cc-stat">' + lessons.length + ' lesson(s)</span><span class="cc-stat">' + files.length + ' file resource(s)</span><span class="cc-stat">' + links.length + ' online link(s)</span></div></section>' +
       staffHint +
-      '<section class="cc-tools"><input id="ccCourseSearch" type="search" placeholder="Search this course’s lessons and resources…" aria-label="Search course content"><button type="button" class="btn" onclick="window.filterCourseContent()">Clear search</button></section>' +
+      '<section class="cc-tools"><input id="ccCourseSearch" type="search" placeholder="Search this course’s lessons and resources…" aria-label="Search course content"><button type="button" class="btn" onclick="window.clearCourseContentSearch()">Clear search</button></section>' +
       (resourceWarning ? '<p class="cc-muted">' + esc(resourceWarning) + '</p>' : "") +
+      (syllabusWarning ? '<p class="cc-muted">' + esc(syllabusWarning) + '</p>' : "") +
+      '<section><h3>Course syllabus: topics and subtopics</h3><div class="cc-grid">' + (topicCards || '<div class="cc-empty">No course topics have been added yet.</div>') + '</div></section>' +
       '<section><h3>Lessons and learning activities</h3><div class="cc-grid">' + (lessonCards || "") + '</div></section>' +
       '<section><h3>Uploaded learning materials</h3><div class="list">' + (fileCards || "") + '</div></section>' +
       '<section><h3>Online learning resources</h3><div class="list">' + (linkCards || "") + '</div></section>' + empty +
@@ -195,6 +233,12 @@
     document.querySelectorAll("#lessonArea .cc-item").forEach(item => {
       item.hidden = !!query && !norm(item.dataset.search || item.textContent).includes(query);
     });
+  };
+
+  window.clearCourseContentSearch = () => {
+    const input = $("ccCourseSearch");
+    if (input) input.value = "";
+    window.filterCourseContent();
   };
 
   const originalLevel = window.filterByLevel;
