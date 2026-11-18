@@ -118,14 +118,14 @@
           .select("id,title,sort_order").eq("subject_id",subjectId)
           .order("sort_order",{ascending:true}).order("title",{ascending:true}).limit(500);
         if (topicResult.error) throw topicResult.error;
-        topics = topicResult.data || [];
+        topics = (topicResult.data || []).sort((a,b) => alpha(a.title,b.title));
         if (topics.length) {
           const subtopicResult = await sb().from("subject_subtopics")
             .select("id,title,topic_id,sort_order")
             .in("topic_id",topics.map(topic => topic.id))
             .order("sort_order",{ascending:true}).order("title",{ascending:true}).limit(1000);
           if (subtopicResult.error) throw subtopicResult.error;
-          subtopics = subtopicResult.data || [];
+          subtopics = (subtopicResult.data || []).sort((a,b) => alpha(a.title,b.title));
         }
       } catch (error) {
         console.warn("Course syllabus lookup:",error);
