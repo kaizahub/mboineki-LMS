@@ -41,4 +41,4 @@ jobs:
         uses: supabase/setup-cli@3c2f5e2ae34c34e428e8e206e2c4d21fa2d20fbf # v2.1.1
 
       - name: Deploy Master Data Admin
-        run: supabase functions deploy master-data-admin --remote "$SUPABASE_PROJECT_ID" --no-verify-jwt --yes
+        run: supabase functions deploy master-data-admin --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt --yes
