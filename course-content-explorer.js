@@ -1,0 +1,241 @@
+/* Mboineki LMS — integrated course-content experience.
+   Keeps the existing curriculum IDs and content tables. Course pages now
+   expose lessons and approved learning resources directly under each course. */
+(() => {
+  "use strict";
+
+  const app = () => window.MboinekiLMS;
+  const state = () => app()?.state || {};
+  const sb = () => app()?.sb;
+  const $ = id => document.getElementById(id);
+  const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
+  }[c]));
+  const alpha = (a,b) => String(a ?? "").localeCompare(String(b ?? ""), undefined, {sensitivity:"base", numeric:true});
+  const norm = value => String(value ?? "").trim().toLocaleLowerCase();
+  const isHigherEd = () => ["COLLEGE","UNIVERSITY"].includes(String(state().schoolNature || "").toUpperCase());
+  const isStaff = () => state().profile?.platform_role === "MASTER_SUPER_ADMIN" ||
+    ["ADMIN","TUTOR"].includes(String(state().profile?.role || "").toUpperCase());
+  const schoolId = () => state().profile?.platform_role === "MASTER_SUPER_ADMIN"
+    ? (state().activeSchoolId || "")
+    : (state().profile?.school_id || "");
+
+  function findSubjectId(levelName, className, subjectName) {
+    const levels = state().levelRows || [];
+    const classes = state().classRows || [];
+    const subjects = state().subjectRows || [];
+    const level = levels.find(row => norm(row.name) === norm(levelName));
+    if (!level) return null;
+    const cls = classes.find(row => row.level_id === level.id && norm(row.name) === norm(className));
+    if (!cls) return null;
+    return subjects.find(row => row.class_id === cls.id && norm(row.name) === norm(subjectName))?.id || null;
+  }
+
+  function plainText(value) {
+    let text = String(value ?? "");
+    text = text.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]*>/g, " ")
+      .replace(/&nbsp;/gi, " ")
+      .replace(/&amp;/gi, "&")
+      .replace(/&lt;/gi, "<")
+      .replace(/&gt;/gi, ">")
+      .replace(/&quot;/gi, '"')
+      .replace(/&#39;/gi, "'");
+    return text.replace(/\s+/g, " ").trim();
+  }
+
+  function lessonOutline(lesson) {
+    try {
+      const parsed = typeof window.parseLessonStructure === "function"
+        ? window.parseLessonStructure(lesson.content)
+        : JSON.parse(lesson.content || "null");
+      const roots = Array.isArray(parsed) ? parsed : (parsed?.children || []);
+      const names = [];
+      const visit = (nodes, depth = 0) => (nodes || []).forEach(node => {
+        if (node?.title) names.push({title:String(node.title), depth});
+        visit(node?.children, depth + 1);
+      });
+      visit(roots);
+      return names.slice(0, 40);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function styles() {
+    if ($("courseContentExplorerStyles")) return;
+    const style = document.createElement("style");
+    style.id = "courseContentExplorerStyles";
+    style.textContent = [
+      ".cc-wrap{display:grid;gap:14px}",
+      ".cc-hero{padding:18px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(130deg,#20143a,#182b43)}",
+      ".cc-hero h2{margin:0 0 6px}.cc-muted{color:var(--muted);font-size:12px;line-height:1.55}",
+      ".cc-stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}",
+      ".cc-stat{padding:6px 10px;border-radius:30px;background:#ffffff12;border:1px solid #ffffff20;font-size:11px}",
+      ".cc-tools{display:flex;gap:8px;flex-wrap:wrap}.cc-tools input{flex:1;min-width:220px}",
+      ".cc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}",
+      ".cc-card{min-width:0;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface3)}",
+      ".cc-card h3{font-size:15px;margin:0 0 7px}.cc-card p{font-size:12px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}",
+      ".cc-meta{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.cc-pill{font-size:10px;padding:4px 8px;border-radius:20px;background:#8b5cf622;color:#d8c8ff}",
+      ".cc-outline{margin:8px 0 0;padding:9px 10px;border-left:2px solid #8b5cf6;background:#ffffff08;border-radius:0 8px 8px 0;font-size:12px;display:grid;gap:5px}",
+      ".cc-resource{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--surface3)}",
+      ".cc-resource>div:first-child{min-width:0}.cc-resource strong{font-size:13px}.cc-resource p{margin:4px 0 0}",
+      ".cc-empty{padding:18px;border:1px dashed var(--line);border-radius:10px;text-align:center;color:var(--muted);font-size:12px}",
+      ".cc-item[hidden]{display:none!important}@media(max-width:600px){.cc-resource{flex-direction:column}.cc-tools input{min-width:100%}}"
+    ].join("");
+    document.head.appendChild(style);
+  }
+
+  function patchHigherEducationLabels(container, childLabel) {
+    if (!isHigherEd() || !container) return;
+    container.querySelectorAll("h3").forEach(heading => {
+      if (heading.textContent.trim() === "Subjects") heading.textContent = "Courses";
+      if (heading.textContent.trim() === "Classes") heading.textContent = "Programmes / Departments";
+    });
+    container.querySelectorAll(".item button").forEach(button => {
+      if (button.textContent.trim() === "View") button.textContent = childLabel === "course" ? "Open course" : "Open programme";
+    });
+  }
+
+  async function renderCourseContent(level, cls, subject) {
+    const activeKey = level + "__" + cls + "__" + subject;
+    if (state().active !== activeKey) return;
+    const area = $("lessonArea");
+    if (!area) return;
+    styles();
+
+    const lessons = (state().lessons || [])
+      .filter(row => row.level === level && row.class === cls && row.subject === subject)
+      .sort((a,b) => alpha(a.title,b.title));
+    const subjectId = findSubjectId(level, cls, subject);
+    const sid = schoolId();
+    let files = [], links = [], resourceWarning = "";
+
+    if (subjectId && sid && sb()) {
+      try {
+        let fileQuery = sb().from("content_resources")
+          .select("id,title,description,category,file_name,mime_type,file_size,status,subject_id,school_id")
+          .eq("subject_id", subjectId);
+        let linkQuery = sb().from("learning_space_links")
+          .select("id,title,description,url,link_type,status,subject_id,school_id")
+          .eq("subject_id", subjectId);
+        const scope = "school_id.eq." + sid + ",school_id.is.null";
+        fileQuery = fileQuery.or(scope);
+        linkQuery = linkQuery.or(scope);
+        if (!isStaff()) {
+          fileQuery = fileQuery.eq("status","APPROVED");
+          linkQuery = linkQuery.eq("status","APPROVED");
+        }
+        const [fileResult, linkResult] = await Promise.all([
+          fileQuery.order("title",{ascending:true}).limit(250),
+          linkQuery.order("title",{ascending:true}).limit(250)
+        ]);
+        if (fileResult.error) throw fileResult.error;
+        if (linkResult.error) throw linkResult.error;
+        files = fileResult.data || [];
+        links = linkResult.data || [];
+      } catch (error) {
+        console.warn("Course resource lookup:", error);
+        resourceWarning = "Some library resources could not be loaded. Your lesson content remains available.";
+      }
+    }
+
+    if (state().active !== activeKey || !$("lessonArea")) return;
+    const lessonCards = lessons.map(lesson => {
+      const outline = lessonOutline(lesson);
+      const preview = plainText(lesson.content || lesson.notes || lesson.paste_content || "").slice(0,420);
+      const paid = String(lesson.accessType || lesson.access || "").toUpperCase() === "PAID";
+      const video = lesson.videoUrl || lesson.video_url || "";
+      return '<article class="cc-card cc-item" data-search="' + esc([lesson.title,preview,...outline.map(x=>x.title)].join(" ").toLocaleLowerCase()) + '">' +
+        '<div class="cc-meta"><span class="cc-pill">📖 Lesson</span><span class="cc-pill">' + (paid ? "🔒 Paid" : "Free") + '</span>' +
+        (outline.length ? '<span class="cc-pill">' + outline.length + ' topic item(s)</span>' : '') + '</div>' +
+        '<h3>' + esc(lesson.title) + '</h3>' +
+        (preview ? '<p>' + esc(preview) + (preview.length >= 420 ? "…" : "") + '</p>' : '<p>No text introduction has been added. Open the lesson to view its media and structured content.</p>') +
+        (outline.length ? '<div class="cc-outline"><strong>Inside this lesson</strong>' + outline.map(node =>
+          '<span style="padding-left:' + Math.min(node.depth,5)*12 + 'px">' + (node.depth ? "↳ " : "• ") + esc(node.title) + '</span>'
+        ).join("") + '</div>' : '') +
+        (video && /^https?:\/\//i.test(video) ? '<p><a href="' + esc(video) + '" target="_blank" rel="noopener noreferrer">Open lesson video ↗</a></p>' : '') +
+        '<div class="cc-tools" style="margin-top:10px"><button type="button" class="btn primary" onclick="openLesson(' + JSON.stringify(lesson.id) + ')">Open full lesson and content</button></div></article>';
+    }).join("");
+
+    const fileCards = files.map(file =>
+      '<article class="cc-resource cc-item" data-search="' + esc([file.title,file.description,file.file_name,file.category].join(" ").toLocaleLowerCase()) + '">' +
+      '<div><div class="cc-meta"><span class="cc-pill">📎 ' + esc(file.category || "Learning material") + '</span><span class="cc-pill">' + esc(file.status) + '</span></div><strong>' + esc(file.title || file.file_name) + '</strong>' +
+      '<p>' + esc(file.description || file.file_name || "Uploaded learning material") + ' · ' + Math.max(1,Math.round(Number(file.file_size || 0)/1024)) + ' KB</p></div>' +
+      '<button type="button" class="btn" onclick="window.openLearningResource(' + JSON.stringify(file.id) + ')">Open resource</button></article>'
+    ).join("");
+
+    const linkCards = links.map(link =>
+      '<article class="cc-resource cc-item" data-search="' + esc([link.title,link.description,link.link_type].join(" ").toLocaleLowerCase()) + '">' +
+      '<div><div class="cc-meta"><span class="cc-pill">🔗 ' + esc(link.link_type || "Online resource") + '</span><span class="cc-pill">' + esc(link.status) + '</span></div><strong>' + esc(link.title) + '</strong><p>' + esc(link.description || "Online learning resource") + '</p></div>' +
+      '<a class="btn" href="' + esc(link.url) + '" target="_blank" rel="noopener noreferrer">Open link ↗</a></article>'
+    ).join("");
+
+    const count = lessons.length + files.length + links.length;
+    const empty = count ? "" : '<div class="cc-empty">No learning content has been added to this course yet. Authorised staff can add lessons, upload learning materials or attach trusted online resources. New content will appear here automatically.</div>';
+    const staffHint = isStaff() ? '<p class="cc-muted">To add structured lesson content, use <strong>+ Add Lesson</strong> and select this level, programme and course. Course-linked library uploads and online resources are also shown here.</p>' : "";
+    area.innerHTML = '<div class="cc-wrap">' +
+      '<section class="cc-hero"><div class="cc-meta"><span class="cc-pill">' + (isHigherEd() ? "🎓 Course" : "📘 Subject") + '</span><span class="cc-pill">' + esc(level) + '</span><span class="cc-pill">' + esc(cls) + '</span></div>' +
+      '<h2>' + esc(subject) + '</h2><p class="cc-muted">All learning content belonging to this ' + (isHigherEd() ? "course" : "subject") + ', organised alphabetically. Open any lesson to access its complete notes, topics, subtopics, media and learning materials.</p>' +
+      '<div class="cc-stats"><span class="cc-stat">' + lessons.length + ' lesson(s)</span><span class="cc-stat">' + files.length + ' file resource(s)</span><span class="cc-stat">' + links.length + ' online link(s)</span></div></section>' +
+      staffHint +
+      '<section class="cc-tools"><input id="ccCourseSearch" type="search" placeholder="Search this course’s lessons and resources…" aria-label="Search course content"><button type="button" class="btn" onclick="window.filterCourseContent()">Clear search</button></section>' +
+      (resourceWarning ? '<p class="cc-muted">' + esc(resourceWarning) + '</p>' : "") +
+      '<section><h3>Lessons and learning activities</h3><div class="cc-grid">' + (lessonCards || "") + '</div></section>' +
+      '<section><h3>Uploaded learning materials</h3><div class="list">' + (fileCards || "") + '</div></section>' +
+      '<section><h3>Online learning resources</h3><div class="list">' + (linkCards || "") + '</div></section>' + empty +
+      '<div class="cc-tools"><button type="button" class="btn" onclick="filterByClass(' + JSON.stringify(level) + ',' + JSON.stringify(cls) + ')">← Back to ' + (isHigherEd() ? "programme courses" : "class subjects") + '</button><button type="button" class="btn" onclick="filterByLevel(' + JSON.stringify(level) + ')">Back to level</button></div>' +
+      '</div>';
+    $("ccCourseSearch")?.addEventListener("input", window.filterCourseContent);
+  }
+
+  window.filterCourseContent = () => {
+    const query = norm($("ccCourseSearch")?.value);
+    document.querySelectorAll("#lessonArea .cc-item").forEach(item => {
+      item.hidden = !!query && !norm(item.dataset.search || item.textContent).includes(query);
+    });
+  };
+
+  const originalLevel = window.filterByLevel;
+  if (typeof originalLevel === "function") {
+    window.filterByLevel = function (...args) {
+      const result = originalLevel.apply(this,args);
+      patchHigherEducationLabels($("lessonArea"), "programme");
+      if (isHigherEd()) {
+        const description = $("lessonArea")?.querySelector(".card p.muted");
+        if (description) description.textContent = "Qualification / study level containing programmes and departments.";
+      }
+      return result;
+    };
+  }
+
+  const originalClass = window.filterByClass;
+  if (typeof originalClass === "function") {
+    window.filterByClass = function (...args) {
+      const result = originalClass.apply(this,args);
+      patchHigherEducationLabels($("lessonArea"), "course");
+      if (isHigherEd()) {
+        const description = $("lessonArea")?.querySelector(".card p.muted");
+        if (description) description.textContent = "Programme / department under " + String(args[0] || "") + ".";
+      }
+      return result;
+    };
+  }
+
+  const originalSubject = window.filterBySubject;
+  if (typeof originalSubject === "function") {
+    window.filterBySubject = function (level, cls, subject, ...rest) {
+      const result = originalSubject.call(this,level,cls,subject,...rest);
+      if (state().active === level + "__" + cls + "__" + subject) {
+        renderCourseContent(level,cls,subject).catch(error => {
+          console.error("Course content explorer:",error);
+          window.toast?.("Course content could not be loaded. Please try again.", "err");
+        });
+      }
+      return result;
+    };
+  }
+
+  styles();
+})();
