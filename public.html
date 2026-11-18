@@ -9,16 +9,30 @@
   <script src="/runtime-config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#17243a;background:#f4f7fb;font-synthesis:none}
-    *{box-sizing:border-box}body{margin:0}a{color:inherit}.site{min-height:100vh;display:flex;flex-direction:column}
-    .nav{background:#10243d;color:#fff;padding:14px max(20px,calc((100% - 1180px)/2));display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
-    .brand{display:flex;align-items:center;gap:12px;font-weight:800}.brand img{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:9px;padding:4px}
-    .navlinks{display:flex;gap:8px;flex-wrap:wrap}.navlinks a{padding:9px 12px;text-decoration:none;border-radius:8px;color:#dbeafe;font-size:13px}.navlinks a.active,.navlinks a:hover{background:#ffffff20;color:#fff}
-    .hero{min-height:300px;display:flex;align-items:center;color:white;background:linear-gradient(110deg,#0d1d34eF,#173c62cc),linear-gradient(135deg,#173c62,#0d1d34);background-position:center;background-size:cover}
-    .hero-inner,.main{width:min(1180px,100%);margin:auto;padding:38px 24px}.hero h1{font-size:clamp(34px,6vw,58px);line-height:1.05;max-width:850px;margin:0 0 14px}.hero p{max-width:760px;color:#e2eaf5;font-size:17px;line-height:1.7;margin:0}
-    .main{flex:1;padding-top:34px;padding-bottom:60px}.blocks{display:grid;gap:24px}.block{background:#fff;border:1px solid #e0e7f0;border-radius:16px;padding:clamp(18px,3vw,30px);box-shadow:0 8px 28px #19385b0a}.block h2{margin:0 0 12px;font-size:clamp(20px,3vw,28px);color:#142b47}.block p{white-space:pre-wrap;line-height:1.85;color:#41536b;margin:0}.block img{display:block;max-width:100%;max-height:680px;object-fit:contain;border-radius:12px;margin:12px auto}.block audio,.block video{width:100%;max-width:900px;display:block;margin:14px auto}.block a.action{display:inline-flex;margin-top:10px;padding:11px 17px;background:#245b96;color:#fff;text-decoration:none;border-radius:9px;font-weight:700}
-    .empty,.error{max-width:760px;margin:50px auto;background:white;border:1px solid #e0e7f0;border-radius:16px;padding:30px;text-align:center}.footer{background:#10243d;color:#c5d3e4;padding:24px;text-align:center;font-size:12px}.footer a{color:white}
-    @media(max-width:640px){.nav{padding:12px 16px}.hero{min-height:240px}.hero-inner,.main{padding-left:17px;padding-right:17px}.navlinks{width:100%}.navlinks a{padding:8px}}
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#17243a;background:#f5f7fb;font-synthesis:none;text-rendering:optimizeLegibility}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-width:320px}a{color:inherit}.site{min-height:100vh;display:flex;flex-direction:column}
+    .nav{position:relative;z-index:2;background:#10243d;color:#fff;padding:13px max(22px,calc((100% - 1200px)/2));display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;box-shadow:0 3px 18px #08172b20}
+    .brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:.01em;min-width:0}.brand span{overflow-wrap:anywhere}.brand img{width:46px;height:46px;flex:0 0 46px;object-fit:contain;background:#fff;border-radius:10px;padding:4px}
+    .navlinks{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.navlinks a{padding:10px 14px;text-decoration:none;border-radius:9px;color:#dbeafe;font-size:13px;font-weight:650;transition:background .18s,color .18s}.navlinks a.active,.navlinks a:hover{background:#ffffff20;color:#fff}
+    .hero{min-height:clamp(230px,32vw,360px);display:flex;align-items:center;color:white;background:linear-gradient(110deg,#0d1d34ed,#173c62c9),linear-gradient(135deg,#173c62,#0d1d34);background-position:center;background-size:cover}
+    .hero-inner,.main{width:min(1120px,100%);margin:0 auto;padding:clamp(30px,5vw,58px) clamp(18px,3vw,30px)}
+    .hero h1{font-size:clamp(32px,5vw,54px);line-height:1.08;letter-spacing:-.035em;max-width:900px;margin:0 0 16px;overflow-wrap:anywhere}
+    .hero p{max-width:760px;color:#e2eaf5;font-size:clamp(15px,1.6vw,18px);line-height:1.75;margin:0}
+    .main{flex:1;padding-top:clamp(26px,4vw,46px);padding-bottom:clamp(42px,6vw,76px)}
+    .blocks{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(16px,2.2vw,24px);align-items:start}
+    .block{min-width:0;overflow:hidden;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:clamp(19px,3vw,32px);box-shadow:0 8px 28px #19385b0a}
+    .block h2{margin:0 0 14px;font-size:clamp(20px,2.5vw,28px);line-height:1.25;letter-spacing:-.02em;color:#142b47;overflow-wrap:anywhere}
+    .block p{max-width:78ch;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;color:#41536b;margin:0;font-size:clamp(14px,1.25vw,16px)}
+    .block img{display:block;width:auto;max-width:100%;height:auto;max-height:min(68vh,620px);object-fit:contain;border-radius:12px;margin:8px auto}
+    .block audio{width:100%;max-width:860px;display:block;margin:14px 0}
+    .block video{display:block;width:100%;max-width:960px;max-height: min(70vh,620px);aspect-ratio:16/9;object-fit:contain;background:#08172b;border-radius:12px;margin:12px auto}
+    .block a.action{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:16px;padding:12px 19px;background:#245b96;color:#fff;text-decoration:none;border-radius:9px;font-weight:700;transition:background .18s,transform .18s}
+    .block a.action:hover{background:#173f70;transform:translateY(-1px)}
+    .empty,.error{width:min(760px,calc(100% - 32px));margin:50px auto;background:white;border:1px solid #e0e7f0;border-radius:16px;padding:clamp(22px,4vw,34px);text-align:center;line-height:1.7}
+    .footer{margin-top:auto;background:#10243d;color:#c5d3e4;padding:26px 18px;text-align:center;font-size:13px;line-height:1.8}.footer a{color:white;text-decoration:none}.footer a:hover{text-decoration:underline}
+    @media(min-width:900px){.blocks{gap:22px}.block{border-radius:18px}}
+    @media(max-width:640px){.nav{padding:12px 16px;gap:12px}.brand img{width:40px;height:40px;flex-basis:40px}.navlinks{width:100%;gap:5px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px;scrollbar-width:thin}.navlinks a{flex:0 0 auto;padding:9px 11px}.hero{min-height:220px}.hero-inner,.main{padding-left:17px;padding-right:17px}.block{border-radius:13px;padding:19px}.block img{max-height:55vh}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important}}
   </style>
 </head>
 <body>
@@ -51,12 +65,13 @@
           const title = block.title ? "<h2>" + esc(block.title) + "</h2>" : "";
           const body = block.body ? "<p>" + esc(block.body) + "</p>" : "";
           const url = safeUrl(block.url || "");
-          if (type === "heading") return '<section class="block">' + title + body + '</section>';
-          if (type === "image") return '<section class="block">' + title + (url ? '<img loading="lazy" src="' + esc(url) + '" alt="' + esc(block.title || school.name) + '">' : body) + '</section>';
-          if (type === "audio") return '<section class="block">' + title + (url ? '<audio controls preload="metadata" src="' + esc(url) + '"></audio>' : body) + '</section>';
-          if (type === "video") return '<section class="block">' + title + (url ? '<video controls preload="metadata" playsinline src="' + esc(url) + '"></video>' : body) + '</section>';
-          if (type === "link") return '<section class="block">' + title + body + (url ? '<a class="action" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Learn more</a>' : '') + '</section>';
-          return '<section class="block">' + title + body + '</section>';
+          const sectionClass = "block block-" + type;
+          if (type === "heading") return '<section class="' + sectionClass + '">' + title + body + '</section>';
+          if (type === "image") return '<section class="' + sectionClass + '">' + title + (url ? '<img loading="lazy" decoding="async" src="' + esc(url) + '" alt="' + esc(block.title || school.name) + '">' : body) + '</section>';
+          if (type === "audio") return '<section class="' + sectionClass + '">' + title + (url ? '<audio controls preload="metadata" src="' + esc(url) + '"></audio>' : body) + '</section>';
+          if (type === "video") return '<section class="' + sectionClass + '">' + title + (url ? '<video controls preload="metadata" playsinline src="' + esc(url) + '"></video>' : body) + '</section>';
+          if (type === "link") return '<section class="' + sectionClass + '">' + title + body + (url ? '<a class="action" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Learn more <span aria-hidden="true">→</span></a>' : '') + '</section>';
+          return '<section class="' + sectionClass + '">' + title + body + '</section>';
         }).join("");
         // Navigation is scoped to this school's published pages only.
         // Render Home exactly once; do not expose an institution switcher or
