@@ -197,7 +197,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 BEGIN
   INSERT INTO public.institution_pages
     (school_id, slug, title, page_type, status, summary, content, sort_order)
@@ -211,7 +211,7 @@ BEGIN
   ON CONFLICT (school_id, slug) DO NOTHING;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS schools_seed_institution_pages ON public.schools;
 CREATE TRIGGER schools_seed_institution_pages
