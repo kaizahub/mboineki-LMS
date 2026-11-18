@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - main
-      - feature/course-content-workspace
+      - feature/master-inline-global-course-controls
   pull_request:
     branches:
       - main
