@@ -4366,6 +4366,21 @@ function renderTreeContentChildren(
    CURRICULUM VIEWS
 ========================================================= */
 
+// Delegate dynamically-rendered class navigation controls. Dataset values are
+// HTML-escaped and never interpolated into executable inline JavaScript.
+document.addEventListener("click", event => {
+  const button = event.target.closest?.("[data-open-class]");
+  if (!button) return;
+  event.preventDefault();
+  const level = button.dataset.level;
+  const cls = button.dataset.cls;
+  if (typeof window.filterByLevelClassSafe !== "function") {
+    window.toast?.("Class navigation is unavailable. Refresh the page and try again.", "err");
+    return;
+  }
+  window.filterByLevelClassSafe(level, cls);
+});
+
 function filterByLevel(level){
 
   if(
@@ -4437,13 +4452,10 @@ function filterByLevel(level){
                         🏫 ${esc(cls)}
                       </strong>
 
-                      <button
-                        class="btn primary"
-                        onclick="filterByLevelClassSafe(
-                          ${JSON.stringify(level)},
-                          ${JSON.stringify(cls)}
-                        )"
-                      >
+                      <button type="button" class="btn primary"
+                        data-open-class="true"
+                        data-level="${esc(level)}"
+                        data-cls="${esc(cls)}">
                         View
                       </button>
 
@@ -9133,13 +9145,13 @@ window.MboinekiLMS = { sb, state };
 <script src="classroom-suite.js?v=20261116-rich-text-unified-whiteboard-2" defer></script>
 <script src="subject-hierarchy.js?v=20261118-institution-aware-curriculum-1" defer></script>
 <script src="platform-management.js?v=20261118-institution-nature-oversight-1" defer></script>
-<script src="master-global-data.js?v=20261118-master-actions-fix-1" defer></script>
+<script src="master-global-data.js?v=20261118-global-cors-fix-2" defer></script>
 <script src="academic-centre.js?v=20261118-institution-aware-course-catalogue-1" defer></script>
 <script src="learning-experience.js?v=20261117-global-topbar-syntax-fix-1" defer></script>
 <script src="notifications.js?v=20261117-persistent-in-app-notifications-1" defer></script>
 <script src="classroom-media.js?v=20261116-full-duplex-media-1" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.24.1/dist/livekit-client.umd.min.js" defer></script>
 <script src="classroom-livekit.js?v=20261116-volume-controls-persistent-1" defer></script>
-<script src="course-content-explorer.js?v=20261118-course-actions-fix-1" defer></script>
+<script src="course-content-explorer.js?v=20261118-global-cors-fix-2" defer></script>
 </body>
 </html>
