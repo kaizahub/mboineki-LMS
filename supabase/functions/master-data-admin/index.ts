@@ -41,7 +41,13 @@ const TABLES: Record<string, { label: string; description: string }> = {
   learning_activity_submissions: { label: "Activity submissions", description: "Learner submissions for learning activities." },
   learning_calendar_events: { label: "Learning calendar events", description: "Calendar events and scheduled learning activities." },
   learning_discussion_posts: { label: "Learning discussion posts", description: "Learning Experience discussion forum posts." },
-  learning_peer_feedback: { label: "Peer feedback", description: "Learner peer feedback and tutor feedback records." }
+  learning_peer_feedback: { label: "Peer feedback", description: "Learner peer feedback and tutor feedback records." },
+  academic_week_items: { label: "Global weekly learning content", description: "Nested learning items attached to global academic weeks." },
+  academic_activity_submissions: { label: "Academic activity submissions", description: "Learner submissions for academic weekly activities." },
+  academic_submissions: { label: "Academic submissions", description: "Academic work and supporting submission records." },
+  academic_subject_results: { label: "Academic subject results", description: "Recorded subject-level learner results." },
+  assessment_attempts: { label: "Assessment attempts", description: "Learner assessment attempts and submitted answers." },
+  learner_lesson_access: { label: "Learner lesson access grants", description: "Platform access grants for paid or restricted lessons." }
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
