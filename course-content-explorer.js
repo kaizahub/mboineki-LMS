@@ -201,7 +201,11 @@
   if (typeof originalLevel === "function") {
     window.filterByLevel = function (...args) {
       const result = originalLevel.apply(this,args);
-      patchHigherEducationLabels($("lessonArea"));
+      patchHigherEducationLabels($("lessonArea"), "programme");
+      if (isHigherEd()) {
+        const description = $("lessonArea")?.querySelector(".card p.muted");
+        if (description) description.textContent = "Qualification / study level containing programmes and departments.";
+      }
       return result;
     };
   }
@@ -210,7 +214,11 @@
   if (typeof originalClass === "function") {
     window.filterByClass = function (...args) {
       const result = originalClass.apply(this,args);
-      patchHigherEducationLabels($("lessonArea"));
+      patchHigherEducationLabels($("lessonArea"), "course");
+      if (isHigherEd()) {
+        const description = $("lessonArea")?.querySelector(".card p.muted");
+        if (description) description.textContent = "Programme / department under " + String(args[0] || "") + ".";
+      }
       return result;
     };
   }
