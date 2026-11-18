@@ -87,14 +87,14 @@
     document.head.appendChild(style);
   }
 
-  function patchHigherEducationLabels(container) {
+  function patchHigherEducationLabels(container, childLabel) {
     if (!isHigherEd() || !container) return;
     container.querySelectorAll("h3").forEach(heading => {
       if (heading.textContent.trim() === "Subjects") heading.textContent = "Courses";
       if (heading.textContent.trim() === "Classes") heading.textContent = "Programmes / Departments";
     });
     container.querySelectorAll(".item button").forEach(button => {
-      if (button.textContent.trim() === "View") button.textContent = "Open";
+      if (button.textContent.trim() === "View") button.textContent = childLabel === "course" ? "Open course" : "Open programme";
     });
   }
 
