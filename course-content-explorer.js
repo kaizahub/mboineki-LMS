@@ -22,7 +22,7 @@
 
   const isMaster = () => state().profile?.platform_role === "MASTER_SUPER_ADMIN";
   const globalActions = (table,id,level,cls,subject) => isMaster()
-    ? '<div class="cc-tools cc-admin-actions"><button type="button" class="btn warn" onclick="window.masterEditGlobalRecord('+JSON.stringify(table)+','+JSON.stringify(id)+','+JSON.stringify(level)+','+JSON.stringify(cls)+','+JSON.stringify(subject)+')">Edit</button><button type="button" class="btn danger" onclick="window.masterDeleteGlobalRecord('+JSON.stringify(table)+','+JSON.stringify(id)+','+JSON.stringify(level)+','+JSON.stringify(cls)+','+JSON.stringify(subject)+')">Permanently delete</button></div>'
+    ? '<div class="cc-tools cc-admin-actions"><button type="button" class="btn warn" data-master-record-action="edit" data-table="'+esc(table)+'" data-id="'+esc(id)+'" data-level="'+esc(level)+'" data-class="'+esc(cls)+'" data-subject="'+esc(subject)+'">Edit</button><button type="button" class="btn danger" data-master-record-action="delete" data-table="'+esc(table)+'" data-id="'+esc(id)+'" data-level="'+esc(level)+'" data-class="'+esc(cls)+'" data-subject="'+esc(subject)+'">Permanently delete</button></div>'
     : "";
 
   function findSubjectId(levelName, className, subjectName) {
@@ -290,6 +290,32 @@
       return result;
     };
   }
+
+  // Delegated actions survive workspace re-renders and avoid inline-handler quoting bugs.
+  document.addEventListener("click",event=>{
+    const openButton=event.target.closest?.("[data-open-course]");
+    if(openButton){
+      event.preventDefault();
+      const {level,cls,subject}=openButton.dataset;
+      if(typeof window.filterBySubject!=="function"){
+        window.toast?.("Course navigation is not ready. Refresh the page and try again.","err");
+        return;
+      }
+      window.filterBySubject(level,cls,subject);
+      return;
+    }
+    const adminButton=event.target.closest?.("[data-master-record-action]");
+    if(!adminButton)return;
+    event.preventDefault();
+    const {masterRecordAction:action,table,id,level,cls,subject}=adminButton.dataset;
+    if(action==="edit"&&typeof window.masterEditGlobalRecord==="function"){
+      window.masterEditGlobalRecord(table,id,level,cls,subject);
+    }else if(action==="delete"&&typeof window.masterDeleteGlobalRecord==="function"){
+      window.masterDeleteGlobalRecord(table,id,level,cls,subject);
+    }else{
+      window.toast?.("Global course controls are not ready. Refresh the page and try again.","err");
+    }
+  });
 
   styles();
 })();
