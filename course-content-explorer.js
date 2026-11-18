@@ -20,6 +20,11 @@
     ? (state().activeSchoolId || "")
     : (state().profile?.school_id || "");
 
+  const isMaster = () => state().profile?.platform_role === "MASTER_SUPER_ADMIN";
+  const globalActions = (table,id,level,cls,subject) => isMaster()
+    ? '<div class="cc-tools cc-admin-actions"><button type="button" class="btn warn" onclick="window.masterEditGlobalRecord('+JSON.stringify(table)+','+JSON.stringify(id)+','+JSON.stringify(level)+','+JSON.stringify(cls)+','+JSON.stringify(subject)+')">Edit</button><button type="button" class="btn danger" onclick="window.masterDeleteGlobalRecord('+JSON.stringify(table)+','+JSON.stringify(id)+','+JSON.stringify(level)+','+JSON.stringify(cls)+','+JSON.stringify(subject)+')">Permanently delete</button></div>'
+    : "";
+
   function findSubjectId(levelName, className, subjectName) {
     const levels = state().levelRows || [];
     const classes = state().classRows || [];
@@ -177,14 +182,16 @@
           '<span style="padding-left:' + Math.min(node.depth,5)*12 + 'px">' + (node.depth ? "↳ " : "• ") + esc(node.title) + '</span>'
         ).join("") + '</div>' : '') +
         (video && /^https?:\/\//i.test(video) ? '<p><a href="' + esc(video) + '" target="_blank" rel="noopener noreferrer">Open lesson video ↗</a></p>' : '') +
-        '<div class="cc-tools" style="margin-top:10px"><button type="button" class="btn primary" onclick="openLesson(' + JSON.stringify(lesson.id) + ')">Open full lesson and content</button></div></article>';
+        '<div class="cc-tools" style="margin-top:10px"><button type="button" class="btn primary" onclick="openLesson(' + JSON.stringify(lesson.id) + ')">Open full lesson and content</button></div>' +
+        globalActions("lessons",lesson.id,level,cls,subject) + '</article>';
     }).join("");
 
     const fileCards = files.map(file =>
       '<article class="cc-resource cc-item" data-search="' + esc([file.title,file.description,file.file_name,file.category].join(" ").toLocaleLowerCase()) + '">' +
       '<div><div class="cc-meta"><span class="cc-pill">📎 ' + esc(file.category || "Learning material") + '</span><span class="cc-pill">' + esc(file.status) + '</span></div><strong>' + esc(file.title || file.file_name) + '</strong>' +
       '<p>' + esc(file.description || file.file_name || "Uploaded learning material") + ' · ' + Math.max(1,Math.round(Number(file.file_size || 0)/1024)) + ' KB</p></div>' +
-      '<button type="button" class="btn" onclick="window.openLearningResource(' + JSON.stringify(file.id) + ')">Open resource</button></article>'
+      '<div class="cc-tools"><button type="button" class="btn" onclick="window.openLearningResource(' + JSON.stringify(file.id) + ')">Open resource</button></div>' +
+      globalActions("content_resources",file.id,level,cls,subject) + '</article>'
     ).join("");
 
     const topicCards = topics.map(topic => {
@@ -195,17 +202,19 @@
         return '<article class="cc-resource cc-item" data-search="' + esc([child.title,topic.title,...childLessons.map(x=>x.title)].join(" ").toLocaleLowerCase()) + '">' +
           '<div><strong>↳ ' + esc(child.title) + '</strong><p>' + childLessons.length + ' linked lesson(s)</p>' +
           (childLessons.length ? childLessons.map(lesson => '<p><button type="button" class="btn" onclick="openLesson(' + JSON.stringify(lesson.id) + ')">Open ' + esc(lesson.title) + '</button></p>').join("") : "") +
-          '</div></article>';
+          '</div>' + globalActions("subject_subtopics",child.id,level,cls,subject) + '</article>';
       }).join("");
       return '<details class="cc-card cc-item" data-search="' + esc([topic.title,...children.map(x=>x.title),...topicLessons.map(x=>x.title)].join(" ").toLocaleLowerCase()) + '" open>' +
         '<summary><strong>📚 ' + esc(topic.title) + '</strong> <span class="cc-pill">' + children.length + ' subtopic(s) · ' + topicLessons.length + ' lesson(s)</span></summary>' +
         '<div class="cc-outline">' + (topicLessons.length ? topicLessons.map(lesson => '<p><button type="button" class="btn" onclick="openLesson(' + JSON.stringify(lesson.id) + ')">Open ' + esc(lesson.title) + '</button></p>').join("") : '<p class="cc-muted">No lessons are directly linked to this topic.</p>') +
-        (childCards || '<p class="cc-muted">No subtopics have been added yet.</p>') + '</div></details>';
+        (childCards || '<p class="cc-muted">No subtopics have been added yet.</p>') + '</div>' +
+        globalActions("subject_topics",topic.id,level,cls,subject) + '</details>';
     }).join("");
     const linkCards = links.map(link =>
       '<article class="cc-resource cc-item" data-search="' + esc([link.title,link.description,link.link_type].join(" ").toLocaleLowerCase()) + '">' +
       '<div><div class="cc-meta"><span class="cc-pill">🔗 ' + esc(link.link_type || "Online resource") + '</span><span class="cc-pill">' + esc(link.status) + '</span></div><strong>' + esc(link.title) + '</strong><p>' + esc(link.description || "Online learning resource") + '</p></div>' +
-      '<a class="btn" href="' + esc(link.url) + '" target="_blank" rel="noopener noreferrer">Open link ↗</a></article>'
+      '<div class="cc-tools"><a class="btn" href="' + esc(link.url) + '" target="_blank" rel="noopener noreferrer">Open link ↗</a></div>' +
+      globalActions("learning_space_links",link.id,level,cls,subject) + '</article>'
     ).join("");
 
     const count = lessons.length + files.length + links.length + topics.length + subtopics.length;
@@ -214,6 +223,7 @@
     area.innerHTML = '<div class="cc-wrap">' +
       '<section class="cc-hero"><div class="cc-meta"><span class="cc-pill">' + (isHigherEd() ? "🎓 Course" : "📘 Subject") + '</span><span class="cc-pill">' + esc(level) + '</span><span class="cc-pill">' + esc(cls) + '</span></div>' +
       '<h2>' + esc(subject) + '</h2><p class="cc-muted">All learning content belonging to this ' + (isHigherEd() ? "course" : "subject") + ', organised alphabetically. Open any lesson to access its complete notes, topics, subtopics, media and learning materials.</p>' +
+      globalActions("subjects",subjectId,level,cls,subject) +
       '<div class="cc-stats"><span class="cc-stat">' + topics.length + ' topic(s)</span><span class="cc-stat">' + subtopics.length + ' subtopic(s)</span><span class="cc-stat">' + lessons.length + ' lesson(s)</span><span class="cc-stat">' + files.length + ' file resource(s)</span><span class="cc-stat">' + links.length + ' online link(s)</span></div></section>' +
       staffHint +
       '<section class="cc-tools"><input id="ccCourseSearch" type="search" placeholder="Search this course’s lessons and resources…" aria-label="Search course content"><button type="button" class="btn" onclick="window.clearCourseContentSearch()">Clear search</button></section>' +
