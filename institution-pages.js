@@ -108,7 +108,7 @@
           </div>
           <div class="row wrap">
             <button class="btn" type="button" onclick="editInstitutionPage('${esc(page.id)}')">Edit</button>
-            ${page.status === "PUBLISHED" ? '<button class="btn success" type="button" onclick="window.open(' + JSON.stringify(publicUrl(school, page.slug)) + ',\'_blank\',\'noopener\')">View</button>' : ""}
+            \${page.status === "PUBLISHED" ? '<a class="btn success" href="\${esc(publicUrl(school, page.slug))}" target="_blank" rel="noopener">View</a>' : ""}
             <button class="btn danger" type="button" onclick="deleteInstitutionPage('${esc(page.id)}')">Delete</button>
           </div>
         </article>`).join("") || '<div class="empty">No pages yet. Create About, Contact, Admissions, News, Policies or any custom page.</div>';
@@ -118,7 +118,7 @@
           ${master() ? '<label>Institution</label><select id="institutionPagesSchool" onchange="window.changeInstitutionPagesSchool(this.value)">' + schoolOptions + '</select>' : '<strong>' + esc(school.name) + '</strong>'}
           <div class="row wrap" style="justify-content:space-between;margin-top:12px">
             <div><strong>Public website</strong><small class="muted" style="display:block">Only published pages and approved media are visible to visitors.</small></div>
-            <button class="btn" type="button" onclick="window.open(${JSON.stringify(publicUrl(school))},'_blank','noopener')">Open website</button>
+            <a class="btn" href="\${esc(publicUrl(school))}" target="_blank" rel="noopener">Open website</a>
           </div>
         </section>
         <div class="row wrap" style="justify-content:space-between"><h3>Website pages</h3><button class="btn primary" type="button" onclick="newInstitutionPage()">+ Create page</button></div>
