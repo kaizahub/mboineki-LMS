@@ -22,7 +22,7 @@
 
   const isMaster = () => state().profile?.platform_role === "MASTER_SUPER_ADMIN";
   const globalActions = (table,id,level,cls,subject) => isMaster()
-    ? '<div class="cc-tools cc-admin-actions"><button type="button" class="btn warn" data-master-record-action="edit" data-table="'+esc(table)+'" data-id="'+esc(id)+'" data-level="'+esc(level)+'" data-class="'+esc(cls)+'" data-subject="'+esc(subject)+'">Edit</button><button type="button" class="btn danger" data-master-record-action="delete" data-table="'+esc(table)+'" data-id="'+esc(id)+'" data-level="'+esc(level)+'" data-class="'+esc(cls)+'" data-subject="'+esc(subject)+'">Permanently delete</button></div>'
+    ? '<div class="cc-tools cc-admin-actions"><button type="button" class="btn warn" data-master-record-action="edit" data-table="'+esc(table)+'" data-id="'+esc(id)+'" data-level="'+esc(level)+'" data-cls="'+esc(cls)+'" data-subject="'+esc(subject)+'">Edit</button><button type="button" class="btn danger" data-master-record-action="delete" data-table="'+esc(table)+'" data-id="'+esc(id)+'" data-level="'+esc(level)+'" data-cls="'+esc(cls)+'" data-subject="'+esc(subject)+'">Permanently delete</button></div>'
     : "";
 
   function findSubjectId(levelName, className, subjectName) {
