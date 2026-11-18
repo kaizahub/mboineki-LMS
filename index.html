@@ -1304,7 +1304,10 @@ function currentRole(){
 
 function isAdmin(){
 
-  return currentRole() === "ADMIN";
+  // The platform Master Super Admin is an administrator across every
+  // institution nature and must not inherit learner permission restrictions.
+  return currentRole() === "ADMIN" ||
+    state.profile?.platform_role === "MASTER_SUPER_ADMIN";
 
 }
 
@@ -4560,21 +4563,24 @@ function filterByClass(
                       </strong>
 
                       <span class="row wrap">
-                      <button
-                        class="btn primary"
-                        onclick="filterByClassSubjectSafe(
-                          ${JSON.stringify(level)},
-                          ${JSON.stringify(cls)},
-                          ${JSON.stringify(subject)}
-                        )"
-                      >
+                      <button type="button" class="btn primary"
+                        data-open-course="true"
+                        data-level="${esc(level)}"
+                        data-class="${esc(cls)}"
+                        data-subject="${esc(subject)}">
                         View
                       </button>
                       ${state.profile?.platform_role === "MASTER_SUPER_ADMIN" ? `
                         <button type="button" class="btn warn"
-                          onclick="window.masterEditSubjectFromCourse(${JSON.stringify(level)},${JSON.stringify(cls)},${JSON.stringify(subject)})">Edit</button>
+                          data-master-subject-action="edit"
+                          data-level="${esc(level)}"
+                          data-class="${esc(cls)}"
+                          data-subject="${esc(subject)}">Edit</button>
                         <button type="button" class="btn danger"
-                          onclick="window.masterDeleteSubjectFromCourse(${JSON.stringify(level)},${JSON.stringify(cls)},${JSON.stringify(subject)})">Permanently delete</button>
+                          data-master-subject-action="delete"
+                          data-level="${esc(level)}"
+                          data-class="${esc(cls)}"
+                          data-subject="${esc(subject)}">Permanently delete</button>
                       ` : ""}
                       </span>
 
