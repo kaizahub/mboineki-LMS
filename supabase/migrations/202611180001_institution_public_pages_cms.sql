@@ -68,7 +68,10 @@ AS $$
     WHERE p.id = auth.uid()
       AND upper(coalesce(p.status, 'ACTIVE')) = 'ACTIVE'
       AND (
+        (
         upper(coalesce(p.platform_role, '')) = 'MASTER_SUPER_ADMIN'
+        AND upper(coalesce(p.role, '')) = 'ADMIN'
+      )
         OR (
           upper(coalesce(p.platform_role, '')) = 'SCHOOL_ADMIN'
           AND upper(coalesce(p.role, '')) = 'ADMIN'
@@ -196,6 +199,7 @@ SELECT s.id, seed.slug, seed.title, seed.page_type, 'DRAFT', seed.summary, seed.
 FROM public.schools s
 CROSS JOIN (
   VALUES
+    ('home', 'Home', 'CUSTOM', 'Welcome to our institution.', '[{"type":"heading","title":"Welcome","body":""},{"type":"text","title":"Welcome message","body":"Introduce your institution and share important information with visitors."}]'::jsonb, 0),
     ('about', 'About Us', 'ABOUT', 'Learn about our institution.', '[{"type":"heading","title":"About our institution","body":""},{"type":"text","title":"Our story","body":"Add your institution''s history, mission, vision and values here."}]'::jsonb, 10),
     ('contact', 'Contact Us', 'CONTACT', 'Get in touch with our institution.', '[{"type":"heading","title":"Contact our institution","body":""},{"type":"text","title":"Contact details","body":"Add your address, telephone numbers, email address and office hours here."}]'::jsonb, 20)
 ) AS seed(slug, title, page_type, summary, content, sort_order)
