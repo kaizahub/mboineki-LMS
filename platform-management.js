@@ -89,6 +89,7 @@
       '<section class="pm-section"><div class="pm-section-head"><h3>📘 Curriculum & learning content</h3><p>Curriculum tools manage the shared subject structure; school resources and administrator permissions remain in their own management areas.</p></div><div class="pm-grid">'+
       card("📚","Curriculum management","Manage curriculum classes, subjects and learning content using the existing curriculum manager.","Open curriculum manager","openExisting","'openManager'")+
       card("🗂️","Subjects, topics & subtopics","Manage the global subject hierarchy. New and existing subject structures remain centrally controlled.","Manage subject hierarchy","openExisting","'openSubjectHierarchyManager'")+
+      card("🛡️","Global data control","Edit or permanently delete courses, subjects, curriculum structures, lessons, academic terms, assessments and other academic records across every school.","Open global data control","openExisting","'openMasterGlobalDataControl'")+
       '</div></section>'+
       '<section class="pm-section"><div class="pm-section-head"><h3>🎓 Academic calendar, teaching & examinations</h3><p>Create shared academic programmes and examinations, then allow each school to receive, schedule and deliver them independently.</p></div><div class="pm-grid">'+
       card("🗓️","Global terms & academic weeks","Create and publish academic terms with structured weekly divisions and nested learning activities.","Open Academic Centre","openExisting","'openAcademicCentre','terms'")+
