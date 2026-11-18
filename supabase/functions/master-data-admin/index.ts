@@ -103,6 +103,15 @@ Deno.serve(async (req: Request) => {
     return json({ rows: data || [], limit: 200 });
   }
 
+  if (action === "get") {
+    const recordId = String(body.id || "").trim();
+    if (!recordId) return json({ error: "A record identifier is required." }, 400);
+    const { data, error } = await admin.from(table).select("*").eq("id", recordId).maybeSingle();
+    if (error) return json({ error: error.message, code: error.code || null }, 400);
+    if (!data) return json({ error: "The selected record no longer exists." }, 404);
+    return json({ row: data });
+  }
+
   const id = String(body.id || "").trim();
   if (!id) return json({ error: "A record identifier is required." }, 400);
 

@@ -4559,6 +4559,7 @@ function filterByClass(
                         📖 ${esc(subject)}
                       </strong>
 
+                      <span class="row wrap">
                       <button
                         class="btn primary"
                         onclick="filterByClassSubjectSafe(
@@ -4569,6 +4570,13 @@ function filterByClass(
                       >
                         View
                       </button>
+                      ${state.profile?.platform_role === "MASTER_SUPER_ADMIN" ? `
+                        <button type="button" class="btn warn"
+                          onclick="window.masterEditSubjectFromCourse(${JSON.stringify(level)},${JSON.stringify(cls)},${JSON.stringify(subject)})">Edit</button>
+                        <button type="button" class="btn danger"
+                          onclick="window.masterDeleteSubjectFromCourse(${JSON.stringify(level)},${JSON.stringify(cls)},${JSON.stringify(subject)})">Permanently delete</button>
+                      ` : ""}
+                      </span>
 
                     </div>
 
@@ -9119,13 +9127,13 @@ window.MboinekiLMS = { sb, state };
 <script src="classroom-suite.js?v=20261116-rich-text-unified-whiteboard-2" defer></script>
 <script src="subject-hierarchy.js?v=20261118-institution-aware-curriculum-1" defer></script>
 <script src="platform-management.js?v=20261118-institution-nature-oversight-1" defer></script>
-<script src="master-global-data.js?v=20261118-master-global-data-control-1" defer></script>
+<script src="master-global-data.js?v=20261118-master-inline-global-control-2" defer></script>
 <script src="academic-centre.js?v=20261118-institution-aware-course-catalogue-1" defer></script>
 <script src="learning-experience.js?v=20261117-global-topbar-syntax-fix-1" defer></script>
 <script src="notifications.js?v=20261117-persistent-in-app-notifications-1" defer></script>
 <script src="classroom-media.js?v=20261116-full-duplex-media-1" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/livekit-client@2.24.1/dist/livekit-client.umd.min.js" defer></script>
 <script src="classroom-livekit.js?v=20261116-volume-controls-persistent-1" defer></script>
-<script src="course-content-explorer.js?v=20261118-course-content-explorer-3" defer></script>
+<script src="course-content-explorer.js?v=20261118-course-content-explorer-4" defer></script>
 </body>
 </html>
