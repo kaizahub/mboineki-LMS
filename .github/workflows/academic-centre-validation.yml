@@ -65,6 +65,23 @@ jobs:
         run: node scripts/lms-integrity-check.mjs
       - name: Check Academic Centre JavaScript syntax
         run: node --check academic-centre.js
+      - name: Check main LMS inline JavaScript syntax
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { spawnSync } = require('node:child_process');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const match = html.match(/<script>\\s*([\\s\\S]*?)<\\/script>/i);
+          if (!match) throw new Error('Main LMS inline script was not found.');
+          fs.writeFileSync('.lms-inline-check.js', match[1]);
+          const check = spawnSync(process.execPath, ['--check', '.lms-inline-check.js'], { encoding: 'utf8' });
+          fs.rmSync('.lms-inline-check.js', { force: true });
+          if (check.status !== 0) {
+            process.stderr.write(check.stderr || check.stdout);
+            process.exit(check.status || 1);
+          }
+          console.log('Main LMS inline JavaScript syntax passed.');
+          NODE
       - name: Check global subject hierarchy JavaScript syntax
         run: node --check subject-hierarchy.js
       - name: Check school learning hubs JavaScript syntax
