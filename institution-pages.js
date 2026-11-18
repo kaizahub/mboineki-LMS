@@ -108,7 +108,7 @@
           </div>
           <div class="row wrap">
             <button class="btn" type="button" onclick="editInstitutionPage('${esc(page.id)}')">Edit</button>
-            ${page.status === "PUBLISHED" ? '<a class="btn success" href="${esc(publicUrl(school, page.slug))}" target="_blank" rel="noopener">View</a>' : ""}
+            ${page.status === "PUBLISHED" ? `<a class="btn success" href="${esc(publicUrl(school, page.slug))}" target="_blank" rel="noopener">View</a>` : ""}
             <button class="btn danger" type="button" onclick="deleteInstitutionPage('${esc(page.id)}')">Delete</button>
           </div>
         </article>`).join("") || '<div class="empty">No pages yet. Create About, Contact, Admissions, News, Policies or any custom page.</div>';
@@ -171,7 +171,7 @@
           <div><label>Page title</label><input id="ipTitle" maxlength="160" required value="${esc(page?.title || "")}" placeholder="About Us"></div>
           <div><label>URL slug</label><input id="ipSlug" maxlength="80" pattern="[a-z0-9]+([-/][a-z0-9]+)*" required value="${esc(page?.slug || "")}" placeholder="about-us"><small class="muted">Example: about, contact, admissions, policies</small></div>
           <div><label>Page category</label><select id="ipType">${["ABOUT","CONTACT","ADMISSIONS","NEWS","POLICIES","GALLERY","CUSTOM"].map(t => '<option value="' + t + '" ' + ((page?.page_type || "CUSTOM") === t ? "selected" : "") + '>' + t + '</option>').join("")}</select></div>
-          <div><label>Publication status</label><select id="ipStatus"><option value="DRAFT" ${!page || page.status === "DRAFT" ? "selected" : ""}>Draft — private</option><option value="PUBLISHED" ${page?.status === "PUBLISHED" ? "selected" : ""}>Published — public</option><option value="ARCHIVED" ${page?.status === "ARCHIVED" ? "selected" : ""}>Archived — hidden</option></select></div>
+          <div><label>Publication status</label><select id="ipStatus"><option value="PUBLISHED" ${!page || page.status === "PUBLISHED" ? "selected" : ""}>Published — public</option><option value="DRAFT" ${page?.status === "DRAFT" ? "selected" : ""}>Draft — private</option><option value="ARCHIVED" ${page?.status === "ARCHIVED" ? "selected" : ""}>Archived — hidden</option></select></div>
         </div>
         <label>Short page introduction</label><textarea id="ipSummary" rows="2" maxlength="500" placeholder="A short description for visitors">${esc(page?.summary || "")}</textarea>
         <section class="panel">
@@ -253,7 +253,7 @@
       const payload = {
         school_id: school.id, slug, title,
         page_type: $("ipType")?.value || "CUSTOM",
-        status: $("ipStatus")?.value || "DRAFT",
+        status: $("ipStatus")?.value || "PUBLISHED",
         summary: $("ipSummary")?.value || "",
         content: blocks,
         background_url: backgroundUrl,
@@ -293,6 +293,8 @@
   window.applyPermissionsToUI = function(...args) {
     if (typeof oldApply === "function") oldApply.apply(this, args);
     installButton();
+    installInstitutionWebsiteNav();
+    refreshInstitutionWebsiteNav(true);
     $("institutionPagesButton")?.classList.toggle("hidden", !canManage());
   };
   const oldBoot = window.bootUI;
@@ -300,8 +302,149 @@
     window.bootUI = function(...args) {
       const result = oldBoot.apply(this, args);
       installButton();
+      installInstitutionWebsiteNav();
+      refreshInstitutionWebsiteNav(true);
       return result;
     };
   }
-  document.addEventListener("DOMContentLoaded", installButton, { once:true });
+
+  /* Persistent institution website navigation in the LMS curriculum sidebar. */
+  let institutionMenuSchoolId = "";
+  let institutionMenuObserver = null;
+  let institutionMenuRequest = 0;
+
+  function installInstitutionWebsiteStyles() {
+    if (document.getElementById("institutionWebsiteNavStyles")) return;
+    const style = document.createElement("style");
+    style.id = "institutionWebsiteNavStyles";
+    style.textContent = ".institution-website-nav{margin:16px 2px 8px;padding:12px 9px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}" +
+      ".institution-website-heading{display:flex;align-items:center;gap:8px;padding:2px 4px 10px;font-size:12px;color:var(--text)}" +
+      ".institution-website-links{display:grid;gap:3px}" +
+      ".institution-website-link{display:flex;align-items:center;gap:8px;width:100%;padding:8px 9px;border:0;border-radius:7px;background:transparent;color:var(--text);text-align:left;font-size:12px;cursor:pointer}" +
+      ".institution-website-link:hover,.institution-website-link.active{background:var(--surface2);color:var(--primary)}" +
+      ".institution-website-link small{margin-left:auto;font-size:9px;opacity:.7}" +
+      ".institution-website-manage{width:100%;margin-top:8px;text-align:left}" +
+      ".institution-website-picker{width:100%;margin:0 0 8px;padding:7px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--text);font:inherit;font-size:11px}" +
+      ".institution-website-frame{width:100%;height:min(76vh,900px);min-height:520px;border:1px solid var(--line);border-radius:12px;background:#fff}";
+    document.head.appendChild(style);
+  }
+
+  function showInstitutionWebsitePage(school, slug) {
+    if (!school || !school.slug || !slug) return;
+    const area = $("lessonArea");
+    if (!area) return;
+    const url = publicUrl(school, slug);
+    if ($("heading")) $("heading").textContent = "Institution Website";
+    if ($("subheading")) $("subheading").textContent = school.name + " · " + slug.replace(/-/g, " ");
+    area.innerHTML = '<iframe class="institution-website-frame" title="' + esc(school.name + " " + slug) +
+      '" src="' + esc(url) + '" loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>';
+    document.querySelectorAll(".institution-website-link").forEach(node =>
+      node.classList.toggle("active", node.dataset.pageSlug === slug)
+    );
+    $("schoolDashboardButton")?.classList.remove("active");
+  }
+
+  async function refreshInstitutionWebsiteNav(force) {
+    if (!context()?.profile || !sb()) return;
+    const tree = $("tree");
+    const nav = $("institutionWebsiteNav");
+    if (!tree || !nav) return;
+    const links = $("institutionWebsitePageLinks");
+    const picker = $("institutionWebsiteSchoolPicker");
+    if (!links) return;
+    const requestId = ++institutionMenuRequest;
+    try {
+      let school;
+      if (master()) {
+        const result = await sb().from("schools").select("id,name,slug,status")
+          .eq("status", "ACTIVE").order("name");
+        if (result.error) throw result.error;
+        const schools = result.data || [];
+        if (!schools.length) {
+          links.innerHTML = '<span class="muted">No active institutions yet.</span>';
+          if (picker) picker.innerHTML = "";
+          return;
+        }
+        if (!institutionMenuSchoolId || !schools.some(s => s.id === institutionMenuSchoolId)) {
+          institutionMenuSchoolId = context()?.activeSchoolId && schools.some(s => s.id === context().activeSchoolId)
+            ? context().activeSchoolId : schools[0].id;
+        }
+        school = schools.find(s => s.id === institutionMenuSchoolId);
+        if (picker) {
+          picker.innerHTML = '<select class="institution-website-picker" id="institutionWebsiteSchoolSelect" aria-label="Choose institution">' +
+            schools.map(s => '<option value="' + esc(s.id) + '"' + (s.id === school.id ? " selected" : "") + '>' + esc(s.name) + '</option>').join("") +
+            '</select>';
+          $("institutionWebsiteSchoolSelect")?.addEventListener("change", event => {
+            institutionMenuSchoolId = event.target.value;
+            selectedSchool = institutionMenuSchoolId;
+            refreshInstitutionWebsiteNav(true);
+          });
+        }
+      } else {
+        const id = context()?.profile?.school_id;
+        if (!id) throw new Error("Your account is not assigned to an institution.");
+        const result = await sb().from("schools").select("id,name,slug,status")
+          .eq("id", id).eq("status", "ACTIVE").maybeSingle();
+        if (result.error) throw result.error;
+        school = result.data;
+        if (!school) throw new Error("Your institution website is unavailable.");
+        institutionMenuSchoolId = school.id;
+        if (picker) picker.innerHTML = "";
+      }
+      if (!school || requestId !== institutionMenuRequest) return;
+      const result = await sb().from("institution_pages").select("id,slug,title,status,sort_order")
+        .eq("school_id", school.id).order("sort_order").order("title");
+      if (result.error) throw result.error;
+      if (requestId !== institutionMenuRequest) return;
+      let pages = result.data || [];
+      if (!canManage()) pages = pages.filter(page => page.status === "PUBLISHED");
+      links.innerHTML = pages.map(page =>
+        '<button type="button" class="institution-website-link" data-page-slug="' + esc(page.slug) + '">' +
+        '<span aria-hidden="true">›</span><span>' + esc(page.title) + '</span>' +
+        (canManage() && page.status !== "PUBLISHED" ? '<small>Draft</small>' : '') + '</button>'
+      ).join("") || '<span class="muted">No pages available yet.</span>';
+      links.querySelectorAll("[data-page-slug]").forEach(button => {
+        button.addEventListener("click", () => showInstitutionWebsitePage(school, button.dataset.pageSlug));
+      });
+      const manage = $("institutionWebsiteManage");
+      if (manage) manage.style.display = canManage() ? "" : "none";
+    } catch (error) {
+      if (requestId === institutionMenuRequest) {
+        console.warn("Institution website navigation:", error);
+        links.innerHTML = '<span class="muted">Website pages are temporarily unavailable.</span>';
+      }
+    }
+  }
+
+  function installInstitutionWebsiteNav() {
+    const tree = $("tree");
+    if (!tree || !context()?.profile) return;
+    installInstitutionWebsiteStyles();
+    if (!$("institutionWebsiteNav")) {
+      const nav = document.createElement("section");
+      nav.id = "institutionWebsiteNav";
+      nav.className = "institution-website-nav";
+      nav.innerHTML = '<div class="institution-website-heading"><span>🌐</span><strong>Institution Website</strong></div>' +
+        '<div id="institutionWebsiteSchoolPicker"></div>' +
+        '<div id="institutionWebsitePageLinks" class="institution-website-links"><span class="muted">Loading pages…</span></div>' +
+        (canManage() ? '<button type="button" class="tree-item institution-website-manage" id="institutionWebsiteManage">⚙ Manage website</button>' : '');
+      tree.appendChild(nav);
+      $("institutionWebsiteManage")?.addEventListener("click", openManager);
+      refreshInstitutionWebsiteNav(true);
+    }
+  }
+
+  function observeInstitutionWebsiteNav() {
+    const tree = $("tree");
+    if (!tree || typeof MutationObserver === "undefined" || institutionMenuObserver) return;
+    institutionMenuObserver = new MutationObserver(() => {
+      if (!$("institutionWebsiteNav") && context()?.profile) installInstitutionWebsiteNav();
+    });
+    institutionMenuObserver.observe(tree, { childList:true });
+  }
+
+  window.refreshInstitutionWebsiteNav = () => refreshInstitutionWebsiteNav(true);
+
+
+  document.addEventListener("DOMContentLoaded", () => { installButton(); installInstitutionWebsiteNav(); observeInstitutionWebsiteNav(); }, { once:true });
 })();
