@@ -239,7 +239,7 @@
     try {
       let backgroundUrl = $("ipBackgroundUrl")?.value.trim() || null;
       const backgroundFile = $("ipBackgroundFile")?.files?.[0];
-      if (backgroundFile) backgroundUrl = await uploadMedia(school, backgroundFile);
+      if (backgroundFile) { if (!String(backgroundFile.type || "").startsWith("image/")) throw new Error("The page background must be an image."); backgroundUrl = await uploadMedia(school, backgroundFile); }
       const blocks = [];
       for (const card of document.querySelectorAll("#institutionPageBlocks .institution-page-block")) {
         const type = card.querySelector(".ip-block-type")?.value || "text";
@@ -247,7 +247,7 @@
         const body = card.querySelector(".ip-block-body")?.value || "";
         let url = card.querySelector(".ip-block-url")?.value.trim() || "";
         const file = card.querySelector(".ip-block-file")?.files?.[0];
-        if (file) url = await uploadMedia(school, file);
+        if (file) { const expected = type === "image" ? "image/" : type === "audio" ? "audio/" : type === "video" ? "video/" : ""; if (expected && !String(file.type || "").startsWith(expected)) throw new Error("Choose a " + type + " file for this content block."); url = await uploadMedia(school, file); }
         blocks.push({ type, title, body, url });
       }
       const payload = {
