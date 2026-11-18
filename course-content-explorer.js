@@ -214,15 +214,15 @@
     area.innerHTML = '<div class="cc-wrap">' +
       '<section class="cc-hero"><div class="cc-meta"><span class="cc-pill">' + (isHigherEd() ? "🎓 Course" : "📘 Subject") + '</span><span class="cc-pill">' + esc(level) + '</span><span class="cc-pill">' + esc(cls) + '</span></div>' +
       '<h2>' + esc(subject) + '</h2><p class="cc-muted">All learning content belonging to this ' + (isHigherEd() ? "course" : "subject") + ', organised alphabetically. Open any lesson to access its complete notes, topics, subtopics, media and learning materials.</p>' +
-      '<div class="cc-stats"><span class="cc-stat">' + lessons.length + ' lesson(s)</span><span class="cc-stat">' + files.length + ' file resource(s)</span><span class="cc-stat">' + links.length + ' online link(s)</span></div></section>' +
+      '<div class="cc-stats"><span class="cc-stat">' + topics.length + ' topic(s)</span><span class="cc-stat">' + subtopics.length + ' subtopic(s)</span><span class="cc-stat">' + lessons.length + ' lesson(s)</span><span class="cc-stat">' + files.length + ' file resource(s)</span><span class="cc-stat">' + links.length + ' online link(s)</span></div></section>' +
       staffHint +
       '<section class="cc-tools"><input id="ccCourseSearch" type="search" placeholder="Search this course’s lessons and resources…" aria-label="Search course content"><button type="button" class="btn" onclick="window.clearCourseContentSearch()">Clear search</button></section>' +
       (resourceWarning ? '<p class="cc-muted">' + esc(resourceWarning) + '</p>' : "") +
       (syllabusWarning ? '<p class="cc-muted">' + esc(syllabusWarning) + '</p>' : "") +
       '<section><h3>Course syllabus: topics and subtopics</h3><div class="cc-grid">' + (topicCards || '<div class="cc-empty">No course topics have been added yet.</div>') + '</div></section>' +
       '<section><h3>Lessons and learning activities</h3><div class="cc-grid">' + (lessonCards || "") + '</div></section>' +
-      '<section><h3>Uploaded learning materials</h3><div class="list">' + (fileCards || "") + '</div></section>' +
-      '<section><h3>Online learning resources</h3><div class="list">' + (linkCards || "") + '</div></section>' + empty +
+      '<section><h3>Uploaded learning materials</h3><div class="list">' + (fileCards || '<div class="cc-empty">No uploaded files are linked to this course.</div>') + '</div></section>' +
+      '<section><h3>Online learning resources</h3><div class="list">' + (linkCards || '<div class="cc-empty">No online links are linked to this course.</div>') + '</div></section>' + empty +
       '<div class="cc-tools"><button type="button" class="btn" onclick="filterByClass(' + JSON.stringify(level) + ',' + JSON.stringify(cls) + ')">← Back to ' + (isHigherEd() ? "programme courses" : "class subjects") + '</button><button type="button" class="btn" onclick="filterByLevel(' + JSON.stringify(level) + ')">Back to level</button></div>' +
       '</div>';
     $("ccCourseSearch")?.addEventListener("input", window.filterCourseContent);
