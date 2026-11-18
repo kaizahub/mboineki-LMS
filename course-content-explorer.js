@@ -25,15 +25,28 @@
     ? '<div class="cc-tools cc-admin-actions"><button type="button" class="btn warn" data-master-record-action="edit" data-table="'+esc(table)+'" data-id="'+esc(id)+'" data-level="'+esc(level)+'" data-cls="'+esc(cls)+'" data-subject="'+esc(subject)+'">Edit</button><button type="button" class="btn danger" data-master-record-action="delete" data-table="'+esc(table)+'" data-id="'+esc(id)+'" data-level="'+esc(level)+'" data-cls="'+esc(cls)+'" data-subject="'+esc(subject)+'">Permanently delete</button></div>'
     : "";
 
-  function findSubjectId(levelName, className, subjectName) {
-    const levels = state().levelRows || [];
-    const classes = state().classRows || [];
-    const subjects = state().subjectRows || [];
-    const level = levels.find(row => norm(row.name) === norm(levelName));
-    if (!level) return null;
-    const cls = classes.find(row => row.level_id === level.id && norm(row.name) === norm(className));
-    if (!cls) return null;
-    return subjects.find(row => row.class_id === cls.id && norm(row.name) === norm(subjectName))?.id || null;
+  async function findSubjectId(levelName, className, subjectName) {
+    const client = sb();
+    if (!client) throw new Error("The LMS database connection is not ready.");
+    const {data:levels,error:levelError} = await client.from("education_levels")
+      .select("id,name,school_nature").eq("name",levelName);
+    if (levelError) throw levelError;
+    let matchingLevels = levels || [];
+    const scope = String(state().curriculumNatureScope || state().schoolNature || "").toUpperCase();
+    if (scope && scope !== "UNCLASSIFIED") {
+      const scoped = matchingLevels.filter(row => String(row.school_nature || "").toUpperCase() === scope);
+      if (scoped.length) matchingLevels = scoped;
+    }
+    if (!matchingLevels.length) return null;
+    const {data:classes,error:classError} = await client.from("classes")
+      .select("id,level_id,name").in("level_id",matchingLevels.map(row => row.id)).eq("name",className);
+    if (classError) throw classError;
+    if (!classes?.length) return null;
+    const {data:subjects,error:subjectError} = await client.from("subjects")
+      .select("id,class_id,name").in("class_id",classes.map(row => row.id)).eq("name",subjectName);
+    if (subjectError) throw subjectError;
+    if ((subjects || []).length > 1) throw new Error("This course name matches more than one institution type. Choose the institution nature before opening it.");
+    return subjects?.[0]?.id || null;
   }
 
   function plainText(value) {
@@ -113,7 +126,7 @@
     const lessons = (state().lessons || [])
       .filter(row => row.level === level && row.class === cls && row.subject === subject)
       .sort((a,b) => alpha(a.title,b.title));
-    const subjectId = findSubjectId(level, cls, subject);
+    const subjectId = await findSubjectId(level, cls, subject);
     const sid = schoolId();
     let files = [], links = [], topics = [], subtopics = [], resourceWarning = "", syllabusWarning = "";
 
