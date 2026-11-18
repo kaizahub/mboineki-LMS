@@ -79,6 +79,79 @@
       if(["education_levels","classes","subjects","lessons"].includes(activeTable))await window.refreshData?.();
     }catch(error){notify("Permanent deletion failed: "+(error.message||error),"err");}
   }
+
+  async function fetchRecord(table,id){
+    const result=await invoke({action:"get",table,id});
+    if(!result.row)throw new Error("The selected record could not be found.");
+    return result.row;
+  }
+  async function refreshCourseContext(context){
+    if(!context)return;
+    await window.refreshData?.();
+    if(context.level&&context.cls&&context.subject)window.filterBySubject?.(context.level,context.cls,context.subject);
+    else if(context.level&&context.cls)window.filterByClass?.(context.level,context.cls);
+  }
+  async function editRecord(table,id,context){
+    if(!master())return notify("Only the Master Super Admin can edit global records.","err");
+    try{
+      const row=await fetchRecord(table,id);
+      const editable=Object.fromEntries(Object.entries(row).filter(([key])=>!protectedFields.has(key)));
+      const html='<h2>Edit '+esc(labelFor(table))+'</h2><p class="muted">Global record · '+esc(id)+'</p><p class="notice">Changes apply to the shared LMS record. Preserve valid field names, data types and relationships.</p><textarea id="masterInlineJson" rows="18" spellcheck="false">'+esc(JSON.stringify(editable,null,2))+'</textarea><div class="toolbar"><button class="btn primary" id="masterInlineSave">Save changes</button><button class="btn" id="masterInlineCancel">Cancel</button></div>';
+      window.openModalContent?.(html);
+      $("masterInlineCancel")?.addEventListener("click",()=>window.closeModal?.());
+      $("masterInlineSave")?.addEventListener("click",async()=>{
+        const button=$("masterInlineSave");
+        try{
+          const patch=JSON.parse($("masterInlineJson")?.value||"{}");
+          if(!patch||typeof patch!=="object"||Array.isArray(patch))throw new Error("Enter a valid JSON object.");
+          for(const key of Object.keys(patch))if(protectedFields.has(key))delete patch[key];
+          button.disabled=true;button.textContent="Saving…";
+          await invoke({action:"update",table,id,patch});
+          notify("Global record updated successfully.");
+          window.closeModal?.();
+          await refreshCourseContext(context);
+        }catch(error){notify("Could not update record: "+(error.message||error),"err");}
+        finally{if(button){button.disabled=false;button.textContent="Save changes";}}
+      });
+    }catch(error){notify("Could not open record for editing: "+(error.message||error),"err");}
+  }
+  async function deleteRecord(table,id,context){
+    if(!master())return notify("Only the Master Super Admin can permanently delete global records.","err");
+    try{
+      const row=await fetchRecord(table,id);
+      const title=row.title||row.name||row.label||row.code||id;
+      if(!window.confirm("PERMANENT DELETION\n\nDelete '"+title+"' from "+labelFor(table)+"? This action cannot be undone."))return;
+      if(window.prompt("Type DELETE to permanently remove '"+title+"'.")!=="DELETE")return notify("Deletion cancelled. Confirmation did not match.","err");
+      await invoke({action:"delete",table,id});
+      notify("Global record permanently deleted.");
+      await refreshCourseContext(context);
+    }catch(error){notify("Permanent deletion failed: "+(error.message||error),"err");}
+  }
+  async function findSubjectId(level,cls,subject){
+    const {data:levelRow,error:levelError}=await sb().from("education_levels").select("id").eq("name",level).maybeSingle();
+    if(levelError)throw levelError;
+    if(!levelRow?.id)throw new Error("The selected education or programme level could not be found.");
+    const {data:classRow,error:classError}=await sb().from("classes").select("id").eq("level_id",levelRow.id).eq("name",cls).maybeSingle();
+    if(classError)throw classError;
+    if(!classRow?.id)throw new Error("The selected class or department could not be found.");
+    const {data:subjectRow,error:subjectError}=await sb().from("subjects").select("id").eq("class_id",classRow.id).eq("name",subject).maybeSingle();
+    if(subjectError)throw subjectError;
+    if(!subjectRow?.id)throw new Error("The selected subject/course could not be found.");
+    return subjectRow.id;
+  }
+  window.masterEditSubjectFromCourse=async(level,cls,subject)=>{
+    if(!master())return notify("Only the Master Super Admin can edit global courses and subjects.","err");
+    try{const id=await findSubjectId(level,cls,subject);await editRecord("subjects",id,{level,cls});}
+    catch(error){notify("Could not open subject/course: "+(error.message||error),"err");}
+  };
+  window.masterDeleteSubjectFromCourse=async(level,cls,subject)=>{
+    if(!master())return notify("Only the Master Super Admin can delete global courses and subjects.","err");
+    try{const id=await findSubjectId(level,cls,subject);await deleteRecord("subjects",id,{level,cls});}
+    catch(error){notify("Could not delete subject/course: "+(error.message||error),"err");}
+  };
+  window.masterEditGlobalRecord=(table,id,level,cls,subject)=>editRecord(table,id,{level,cls,subject});
+  window.masterDeleteGlobalRecord=(table,id,level,cls,subject)=>deleteRecord(table,id,{level,cls,subject});
+
   window.openMasterGlobalDataControl=async()=>{
     if(!master())return notify("Only the Master Super Admin can access global data control.","err");
     try{const result=await invoke({action:"catalog"});catalog=result.tables||[];activeTable="";rows=[];render();}
