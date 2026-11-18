@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="index,follow">
+  <meta name="theme-color" content="#10243d">
+  <title>Institution Website</title>
+  <script src="/runtime-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#17243a;background:#f4f7fb;font-synthesis:none}
+    *{box-sizing:border-box}body{margin:0}a{color:inherit}.site{min-height:100vh;display:flex;flex-direction:column}
+    .nav{background:#10243d;color:#fff;padding:14px max(20px,calc((100% - 1180px)/2));display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+    .brand{display:flex;align-items:center;gap:12px;font-weight:800}.brand img{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:9px;padding:4px}
+    .navlinks{display:flex;gap:8px;flex-wrap:wrap}.navlinks a{padding:9px 12px;text-decoration:none;border-radius:8px;color:#dbeafe;font-size:13px}.navlinks a.active,.navlinks a:hover{background:#ffffff20;color:#fff}
+    .hero{min-height:300px;display:flex;align-items:center;color:white;background:linear-gradient(110deg,#0d1d34eF,#173c62cc),linear-gradient(135deg,#173c62,#0d1d34);background-position:center;background-size:cover}
+    .hero-inner,.main{width:min(1180px,100%);margin:auto;padding:38px 24px}.hero h1{font-size:clamp(34px,6vw,58px);line-height:1.05;max-width:850px;margin:0 0 14px}.hero p{max-width:760px;color:#e2eaf5;font-size:17px;line-height:1.7;margin:0}
+    .main{flex:1;padding-top:34px;padding-bottom:60px}.blocks{display:grid;gap:24px}.block{background:#fff;border:1px solid #e0e7f0;border-radius:16px;padding:clamp(18px,3vw,30px);box-shadow:0 8px 28px #19385b0a}.block h2{margin:0 0 12px;font-size:clamp(20px,3vw,28px);color:#142b47}.block p{white-space:pre-wrap;line-height:1.85;color:#41536b;margin:0}.block img{display:block;max-width:100%;max-height:680px;object-fit:contain;border-radius:12px;margin:12px auto}.block audio,.block video{width:100%;max-width:900px;display:block;margin:14px auto}.block a.action{display:inline-flex;margin-top:10px;padding:11px 17px;background:#245b96;color:#fff;text-decoration:none;border-radius:9px;font-weight:700}
+    .empty,.error{max-width:760px;margin:50px auto;background:white;border:1px solid #e0e7f0;border-radius:16px;padding:30px;text-align:center}.footer{background:#10243d;color:#c5d3e4;padding:24px;text-align:center;font-size:12px}.footer a{color:white}
+    @media(max-width:640px){.nav{padding:12px 16px}.hero{min-height:240px}.hero-inner,.main{padding-left:17px;padding-right:17px}.navlinks{width:100%}.navlinks a{padding:8px}}
+  </style>
+</head>
+<body>
+  <div id="site" class="site"><div class="empty">Loading institution website…</div></div>
+  <script>
+    (async () => {
+      const root = document.getElementById("site");
+      const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+      const safeUrl = value => { try { const u = new URL(value, location.href); return ["http:","https:"].includes(u.protocol) ? u.href : ""; } catch { return ""; } };
+      try {
+        const config = window.APP_CONFIG || {};
+        if (!config.SUPABASE_URL || !config.SUPABASE_ANON_KEY) throw new Error("The public website is not configured yet.");
+        const client = window.supabase.createClient(config.SUPABASE_URL, config.SUPABASE_ANON_KEY, {auth:{persistSession:false,autoRefreshToken:false}});
+        const params = new URLSearchParams(location.search);
+        const schoolSlug = String(params.get("school") || "").trim().toLowerCase();
+        const requestedPage = String(params.get("page") || "home").trim().toLowerCase();
+        if (!schoolSlug) throw new Error("No institution was specified. Open the public website link provided by your school.");
+        const {data:school,error:schoolError} = await client.from("schools").select("id,name,slug,logo_path,contact_email,status").eq("slug",schoolSlug).eq("status","ACTIVE").maybeSingle();
+        if (schoolError) throw schoolError;
+        if (!school) throw new Error("This institution website is unavailable.");
+        const {data:pages,error:pagesError} = await client.from("institution_pages").select("id,slug,title,page_type,summary,content,background_url,seo_title,seo_description,sort_order").eq("school_id",school.id).eq("status","PUBLISHED").order("sort_order").order("title");
+        if (pagesError) throw pagesError;
+        const all = pages || [];
+        const page = all.find(p => p.slug === requestedPage) || (requestedPage === "home" ? all[0] : null);
+        if (!page) throw new Error("This page has not been published yet.");
+        const logo = school.logo_path ? client.storage.from("school-logos").getPublicUrl(school.logo_path).data?.publicUrl : "";
+        const blocks = Array.isArray(page.content) ? page.content : [];
+        const blockHtml = blocks.map(block => {
+          const type = ["heading","text","image","audio","video","link"].includes(block.type) ? block.type : "text";
+          const title = block.title ? "<h2>" + esc(block.title) + "</h2>" : "";
+          const body = block.body ? "<p>" + esc(block.body) + "</p>" : "";
+          const url = safeUrl(block.url || "");
+          if (type === "heading") return '<section class="block">' + title + body + '</section>';
+          if (type === "image") return '<section class="block">' + title + (url ? '<img loading="lazy" src="' + esc(url) + '" alt="' + esc(block.title || school.name) + '">' : body) + '</section>';
+          if (type === "audio") return '<section class="block">' + title + (url ? '<audio controls preload="metadata" src="' + esc(url) + '"></audio>' : body) + '</section>';
+          if (type === "video") return '<section class="block">' + title + (url ? '<video controls preload="metadata" playsinline src="' + esc(url) + '"></video>' : body) + '</section>';
+          if (type === "link") return '<section class="block">' + title + body + (url ? '<a class="action" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Learn more</a>' : '') + '</section>';
+          return '<section class="block">' + title + body + '</section>';
+        }).join("");
+        const nav = all.map(p => '<a class="' + (p.slug === page.slug ? "active" : "") + '" href="public.html?school=' + encodeURIComponent(school.slug) + '&page=' + encodeURIComponent(p.slug) + '">' + esc(p.title) + '</a>').join("");
+        const heroStyle = page.background_url && safeUrl(page.background_url)
+          ? ' style="background-image:linear-gradient(110deg,#0d1d34eF,#173c62bb),url(&quot;' + esc(safeUrl(page.background_url)) + '&quot;)"' : "";
+        document.title = (page.seo_title || page.title) + " | " + school.name;
+        const description = page.seo_description || page.summary || school.name;
+        const meta = document.createElement("meta"); meta.name = "description"; meta.content = description; document.head.appendChild(meta);
+        root.innerHTML = '<nav class="nav"><div class="brand">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : '') + '<span>' + esc(school.name) + '</span></div><div class="navlinks"><a href="public.html?school=' + encodeURIComponent(school.slug) + '">Home</a>' + nav + '</div></nav>' +
+          '<header class="hero"' + heroStyle + '><div class="hero-inner"><h1>' + esc(page.title) + '</h1><p>' + esc(page.summary || "") + '</p></div></header>' +
+          '<main class="main"><div class="blocks">' + (blockHtml || '<div class="empty">More information will be published here soon.</div>') + '</div></main>' +
+          '<footer class="footer">' + esc(school.name) + (school.contact_email ? ' · <a href="mailto:' + esc(school.contact_email) + '">' + esc(school.contact_email) + '</a>' : '') + '<br>Powered by Mboineki LMS</footer>';
+      } catch (error) {
+        console.error("Public institution website:", error);
+        root.innerHTML = '<div class="error"><h1>Website unavailable</h1><p>' + esc(error.message || "This page could not be loaded.") + '</p></div>';
+      }
+    })();
+  </script>
+</body>
+</html>
