@@ -4366,6 +4366,21 @@ function renderTreeContentChildren(
    CURRICULUM VIEWS
 ========================================================= */
 
+// Delegate dynamically-rendered class navigation controls. Dataset values are
+// HTML-escaped and never interpolated into executable inline JavaScript.
+document.addEventListener("click", event => {
+  const button = event.target.closest?.("[data-open-class]");
+  if (!button) return;
+  event.preventDefault();
+  const level = button.dataset.level;
+  const cls = button.dataset.cls;
+  if (typeof window.filterByLevelClassSafe !== "function") {
+    window.toast?.("Class navigation is unavailable. Refresh the page and try again.", "err");
+    return;
+  }
+  window.filterByLevelClassSafe(level, cls);
+});
+
 function filterByLevel(level){
 
   if(
@@ -4437,13 +4452,10 @@ function filterByLevel(level){
                         🏫 ${esc(cls)}
                       </strong>
 
-                      <button
-                        class="btn primary"
-                        onclick="filterByLevelClassSafe(
-                          ${JSON.stringify(level)},
-                          ${JSON.stringify(cls)}
-                        )"
-                      >
+                      <button type="button" class="btn primary"
+                        data-open-class="true"
+                        data-level="${esc(level)}"
+                        data-cls="${esc(cls)}">
                         View
                       </button>
 
