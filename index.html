@@ -4559,6 +4559,7 @@ function filterByClass(
                         📖 ${esc(subject)}
                       </strong>
 
+                      <span class="row wrap">
                       <button
                         class="btn primary"
                         onclick="filterByClassSubjectSafe(
@@ -4575,7 +4576,7 @@ function filterByClass(
                         <button type="button" class="btn danger"
                           onclick="window.masterDeleteSubjectFromCourse(${JSON.stringify(level)},${JSON.stringify(cls)},${JSON.stringify(subject)})">Permanently delete</button>
                       ` : ""}
-
+                      </span>
 
                     </div>
 
