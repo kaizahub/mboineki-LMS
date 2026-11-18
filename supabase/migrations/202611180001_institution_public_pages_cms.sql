@@ -191,6 +191,33 @@ USING (
   AND public.can_manage_institution_pages(((storage.foldername(name))[1])::uuid)
 );
 
+-- New schools receive the same starter pages automatically.
+CREATE OR REPLACE FUNCTION public.seed_default_institution_pages()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+BEGIN
+  INSERT INTO public.institution_pages
+    (school_id, slug, title, page_type, status, summary, content, sort_order)
+  VALUES
+    (NEW.id, 'home', 'Home', 'CUSTOM', 'DRAFT', 'Welcome to our institution.',
+      '[{"type":"heading","title":"Welcome","body":""},{"type":"text","title":"Welcome message","body":"Introduce your institution and share important information with visitors."}]'::jsonb, 0),
+    (NEW.id, 'about', 'About Us', 'ABOUT', 'DRAFT', 'Learn about our institution.',
+      '[{"type":"heading","title":"About our institution","body":""},{"type":"text","title":"Our story","body":"Add your institution''s history, mission, vision and values here."}]'::jsonb, 10),
+    (NEW.id, 'contact', 'Contact Us', 'CONTACT', 'DRAFT', 'Get in touch with our institution.',
+      '[{"type":"heading","title":"Contact our institution","body":""},{"type":"text","title":"Contact details","body":"Add your address, telephone numbers, email address and office hours here."}]'::jsonb, 20)
+  ON CONFLICT (school_id, slug) DO NOTHING;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS schools_seed_institution_pages ON public.schools;
+CREATE TRIGGER schools_seed_institution_pages
+AFTER INSERT ON public.schools
+FOR EACH ROW EXECUTE FUNCTION public.seed_default_institution_pages();
+
 -- Give every existing institution a ready-to-edit About and Contact draft.
 -- Drafts are not publicly visible until an authorised administrator publishes them.
 INSERT INTO public.institution_pages
