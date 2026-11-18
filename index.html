@@ -4569,6 +4569,13 @@ function filterByClass(
                       >
                         View
                       </button>
+                      ${state.profile?.platform_role === "MASTER_SUPER_ADMIN" ? `
+                        <button type="button" class="btn warn"
+                          onclick="window.masterEditSubjectFromCourse(${JSON.stringify(level)},${JSON.stringify(cls)},${JSON.stringify(subject)})">Edit</button>
+                        <button type="button" class="btn danger"
+                          onclick="window.masterDeleteSubjectFromCourse(${JSON.stringify(level)},${JSON.stringify(cls)},${JSON.stringify(subject)})">Permanently delete</button>
+                      ` : ""}
+
 
                     </div>
 
