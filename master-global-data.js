@@ -97,7 +97,8 @@
       const row=await fetchRecord(table,id);
       const editable=Object.fromEntries(Object.entries(row).filter(([key])=>!protectedFields.has(key)));
       const html='<h2>Edit '+esc(labelFor(table))+'</h2><p class="muted">Global record · '+esc(id)+'</p><p class="notice">Changes apply to the shared LMS record. Preserve valid field names, data types and relationships.</p><textarea id="masterInlineJson" rows="18" spellcheck="false">'+esc(JSON.stringify(editable,null,2))+'</textarea><div class="toolbar"><button class="btn primary" id="masterInlineSave">Save changes</button><button class="btn" id="masterInlineCancel">Cancel</button></div>';
-      window.openModalContent?.(html);
+      if(typeof window.openModalContent!=="function")throw new Error("The LMS edit dialog is unavailable. Refresh the page and try again.");
+      window.openModalContent(html);
       $("masterInlineCancel")?.addEventListener("click",()=>window.closeModal?.());
       $("masterInlineSave")?.addEventListener("click",async()=>{
         const button=$("masterInlineSave");
@@ -128,17 +129,42 @@
     }catch(error){notify("Permanent deletion failed: "+(error.message||error),"err");}
   }
   async function findSubjectId(level,cls,subject){
-    const {data:levelRow,error:levelError}=await sb().from("education_levels").select("id").eq("name",level).maybeSingle();
+    const client=sb();
+    if(!client)throw new Error("The LMS database client is not ready. Refresh the page and try again.");
+    const {data:levelRows,error:levelError}=await client.from("education_levels")
+      .select("id,name,school_nature").eq("name",level);
     if(levelError)throw levelError;
-    if(!levelRow?.id)throw new Error("The selected education or programme level could not be found.");
-    const {data:classRow,error:classError}=await sb().from("classes").select("id").eq("level_id",levelRow.id).eq("name",cls).maybeSingle();
+    let candidates=levelRows||[];
+    const scope=String(state().curriculumNatureScope||state().schoolNature||"").toUpperCase();
+    if(scope&&scope!=="UNCLASSIFIED"){
+      const scoped=candidates.filter(row=>String(row.school_nature||"").toUpperCase()===scope);
+      if(scoped.length)candidates=scoped;
+    }
+    if(!candidates.length)throw new Error("The selected education or programme level could not be found.");
+    const levelIds=candidates.map(row=>row.id);
+    const {data:classRows,error:classError}=await client.from("classes")
+      .select("id,level_id,name").in("level_id",levelIds).eq("name",cls);
     if(classError)throw classError;
-    if(!classRow?.id)throw new Error("The selected class or department could not be found.");
-    const {data:subjectRow,error:subjectError}=await sb().from("subjects").select("id").eq("class_id",classRow.id).eq("name",subject).maybeSingle();
+    if(!classRows?.length)throw new Error("The selected class or department could not be found.");
+    const classIds=classRows.map(row=>row.id);
+    const {data:subjectRows,error:subjectError}=await client.from("subjects")
+      .select("id,class_id,name").in("class_id",classIds).eq("name",subject);
     if(subjectError)throw subjectError;
-    if(!subjectRow?.id)throw new Error("The selected subject/course could not be found.");
-    return subjectRow.id;
+    if(!subjectRows?.length)throw new Error("The selected subject/course could not be found.");
+    if(subjectRows.length>1)throw new Error("More than one matching subject/course exists across institution types. Select the matching institution nature in Global Academic Structure and try again.");
+    return subjectRows[0].id;
   }
+  // Use delegated listeners because course rows are rebuilt dynamically.
+  // This also avoids fragile inline handlers when names contain quotes or punctuation.
+  document.addEventListener("click",event=>{
+    const button=event.target.closest?.("[data-master-subject-action]");
+    if(!button)return;
+    event.preventDefault();
+    const {masterSubjectAction:action,level,cls,subject}=button.dataset;
+    if(action==="edit")window.masterEditSubjectFromCourse(level,cls,subject);
+    if(action==="delete")window.masterDeleteSubjectFromCourse(level,cls,subject);
+  });
+
   window.masterEditSubjectFromCourse=async(level,cls,subject)=>{
     if(!master())return notify("Only the Master Super Admin can edit global courses and subjects.","err");
     try{const id=await findSubjectId(level,cls,subject);await editRecord("subjects",id,{level,cls});}

@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/master-inline-global-course-controls
+      - fix/master-course-actions-and-navigation
   pull_request:
     branches:
       - main
