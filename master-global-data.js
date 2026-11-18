@@ -128,14 +128,16 @@
     }catch(error){notify("Permanent deletion failed: "+(error.message||error),"err");}
   }
   async function findSubjectId(level,cls,subject){
-    const classes=state().classRows||[];
-    const classRow=classes.find(row=>String(row.name).toLowerCase()===String(cls).toLowerCase()&&
-      (state().levelRows||[]).some(levelRow=>levelRow.id===row.level_id&&String(levelRow.name).toLowerCase()===String(level).toLowerCase()));
-    if(!classRow)throw new Error("Could not resolve the selected class. Refresh the curriculum and try again.");
-    const {data,error}=await sb().from("subjects").select("id").eq("class_id",classRow.id).eq("name",subject).maybeSingle();
-    if(error)throw error;
-    if(!data?.id)throw new Error("The selected subject/course could not be found.");
-    return data.id;
+    const {data:levelRow,error:levelError}=await sb().from("education_levels").select("id").eq("name",level).maybeSingle();
+    if(levelError)throw levelError;
+    if(!levelRow?.id)throw new Error("The selected education or programme level could not be found.");
+    const {data:classRow,error:classError}=await sb().from("classes").select("id").eq("level_id",levelRow.id).eq("name",cls).maybeSingle();
+    if(classError)throw classError;
+    if(!classRow?.id)throw new Error("The selected class or department could not be found.");
+    const {data:subjectRow,error:subjectError}=await sb().from("subjects").select("id").eq("class_id",classRow.id).eq("name",subject).maybeSingle();
+    if(subjectError)throw subjectError;
+    if(!subjectRow?.id)throw new Error("The selected subject/course could not be found.");
+    return subjectRow.id;
   }
   window.masterEditSubjectFromCourse=async(level,cls,subject)=>{
     if(!master())return notify("Only the Master Super Admin can edit global courses and subjects.","err");
