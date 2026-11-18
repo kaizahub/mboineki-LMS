@@ -58,13 +58,23 @@
           if (type === "link") return '<section class="block">' + title + body + (url ? '<a class="action" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Learn more</a>' : '') + '</section>';
           return '<section class="block">' + title + body + '</section>';
         }).join("");
-        const nav = all.map(p => '<a class="' + (p.slug === page.slug ? "active" : "") + '" href="public.html?school=' + encodeURIComponent(school.slug) + '&page=' + encodeURIComponent(p.slug) + '">' + esc(p.title) + '</a>').join("");
+        // Navigation is scoped to this school's published pages only.
+        // Render Home exactly once; do not expose an institution switcher or
+        // any other institution's pages on a public school website.
+        const homeActive = page.slug === "home" ? "active" : "";
+        const homeHref = 'public.html?school=' + encodeURIComponent(school.slug);
+        const pageNav = all.filter(p => p.slug !== "home").map(p =>
+          '<a class="' + (p.slug === page.slug ? "active" : "") +
+          '" href="public.html?school=' + encodeURIComponent(school.slug) +
+          '&page=' + encodeURIComponent(p.slug) + '">' + esc(p.title) + '</a>'
+        ).join("");
+        const nav = '<a class="' + homeActive + '" href="' + homeHref + '">Home</a>' + pageNav;
         const heroStyle = page.background_url && safeUrl(page.background_url)
           ? ' style="background-image:linear-gradient(110deg,#0d1d34eF,#173c62bb),url(&quot;' + esc(safeUrl(page.background_url)) + '&quot;)"' : "";
         document.title = (page.seo_title || page.title) + " | " + school.name;
         const description = page.seo_description || page.summary || school.name;
         const meta = document.createElement("meta"); meta.name = "description"; meta.content = description; document.head.appendChild(meta);
-        root.innerHTML = '<nav class="nav"><div class="brand">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : '') + '<span>' + esc(school.name) + '</span></div><div class="navlinks"><a href="public.html?school=' + encodeURIComponent(school.slug) + '">Home</a>' + nav + '</div></nav>' +
+        root.innerHTML = '<nav class="nav" aria-label="Institution navigation"><div class="brand">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : '') + '<span>' + esc(school.name) + '</span></div><div class="navlinks">' + nav + '</div></nav>' +
           '<header class="hero"' + heroStyle + '><div class="hero-inner"><h1>' + esc(page.title) + '</h1><p>' + esc(page.summary || "") + '</p></div></header>' +
           '<main class="main"><div class="blocks">' + (blockHtml || '<div class="empty">More information will be published here soon.</div>') + '</div></main>' +
           '<footer class="footer">' + esc(school.name) + (school.contact_email ? ' · <a href="mailto:' + esc(school.contact_email) + '">' + esc(school.contact_email) + '</a>' : '') + '<br>Powered by Mboineki LMS</footer>';
