@@ -30,7 +30,18 @@ const TABLES: Record<string, { label: string; description: string }> = {
   school_week_overrides: { label: "School week overrides", description: "School-specific weekly calendar overrides." },
   school_assessments: { label: "School assessments", description: "School assessment definitions." },
   school_assessment_rubrics: { label: "School assessment rubrics", description: "School-specific assessment rubrics." },
-  academic_learner_subjects: { label: "Learner subject registrations", description: "Learner subject/course registrations." }
+  academic_learner_subjects: { label: "Learner subject registrations", description: "Learner subject/course registrations." },
+  global_learning_spaces: { label: "Global learning spaces", description: "Global laboratories, digital libraries and platform departments." },
+  learning_space_links: { label: "Learning space links", description: "Links and navigation attached to global learning spaces." },
+  school_learning_spaces: { label: "School learning spaces", description: "School-specific access to global laboratories, libraries and departments." },
+  learning_activities: { label: "Learning activities", description: "Learning Experience activities and tasks." },
+  learning_activity_assessment_keys: { label: "Activity assessment keys", description: "Answer keys and assessment configuration for learning activities." },
+  learning_activity_completions: { label: "Activity completion records", description: "Learner activity completion records." },
+  learning_activity_files: { label: "Activity attachments", description: "Files and attachments attached to learning activities." },
+  learning_activity_submissions: { label: "Activity submissions", description: "Learner submissions for learning activities." },
+  learning_calendar_events: { label: "Learning calendar events", description: "Calendar events and scheduled learning activities." },
+  learning_discussion_posts: { label: "Learning discussion posts", description: "Learning Experience discussion forum posts." },
+  learning_peer_feedback: { label: "Peer feedback", description: "Learner peer feedback and tutor feedback records." }
 };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
