@@ -108,7 +108,7 @@
           </div>
           <div class="row wrap">
             <button class="btn" type="button" onclick="editInstitutionPage('${esc(page.id)}')">Edit</button>
-            ${page.status === "PUBLISHED" ? '<a class="btn success" href="${esc(publicUrl(school, page.slug))}" target="_blank" rel="noopener">View</a>' : ""}
+            ${page.status === "PUBLISHED" ? `<a class="btn success" href="${esc(publicUrl(school, page.slug))}" target="_blank" rel="noopener">View</a>` : ""}
             <button class="btn danger" type="button" onclick="deleteInstitutionPage('${esc(page.id)}')">Delete</button>
           </div>
         </article>`).join("") || '<div class="empty">No pages yet. Create About, Contact, Admissions, News, Policies or any custom page.</div>';
