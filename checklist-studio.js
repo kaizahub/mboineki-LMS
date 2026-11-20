@@ -87,8 +87,8 @@
   function saveDraft(){const arr=readStore(draftKey);arr.push({...draft,savedAt:new Date().toISOString()});localStorage.setItem(draftKey,JSON.stringify(arr));toast("Draft saved locally on this browser (not synced to LMS).","success");}
   function saveRecord(){
     const learner=$("csLearnerName")?.value.trim(),learnerId=$("csLearnerId")?.value.trim();if(!learner)return toast("Enter learner name before saving.","err");
-    const indicators=draft.sections[0].indicators,answers={};indicators.forEach(i=>answers[i.id]=!!$(i.id)?.checked);
-    const checked=indicators.filter(i=>answers[i.id]).length,record={id:"record-"+Date.now(),checklistId:draft.id,title:draft.title,subject:draft.subject,className:draft.className,learner,learnerId,answers,checked,total:indicators.length,percent:indicators.length?Math.round(checked/indicators.length*100):0,createdAt:new Date().toISOString()};
+    const indicators=draft.sections[0].indicators,answers={};indicators.forEach(i=>answers[i.id]=assessmentAnswers[i.id]||($(i.id)?.checked?"SC":"GS"));
+    const checked=indicators.filter(i=>answers[i.id]==="SC"||answers[i.id]==="yes"||answers[i.id]===true).length,na=indicators.filter(i=>answers[i.id]==="NA").length,record={id:"record-"+Date.now(),checklistId:draft.id,title:draft.title,subject:draft.subject,className:draft.className,learner,learnerId,answers,checked,total:indicators.length,percent:indicators.length?Math.round(checked/indicators.length*100):0,createdAt:new Date().toISOString()};
     const arr=readStore(recordKey);arr.push(record);localStorage.setItem(recordKey,JSON.stringify(arr));renderSavedRecords();toast("Learner record saved on this browser.","success");
   }
   function renderSavedRecords(){
