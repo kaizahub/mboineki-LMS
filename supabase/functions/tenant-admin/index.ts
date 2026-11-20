@@ -21,7 +21,8 @@ const permissionKeys = new Set([
   "manage_space_geography_lab", "manage_space_podcast_studio",
   "manage_space_other_departments",
   "manage_academic_terms", "manage_weekly_content", "manage_assessments",
-  "view_academic_results", "manage_results", "manage_signatures", "manage_activity_logs"
+  "view_academic_results", "manage_results", "manage_signatures", "manage_activity_logs", "manage_checklist_assessments", "delete_checklist_assessments",
+  "edit_checklist_records", "delete_checklist_records"
 ]);
 
 const json = (body: unknown, status = 200) =>
@@ -360,7 +361,7 @@ Deno.serve(async (req: Request) => {
   if (action === "set_teacher_permissions") {
     const targetId = String(body.user_id || "");
     const requested = (body.permissions && typeof body.permissions === "object") ? body.permissions as Record<string, unknown> : {};
-    const teacherKeys = new Set(["viewCurriculum","viewLessons","viewPaidLessons","createLessons","editLessons","deleteLessons","upload_content","edit_own_content","delete_own_content","publish_content","liveStudio","camera","microphone","screen","chat","whiteboard","sharePlatform","changePassword","viewNotifications","view_school_spaces",
+    const teacherKeys = new Set(["manage_checklist_assessments","delete_checklist_assessments","edit_checklist_records","delete_checklist_records","viewCurriculum","viewLessons","viewPaidLessons","createLessons","editLessons","deleteLessons","upload_content","edit_own_content","delete_own_content","publish_content","liveStudio","camera","microphone","screen","chat","whiteboard","sharePlatform","changePassword","viewNotifications","view_school_spaces",
         "manage_space_digital_library","manage_space_science_lab","manage_space_geography_lab",
         "manage_space_podcast_studio","manage_space_other_departments",
         "manage_weekly_content","manage_assessments","view_academic_results","manage_results"]);
@@ -373,7 +374,7 @@ Deno.serve(async (req: Request) => {
     if (!isMaster && target.school_id !== actor.school_id) return json({ error: "You cannot manage a teacher from another school." }, 403);
     const next: Record<string, boolean> = { ...((target.permissions && typeof target.permissions === "object") ? target.permissions : {}) };
     for (const key of teacherKeys) {
-      if (!isMaster && !has(key)) continue; // Preserve powers this administrator was not delegated.
+      if (!isMaster && (["manage_checklist_assessments","delete_checklist_assessments","edit_checklist_records","delete_checklist_records"].includes(key) || !has(key))) continue; // Checklist edit/delete powers are Master-only delegations.
       if (typeof requested[key] === "boolean") next[key] = requested[key];
     }
     const { error } = await admin.from("profiles").update({ permissions: next }).eq("id", targetId);
