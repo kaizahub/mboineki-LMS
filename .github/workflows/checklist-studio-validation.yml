@@ -3,7 +3,7 @@ on:
   push:
     branches:
       - feature/smart-checklist-studio
-    - main
+      - main
     paths:
       - checklist-core.js
       - checklist-studio.js
