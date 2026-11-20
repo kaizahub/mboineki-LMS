@@ -14,11 +14,15 @@ function parse(source){
  for(let i=0;i<lines.length;i++){
   const line=lines[i];if(startLevel(line)){collectInstructions=false;continue}
   let v;
+  const scHeading=level&&line.match(/^subject competency\s*\(SC\)\s*:\s*(.*)$/i);
+  const gsHeading=level&&line.match(/^generic skill\s*\(GS\)\s*:\s*(.*)$/i);
+  if(scHeading){section="SC";if(scHeading[1])level.scDesc=clean(scHeading[1]);continue}
+  if(gsHeading){section="GS";if(gsHeading[1])level.gsDesc=clean(gsHeading[1]);continue}
   if(level&&/^subject competency\s*\(SC\)\s*:?\s*$/i.test(line)){section="SC";continue}
   if(level&&/^generic skill\s*\(GS\)\s*:?\s*$/i.test(line)){section="GS";continue}
   if((v=field(line,"Theme"))!==null){doc.theme=v;continue}
   if((v=field(line,"Topic"))!==null){doc.topic=v;continue}
-  if((v=field(line,"Learning Outcome(?:s)?"))!==null){doc.outcomes=v;continue}
+  if((v=field(line,"Learning Outcome(?:s|\\(s\\))?"))!==null){doc.outcomes=v;continue}
   if((v=field(line,"Subject Competency(?: \\(SC\\))?"))!==null){doc.competency=v;continue}
   if((v=field(line,"Generic Skill(?: \\(GS\\))?"))!==null){doc.genericSkill=v;continue}
   if((v=field(line,"Learning Domain"))!==null){doc.domain=v;continue}
