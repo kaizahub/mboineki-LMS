@@ -32,7 +32,7 @@
   async function pdfText(file){
     if(!window.pdfjsLib){
       await new Promise((resolve,reject)=>{
-        const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs";s.type="module";
+        const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";s.type="text/javascript";
         s.onload=resolve;s.onerror=()=>reject(new Error("PDF text reader could not be loaded."));
         document.head.appendChild(s);
       });
