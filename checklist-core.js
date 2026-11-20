@@ -36,20 +36,24 @@
     return errors;
   }
   function tally(def,answers){
-    let total=0,checked=0,na=0;
+    let total=0,checked=0,na=0,gs=0;
+    const count=item=>{
+      total++;
+      const raw=answers?.[item.id];
+      const value=typeof raw==="string"?raw.trim().toUpperCase():raw;
+      if(value===true||value==="SC"||value==="YES")checked++;
+      else if(value==="NA"||value==="N/A")na++;
+      else gs++;
+    };
     for(const section of (def.sections||[])){
       for(const level of (section.levels||[])){
         for(const group of (level.groups||[])){
-          for(const item of (group.indicators||[])){
-            total++;const v=answers?.[item.id];if(v===true)checked++;if(v==="na")na++;
-          }
+          for(const item of (group.indicators||[]))count(item);
         }
       }
-      for(const item of (section.indicators||[])){
-        total++;if(answers?.[item.id]===true)checked++;if(answers?.[item.id]==="na")na++;
-      }
+      for(const item of (section.indicators||[]))count(item);
     }
-    return {total,checked,na,remaining:total-checked-na,percent:total?Math.round((checked+na)/total*100):0};
+    return {total,checked,na,gs,remaining:gs,percent:total?Math.round((checked+na)/total*100):0};
   }
   function toCsv(rows){
     const cell=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
