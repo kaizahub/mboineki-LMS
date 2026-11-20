@@ -36,6 +36,14 @@ DROP POLICY IF EXISTS checklist_records_master_select ON public.checklist_learne
 CREATE POLICY checklist_records_master_select ON public.checklist_learner_records FOR SELECT TO authenticated
   USING (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=auth.uid() AND upper(coalesce(p.status,'ACTIVE'))='ACTIVE' AND upper(coalesce(p.platform_role,''))='MASTER_SUPER_ADMIN'));
 
+DROP POLICY IF EXISTS checklist_definitions_delegated_select ON public.checklist_definitions;
+CREATE POLICY checklist_definitions_delegated_select ON public.checklist_definitions FOR SELECT TO authenticated
+  USING (public.checklist_can_manage(school_id, 'manage_checklist_assessments')
+      OR public.checklist_can_manage(school_id, 'delete_checklist_assessments'));
+DROP POLICY IF EXISTS checklist_records_delegated_select ON public.checklist_learner_records;
+CREATE POLICY checklist_records_delegated_select ON public.checklist_learner_records FOR SELECT TO authenticated
+  USING (public.checklist_can_manage(school_id, 'edit_checklist_records')
+      OR public.checklist_can_manage(school_id, 'delete_checklist_records'));
 DROP POLICY IF EXISTS checklist_definitions_delegated_update ON public.checklist_definitions;
 CREATE POLICY checklist_definitions_delegated_update
   ON public.checklist_definitions FOR UPDATE TO authenticated
