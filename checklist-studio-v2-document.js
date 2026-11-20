@@ -19,7 +19,7 @@ function parse(source){
  const doc={organisation:"",title:"",subject:"",classTerm:"",theme:"",topic:"",outcomes:"",competency:"",genericSkill:"",domain:"",instructions:[],levels:[]};
  let level=null,section="",collectInstructions=false,collectOutcome=false,pendingField="",header=[];
  const labels=[
-  ["theme","Theme"],["topic","Topic"],["outcomes","Learning Outcome(?:s|\\(s\\))?"],["competency","Subject Competency(?:\\s*\\(SC\\))?"],["genericSkill","Generic Skill(?:\\s*\\(GS\\))?"],["domain","Learning Domain"]
+  ["theme","Theme"],["topic","Topic"],["outcomes","Learning\\s+Outcome\\s*(?:s|\\(\\s*s\\s*\\))?"],["competency","Subject Competency(?:\\s*\\(SC\\))?"],["genericSkill","Generic Skill(?:\\s*\\(GS\\))?"],["domain","Learning Domain"]
  ];
  const labelMatch=line=>{for(const [key,label] of labels){const m=line.match(new RegExp("^"+label+"\\s*[:：]\\s*(.*)$","i"));if(m)return {key,value:m[1]}}return null};
  const labelOnly=line=>{for(const [key,label] of labels)if(new RegExp("^"+label+"\\s*[:：]?$","i").test(line))return key;return ""};
@@ -31,11 +31,11 @@ function parse(source){
  };
  const startLevel=line=>{const m=line.match(/^level\s*(\d+)\s*[:—-]\s*(.*)$/i);if(!m)return false;level={num:Number(m[1]),title:clean(m[2]),scDesc:"",gsDesc:"",scItems:[],gsItems:[]};doc.levels.push(level);section="";collectInstructions=false;collectOutcome=false;pendingField="";return true};
  for(let i=0;i<lines.length;i++){
-  const line=lines[i];
-  if(startLevel(line))continue;
+  const line=lines[i],normalized=strip(line);
+  if(startLevel(normalized))continue;
   if(/^instructions?\s*(?:to the facilitator)?\s*[:：]?$/i.test(line)){collectInstructions=true;collectOutcome=false;section="";continue}
-  const lm=labelMatch(line);
-  const only=labelOnly(line);
+  const lm=labelMatch(normalized);
+  const only=labelOnly(normalized);
   if(lm||only){
    const key=lm?.key||only,value=lm?.value||"";
    collectInstructions=false;collectOutcome=key==="outcomes";section="";pendingField=key;
