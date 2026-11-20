@@ -201,3 +201,4 @@ test("reconstructs the supplied UNEB-style PDF text into a complete structured c
  for(const heading of ["UGANDA NATIONAL EXAMINATIONS BOARD","545 CHEMISTRY","Senior 3, Term 3","Reactants and Products.","Chemical reactions.","Psychomotor."])assert.ok(html.includes(heading),heading);
  assert.equal((html.match(/type="checkbox" data-kind=/g)||[]).length,10);
 });
+
