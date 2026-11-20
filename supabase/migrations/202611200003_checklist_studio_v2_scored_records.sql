@@ -42,6 +42,7 @@ CREATE POLICY checklist_learner_records_v2_teacher_insert
           upper(coalesce(p.role, '')) IN ('TEACHER','INSTRUCTOR')
           OR (upper(coalesce(p.platform_role, '')) = 'MASTER_SUPER_ADMIN'
               AND upper(coalesce(p.role, '')) = 'ADMIN')
+          OR public.has_school_permission('manage_assessments')
         )
         AND (public.checklist_learner_records.school_id IS NULL OR public.checklist_learner_records.school_id = p.school_id)
     )
@@ -71,6 +72,7 @@ CREATE POLICY checklist_definitions_v2_teacher_insert
           upper(coalesce(p.role, '')) IN ('TEACHER','INSTRUCTOR')
           OR (upper(coalesce(p.platform_role, '')) = 'MASTER_SUPER_ADMIN'
               AND upper(coalesce(p.role, '')) = 'ADMIN')
+          OR public.has_school_permission('manage_assessments')
         )
         AND (public.checklist_definitions.school_id IS NULL OR public.checklist_definitions.school_id = p.school_id)
     )
