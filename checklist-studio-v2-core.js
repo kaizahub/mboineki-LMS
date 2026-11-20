@@ -12,7 +12,7 @@
       if (!["SC", "GS", "NA", "PART"].includes(outcome)) throw new Error("Invalid scoring outcome.");
       if (outcome === "NA") { na++; return { id: item.id, text: String(item.text || ""), max, outcome, awarded: null }; }
       maximum += max;
-      let awarded = outcome === "SC" ? max : outcome === "GS" ? 0 : Number(answer.awarded);
+      let awarded = outcome === "SC" || outcome === "GS" ? max : Number(answer.awarded);
       if (!Number.isFinite(awarded)) throw new Error("Partial mark must be a number.");
       if (awarded < 0 || awarded > max) throw new Error("Awarded mark must be within item bounds.");
       earned += awarded;
