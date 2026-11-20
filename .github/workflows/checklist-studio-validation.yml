@@ -14,6 +14,7 @@ on:
     paths:
       - checklist-core.js
       - checklist-studio.js
+      - checklist-cloud.js
       - index.html
       - .github/workflows/checklist-studio-validation.yml
 jobs:
