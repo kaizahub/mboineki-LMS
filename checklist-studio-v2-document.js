@@ -17,10 +17,10 @@ const sourceText=source=>{
   const value=Array.from(node.childNodes).map(read).join("");
   return blockTags.has(tag)?"\n"+value+"\n":value;
  };
- return read(parsed.body).replace(/[\\t ]+\\n/g,"\n").replace(/\\n{3,}/g,"\n\n");
+ return read(parsed.body).replace(/[\t ]+\n/g,"\n").replace(/\n{3,}/g,"\n\n");
 };
-const numbered=s=>/^(?:(?:\d{1,2}[.)])|[•●▪◦*\\-]|[☐□☑✓])\\s*/.test(s);
-const strip=s=>clean(s).replace(/^(?:(?:\d{1,2}[.)])|[•●▪◦*\\-]|[☐□☑✓])\\s*/,"").trim();
+const numbered=s=>/^(?:(?:\d{1,2}[.)])|[•●▪◦*\-]|[☐□☑✓])\s*/.test(s);
+const strip=s=>clean(s).replace(/^(?:(?:\d{1,2}[.)])|[•●▪◦*\-]|[☐□☑✓])\s*/,"").trim();
 function parse(source){
  const raw=sourceText(source).split("\n").map(x=>clean(x.replace(/\*\*/g,""))).filter(Boolean);
  const lines=[];
@@ -48,8 +48,8 @@ function parse(source){
  const startLevel=line=>{const m=line.match(/^level\s*(\d+)\s*[:—-]\s*(.*)$/i);if(!m)return false;level={num:Number(m[1]),title:clean(m[2]),scDesc:"",gsDesc:"",scItems:[],gsItems:[]};doc.levels.push(level);section="";collectInstructions=false;collectOutcome=false;pendingField="";return true};
  for(let i=0;i<lines.length;i++){
   const line=lines[i],normalized=strip(line);
-  if(/^page\\s+\\d+\\s+of\\s+\\d+$/i.test(line))continue;
-  if(/^level\\s+\\d+\\s+indicators$/i.test(line)||/^SC\\s+GS$/i.test(line))continue;
+  if(/^page\s+\d+\s+of\s+\d+$/i.test(line))continue;
+  if(/^level\s+\d+\s+indicators$/i.test(line)||/^SC\s+GS$/i.test(line))continue;
   if(startLevel(normalized))continue;
   if(/^instructions?\s*(?:to the facilitator)?\s*[:：]?$/i.test(line)){collectInstructions=true;collectOutcome=false;section="";continue}
   const lm=labelMatch(normalized);
