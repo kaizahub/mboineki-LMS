@@ -71,7 +71,7 @@ jobs:
           const fs = require('node:fs');
           const { spawnSync } = require('node:child_process');
           const html = fs.readFileSync('index.html', 'utf8');
-          const match = html.match(/<script>\\s*([\\s\\S]*?)<\\/script>/i);
+          const match = html.match(/<script>\s*([\s\S]*?)<\/script>/i);
           if (!match) throw new Error('Main LMS inline script was not found.');
           fs.writeFileSync('.lms-inline-check.js', match[1]);
           const check = spawnSync(process.execPath, ['--check', '.lms-inline-check.js'], { encoding: 'utf8' });
