@@ -63,3 +63,22 @@ COMMENT ON COLUMN public.checklist_learner_records.report_snapshot IS
 COMMENT ON COLUMN public.checklist_learner_records.scored_earned IS 'Earned marks from scored checklist items.';
 COMMENT ON COLUMN public.checklist_learner_records.scored_max IS 'Maximum applicable marks excluding N/A items.';
 COMMENT ON COLUMN public.checklist_learner_records.scored_percent IS 'Earned / applicable maximum, stored to two decimals.';
+
+-- Apply the same role and tenant restrictions to assessment definition inserts.
+DROP POLICY IF EXISTS checklist_definitions_owner_insert ON public.checklist_definitions;
+CREATE POLICY checklist_definitions_v2_teacher_insert
+  ON public.checklist_definitions FOR INSERT TO authenticated
+  WITH CHECK (
+    owner_id = auth.uid()
+    AND EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id = auth.uid()
+        AND upper(coalesce(p.status, 'ACTIVE')) = 'ACTIVE'
+        AND (
+          upper(coalesce(p.role, '')) IN ('TEACHER','INSTRUCTOR')
+          OR (upper(coalesce(p.platform_role, '')) = 'MASTER_SUPER_ADMIN'
+              AND upper(coalesce(p.role, '')) = 'ADMIN')
+        )
+        AND (public.checklist_definitions.school_id IS NULL OR public.checklist_definitions.school_id = p.school_id)
+    )
+  );
