@@ -30,7 +30,7 @@
     const client=lms()?.sb, profile=lms()?.state?.profile;
     if(!client||!profile?.id) throw new Error("Please sign in first.");
     const data=buildDefinition(); if(!data.definition.sections[0].indicators.length) throw new Error("Add checklist indicators first.");
-    const payload={owner_id:profile.id,title:data.title,subject:data.subject,class_name:data.class_name,source_filename:data.source_filename,definition:data.definition};
+    const payload={owner_id:profile.id,school_id:profile.school_id||null,title:data.title,subject:data.subject,class_name:data.class_name,source_filename:data.source_filename,definition:data.definition};
     let query;
     if(cloudDefinitionId) query=await client.from("checklist_definitions").update(payload).eq("id",cloudDefinitionId).select("id").single();
     else query=await client.from("checklist_definitions").insert(payload).select("id").single();
@@ -42,7 +42,7 @@
     if(!$("csPreview")) return;
     if($("csCloudPanel")) return;
     const panel=document.createElement("div"); panel.id="csCloudPanel"; panel.className="cs-panel";
-    panel.innerHTML='<h3>☁️ Cloud storage</h3><p class="cs-muted">Save checklist definitions and learner records to Supabase. RLS keeps these records private to the account that created them.</p><div class="cs-actions"><button type="button" class="btn success" id="csCloudSaveDefinition">Save / Update checklist online</button><button type="button" class="btn" id="csCloudLoad">Load my cloud checklists</button><button type="button" class="btn" id="csCloudRecords">View cloud learner records</button><button type="button" class="btn" id="csCloudExport">Export CSV</button></div><div id="csCloudStatus" class="cs-muted" aria-live="polite"></div><div id="csCloudList"></div>';
+    panel.innerHTML='<h3>☁️ Cloud storage</h3><p class="cs-muted">Save checklist definitions and learner records to Supabase. Your school administrator can view shared school records; other schools remain isolated.</p><div class="cs-actions"><button type="button" class="btn success" id="csCloudSaveDefinition">Save / Update checklist online</button><button type="button" class="btn" id="csCloudLoad">Load my cloud checklists</button><button type="button" class="btn" id="csCloudRecords">View cloud learner records</button><button type="button" class="btn" id="csCloudExport">Export CSV</button></div><div id="csCloudStatus" class="cs-muted" aria-live="polite"></div><div id="csCloudList"></div>';
     $("csPreview").prepend(panel);
     $("csCloudSaveDefinition").onclick=async()=>{try{const result=await saveDefinition();$("csCloudStatus").textContent="Saved checklist in cloud (ID: "+result.id+").";toast("Checklist saved to Supabase.","success");}catch(e){$("csCloudStatus").textContent=e.message||"Cloud save failed.";toast(e.message||"Cloud save failed.","err");}};
     $("csCloudLoad").onclick=loadDefinitions;
@@ -73,7 +73,7 @@
       const items=saved.data.definition.sections[0].indicators;
       const answers={};items.forEach(i=>answers[i.id]=answerForIndicator(i));
       const completed=items.filter(i=>answers[i.id]==="SC"||answers[i.id]==="yes"||answers[i.id]===true).length,na=items.filter(i=>answers[i.id]==="NA"||answers[i.id]==="N/A").length,total=items.length;
-      const payload={owner_id:profile.id,definition_id:saved.id,definition_snapshot:saved.data.definition,learner_name:learner,learner_identifier:$("csLearnerId")?.value.trim()||"",class_name:saved.data.class_name,subject:saved.data.subject,answers,completed_count:completed,total_count:total,completion_percent:total?Math.round((completed+na)/total*100):0};
+      const payload={owner_id:profile.id,school_id:profile.school_id||null,definition_id:saved.id,definition_snapshot:saved.data.definition,learner_name:learner,learner_identifier:$("csLearnerId")?.value.trim()||"",class_name:saved.data.class_name,subject:saved.data.subject,answers,completed_count:completed,total_count:total,completion_percent:total?Math.round((completed+na)/total*100):0};
       const {error}=await client.from("checklist_learner_records").insert(payload);if(error)throw error;
       toast("Learner record saved to cloud.","success");if($("csCloudStatus"))$("csCloudStatus").textContent="Cloud record saved: "+completed+"/"+total+" indicators SC · "+na+" N/A · "+payload.completion_percent+"% complete.";
     }catch(e){toast(e.message||"Cloud record save failed.","err");}
