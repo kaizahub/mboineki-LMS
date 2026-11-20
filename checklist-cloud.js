@@ -57,7 +57,7 @@
     try{
       const saved=await saveDefinition();
       const items=saved.data.definition.sections[0].indicators;
-      const answers={};items.forEach(i=>answers[i.id]=!!$(i.id)?.checked);
+      const answers={};items.forEach(i=>answers[i.id]=assessmentAnswers[i.id]||($(i.id)?.checked?"SC":"GS"));
       const completed=items.filter(i=>answers[i.id]==="SC"||answers[i.id]==="yes"||answers[i.id]===true).length,na=items.filter(i=>answers[i.id]==="NA").length,total=items.length;
       const payload={owner_id:profile.id,definition_id:saved.id,definition_snapshot:saved.data.definition,learner_name:learner,learner_identifier:$("csLearnerId")?.value.trim()||"",class_name:saved.data.class_name,subject:saved.data.subject,answers,completed_count:completed,total_count:total,completion_percent:total?Math.round((completed+na)/total*100):0};
       const {error}=await client.from("checklist_learner_records").insert(payload);if(error)throw error;
