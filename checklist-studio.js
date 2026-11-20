@@ -29,7 +29,7 @@
     `;document.head.appendChild(s);
   }
   function readStore(key){try{const v=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(v)?v:[];}catch{return[];}}
-  function parseLines(text){return String(text||"").split(/\\r?\\n/).map(x=>x.replace(/^\\s*(?:[•●▪◦*\\-]|\\d+[.)])\\s*/,"").trim()).filter(x=>x.length>3);}
+  function parseLines(text){return String(text||"").split(/\r?\n/).map(x=>x.replace(/^\s*(?:[•●▪◦*\-]|\d+[.)])\s*/,"").trim()).filter(x=>x.length>3);}
   async function pdfText(file){
     if(!window.pdfjsLib){
       await new Promise((resolve,reject)=>{
@@ -43,7 +43,7 @@
     for(let p=1;p<=pdf.numPages;p++){
       const page=await pdf.getPage(p),items=(await page.getTextContent()).items,lines=[];
       items.forEach(item=>{if(!item.str?.trim())return;const y=Math.round(item.transform?.[5]||0);let row=lines.find(x=>x.y===y);if(!row){row={y,parts:[]};lines.push(row);}row.parts.push(item.str);});
-      text+=lines.sort((a,b)=>b.y-a.y).map(x=>x.parts.join(" ").trim()).join("\\n")+"\\n";
+      text+=lines.sort((a,b)=>b.y-a.y).map(x=>x.parts.join(" ").trim()).join("\n")+"\\n";
     }return text;
   }
   function libraryHtml(){
