@@ -23,4 +23,6 @@ jobs:
           node-version: 22 # Node 22 LTS runtime for syntax and deterministic unit checks
       - run: node --check checklist-studio-v2.js
       - run: node --check checklist-studio-v2-core.js
+      - run: node --check checklist-studio-v2-document.js
       - run: node --test tests/checklist-studio-v2/scoring.test.js
+      - run: node --test tests/checklist-studio-v2/document.test.js
