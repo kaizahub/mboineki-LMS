@@ -1,0 +1,15 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const context = { window: {} };
+vm.runInNewContext(fs.readFileSync("checklist-core.js", "utf8"), context);
+const core = context.window.MboinekiChecklistCore;
+const flat = { title: "Test", sections: [{ title: "Section", indicators: [{id:"a",text:"A"},{id:"b",text:"B"},{id:"c",text:"C"},{id:"d",text:"D"}] }] };
+assert.deepEqual(core.validate(flat), []);
+assert.deepEqual(core.tally(flat,{a:"SC",b:"GS",c:"NA",d:"SC"}), {total:4,checked:2,na:1,gs:1,remaining:1,percent:75});
+assert.deepEqual(core.tally(flat,{a:true,b:false,c:"N/A",d:"yes"}), {total:4,checked:2,na:1,gs:1,remaining:1,percent:75});
+const nested = { title:"Nested", sections:[{title:"S",levels:[{title:"L",groups:[{title:"G",indicators:[{id:"n1",text:"N1"},{id:"n2",text:"N2"}]}]}]}]};
+assert.deepEqual(core.tally(nested,{n1:"SC",n2:"NA"}), {total:2,checked:1,na:1,gs:0,remaining:0,percent:100});
+assert.equal(core.validate({title:"",sections:[]}).length>0,true);
+assert.equal(core.toCsv([["a","b"],["x","y"]]),"\"a\",\"b\"\\r\\n\"x\",\"y\"");
+console.log("Checklist core tests passed.");
