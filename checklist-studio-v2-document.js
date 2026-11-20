@@ -14,7 +14,7 @@ function parse(source){
  for(let i=0;i<lines.length;i++){
   const line=lines[i];if(startLevel(line)){collectInstructions=false;continue}
   let v;
-  if((v=field(line,"Theme"))!==null){doc.theme=v;continue}
+  if(level&&/^subject competency\\s*\\(SC\\)\\s*:?\\s*$/i.test(line)){section="SC";continue}\n  if(level&&/^generic skill\\s*\\(GS\\)\\s*:?\\s*$/i.test(line)){section="GS";continue}\n  if((v=field(line,"Theme"))!==null){doc.theme=v;continue}
   if((v=field(line,"Topic"))!==null){doc.topic=v;continue}
   if((v=field(line,"Learning Outcome(?:s)?"))!==null){doc.outcomes=v;continue}
   if((v=field(line,"Subject Competency(?: \\(SC\\))?"))!==null){doc.competency=v;continue}
