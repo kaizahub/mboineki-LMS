@@ -77,3 +77,44 @@ create policy checklist_records_owner_delete
 
 grant select, insert, update, delete on public.checklist_definitions to authenticated;
 grant select, insert, update, delete on public.checklist_learner_records to authenticated;
+
+
+-- Harden learner-record definition references so a record cannot attach to another owner's definition.
+create or replace function public.checklist_validate_definition_owner()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.definition_id is not null and not exists (
+    select 1 from public.checklist_definitions d
+    where d.id = new.definition_id and d.owner_id = new.owner_id
+  ) then
+    raise exception 'Checklist definition must belong to the record owner';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists checklist_validate_definition_owner_trigger on public.checklist_learner_records;
+create trigger checklist_validate_definition_owner_trigger
+before insert or update on public.checklist_learner_records
+for each row execute function public.checklist_validate_definition_owner();
+
+-- Automatically maintain updated_at when a definition changes.
+create or replace function public.checklist_set_updated_at()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists checklist_definitions_updated_at_trigger on public.checklist_definitions;
+create trigger checklist_definitions_updated_at_trigger
+before update on public.checklist_definitions
+for each row execute function public.checklist_set_updated_at();
