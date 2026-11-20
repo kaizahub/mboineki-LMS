@@ -7,6 +7,8 @@ on:
     paths:
       - checklist-core.js
       - checklist-studio.js
+      - checklist-cloud.js
+      - tests/checklist-core.test.cjs
       - index.html
       - .github/workflows/checklist-studio-validation.yml
   pull_request:
@@ -27,3 +29,5 @@ jobs:
         run: |
           node --check checklist-core.js
           node --check checklist-studio.js
+          node --check checklist-cloud.js
+          node tests/checklist-core.test.cjs
