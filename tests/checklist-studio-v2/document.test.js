@@ -201,3 +201,11 @@ test("reconstructs the supplied UNEB-style PDF text into a complete structured c
  for(const heading of ["UGANDA NATIONAL EXAMINATIONS BOARD","545 CHEMISTRY","Senior 3, Term 3","Reactants and Products.","Chemical reactions.","Psychomotor."])assert.ok(html.includes(heading),heading);
  assert.equal((html.match(/type="checkbox" data-kind=/g)||[]).length,10);
 });
+
+
+test("shows a clear warning instead of implying a blank 0/0 checklist can be ticked",()=>{
+ const empty={organisation:"UGANDA NATIONAL EXAMINATIONS BOARD",title:"CONTINUOUS ASSESSMENT OBSERVATION CHECKLIST",subject:"545 CHEMISTRY",classTerm:"Senior 3, Term 3",instructions:[],levels:[1,2,3,4,5].map((num)=>({num,title:["Imitation","Manipulation","Precision","Articulation","Naturalisation"][num-1],scItems:[],gsItems:[],scDesc:"",gsDesc:""}))};
+ const html=doc.documentHTML(empty,"");
+ assert.match(html,/Level 5: Naturalisation/);
+ assert.match(html,/data-total="all">0 \\/ 0/);
+});
