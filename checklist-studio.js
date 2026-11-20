@@ -53,7 +53,7 @@
   function open(){
     if(!api()?.sb||!api()?.state?.profile?.id){toast("Sign in to access Checklist Studio.","err");return;}
     const profile=api().state.profile||{},master=profile.platform_role==="MASTER_SUPER_ADMIN";
-    if(!(master||(window.hasPermission&&window.hasPermission("manage_assessments")))){toast("You need assessment management permission to open Checklist Studio.","err");return;}
+    const teacher=["TEACHER","INSTRUCTOR"].includes(String(profile.role||"").toUpperCase());const granted=window.hasPermission&&window.hasPermission("manage_assessments");if(!(master||teacher||granted)){toast("Checklist Studio is limited to teacher accounts or accounts explicitly granted permission by Master Super Admin.","err");return;}
     styles();
     window.openModalContent(`
       <h2>☑️ Smart Checklist Studio</h2>
@@ -106,7 +106,7 @@
   }
   function exportCsv(){const rows=[["Checklist","Subject","Class","Learner","Learner ID","Completed","Total","Percent","Date"],...readStore(recordKey).filter(r=>r.checklistId===draft.id||r.title===draft.title).map(r=>[r.title,r.subject,r.className,r.learner,r.learnerId,r.checked,r.total,r.percent,r.createdAt])];const csv=core().toCsv(rows),blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="checklist-records.csv";a.click();URL.revokeObjectURL(url);}
   window.openChecklistStudio=open;
-  function addButton(){if(!$("roleBadge")||$("checklistStudioButton"))return;const b=document.createElement("button");b.id="checklistStudioButton";b.className="btn";b.type="button";b.textContent="☑️ Checklist Studio";b.addEventListener("click",open);$("roleBadge").parentNode.insertBefore(b,$("roleBadge"));}
+  function addButton(){if(!$("roleBadge")||$("checklistStudioButton"))return;const p=api()?.state?.profile||{},teacher=["TEACHER","INSTRUCTOR"].includes(String(p.role||"").toUpperCase()),master=p.platform_role==="MASTER_SUPER_ADMIN",granted=window.hasPermission&&window.hasPermission("manage_assessments");if(!(teacher||master||granted))return;const b=document.createElement("button");b.id="checklistStudioButton";b.className="btn";b.type="button";b.textContent="☑️ Checklist Studio";b.addEventListener("click",open);$("roleBadge").parentNode.insertBefore(b,$("roleBadge"));}
   const boot=window.bootUI;if(typeof boot==="function")window.bootUI=function(...a){const r=boot.apply(this,a);addButton();return r;};
   document.addEventListener("DOMContentLoaded",addButton,{once:true});
   const apply=window.applyPermissionsToUI;if(typeof apply==="function")window.applyPermissionsToUI=function(...a){const r=apply.apply(this,a);addButton();return r;};
