@@ -28,6 +28,14 @@ $$;
 REVOKE ALL ON FUNCTION public.checklist_can_manage(uuid,text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.checklist_can_manage(uuid,text) TO authenticated;
 
+-- Master Super Admin can inspect all Checklist Studio templates and learner records, including global records without a school_id.
+DROP POLICY IF EXISTS checklist_definitions_master_select ON public.checklist_definitions;
+CREATE POLICY checklist_definitions_master_select ON public.checklist_definitions FOR SELECT TO authenticated
+  USING (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=auth.uid() AND upper(coalesce(p.status,'ACTIVE'))='ACTIVE' AND upper(coalesce(p.platform_role,''))='MASTER_SUPER_ADMIN'));
+DROP POLICY IF EXISTS checklist_records_master_select ON public.checklist_learner_records;
+CREATE POLICY checklist_records_master_select ON public.checklist_learner_records FOR SELECT TO authenticated
+  USING (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=auth.uid() AND upper(coalesce(p.status,'ACTIVE'))='ACTIVE' AND upper(coalesce(p.platform_role,''))='MASTER_SUPER_ADMIN'));
+
 DROP POLICY IF EXISTS checklist_definitions_delegated_update ON public.checklist_definitions;
 CREATE POLICY checklist_definitions_delegated_update
   ON public.checklist_definitions FOR UPDATE TO authenticated
