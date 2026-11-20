@@ -20,6 +20,29 @@ const sourceText=source=>{
  };
  return read(parsed.body).replace(/[\t ]+\n/g,"\n").replace(/\n{3,}/g,"\n\n");
 };
+function extractEmbeddedLevels(source){
+ const text=String(source||"");
+ const match=text.match(/(?:const|let|var)\s+levelDefs\s*=\s*\[/);
+ if(!match)return [];
+ const start=match.index+match[0].lastIndexOf("[");
+ let i=start;
+ const skip=()=>{while(i<text.length&&/\s|,/.test(text[i]))i++};
+ const string=()=>{
+  const quote=text[i++];let out="";
+  while(i<text.length){const ch=text[i++];if(ch===quote)return out;if(ch==="\\"){const next=text[i++];const map={n:"\n",r:"\r",t:"\t",b:"\b",f:"\f"};out+=Object.prototype.hasOwnProperty.call(map,next)?map[next]:next}else out+=ch}
+  throw Error("Unterminated levelDefs string");
+ };
+ const value=()=>{
+  skip();const ch=text[i];
+  if(ch==="'"||ch==='"')return string();
+  if(ch==="["){i++;const a=[];skip();while(text[i]!=="]"){a.push(value());skip();if(text[i]===","){i++;skip()}else if(text[i]!=="]")throw Error("Invalid levelDefs array")}i++;return a}
+  if(ch==="{"){i++;const o={};skip();while(text[i]!=="}"){let key;if(text[i]==="'"||text[i]==='"')key=string();else{const m=text.slice(i).match(/^[A-Za-z_$][\w$]*/);if(!m)throw Error("Invalid levelDefs key");key=m[0];i+=key.length}skip();if(text[i++]!==":")throw Error("Invalid levelDefs property");o[key]=value();skip();if(text[i]===","){i++;skip()}else if(text[i]!=="}")throw Error("Invalid levelDefs object")}i++;return o}
+  const num=text.slice(i).match(/^-?\d+(?:\.\d+)?/);if(num){i+=num[0].length;return Number(num[0])}
+  const ident=text.slice(i).match(/^(?:true|false|null)\b/);if(ident){i+=ident[0].length;return ident[0]==="true"?true:ident[0]==="false"?false:null}
+  throw Error("Unsupported levelDefs value");
+ };
+ try{const result=value();return Array.isArray(result)?result.map((lv,index)=>({num:Number(lv.num||index+1),title:clean(lv.title||""),scDesc:clean(lv.scDesc||""),gsDesc:clean(lv.gsDesc||""),scItems:Array.isArray(lv.scItems)?lv.scItems.map(clean):[],gsItems:Array.isArray(lv.gsItems)?lv.gsItems.map(clean):[]})):[]}catch(_){return []}
+}
 const numbered=s=>/^(?:(?:\d{1,2}[.)])|[•●▪◦*\-]|[☐□☑✓])\s*/.test(s);
 const strip=s=>clean(s).replace(/^(?:(?:\d{1,2}[.)])|[•●▪◦*\-]|[☐□☑✓])\s*/,"").trim();
 function parse(source){
@@ -34,6 +57,7 @@ function parse(source){
   lines.push(line);
  });
  const doc={organisation:"",title:"",subject:"",classTerm:"",theme:"",topic:"",outcomes:"",competency:"",genericSkill:"",domain:"",instructions:[],levels:[]};
+ const embeddedLevels=extractEmbeddedLevels(source);
  let level=null,section="",collectInstructions=false,collectOutcome=false,pendingField="",header=[];
  const labels=[
   ["theme","Theme"],["topic","Topic"],["outcomes","Learning\\s+Outcome\\s*(?:s|\\(\\s*s\\s*\\))?"],["competency","Subject Competency(?:\\s*\\(SC\\))?"],["genericSkill","Generic Skill(?:\\s*\\(GS\\))?"],["domain","Learning Domain"]
@@ -101,6 +125,7 @@ function parse(source){
  if(!doc.title)doc.title=header.find(x=>/checklist|assessment|observation|continuous/i.test(x))||"CONTINUOUS ASSESSMENT OBSERVATION CHECKLIST";
  if(!doc.subject)doc.subject=header.find(x=>/^\d{3,}\s+[A-Za-z]/.test(x))||header.find(x=>/\b(chemistry|physics|biology|mathematics|english|geography|history)\b/i.test(x))||"";
  if(!doc.classTerm)doc.classTerm=header.find(x=>/^(senior|s\.?\s*\d|year\s*\d|grade\s*\d)/i.test(x))||"";
+ if(!doc.levels.length&&embeddedLevels.length)doc.levels=embeddedLevels;
  if(!doc.levels.length){
   const fallback={num:1,title:"Assessment indicators",scDesc:"",gsDesc:"",scItems:[],gsItems:[]};let active="SC";
   for(const line of lines){if(/^generic skill/i.test(line)){active="GS";continue}if(/^subject competency/i.test(line)){active="SC";continue}if(numbered(line))fallback[active==="SC"?"scItems":"gsItems"].push(strip(line))}
