@@ -3,10 +3,26 @@
 (function(root){"use strict";
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const clean=v=>String(v||"").replace(/\s+/g," ").trim();
-const numbered=s=>/^(?:(?:\d{1,2}[.)])|[•●▪◦*-])\s*/.test(s);
-const strip=s=>clean(s).replace(/^(?:(?:\d{1,2}[.)])|[•●▪◦*-])\s*/,"").trim();
+const sourceText=source=>{
+ const raw=String(source||"").replace(/\r/g,"");
+ if(!/<\/?[a-z][\s\S]*>/i.test(raw)||typeof DOMParser==="undefined")return raw;
+ const parsed=new DOMParser().parseFromString(raw,"text/html");
+ const blockTags=new Set(["ADDRESS","ARTICLE","ASIDE","BLOCKQUOTE","DIV","DL","DT","DD","FIELDSET","FIGCAPTION","FIGURE","FOOTER","FORM","H1","H2","H3","H4","H5","H6","HEADER","HR","LI","MAIN","NAV","OL","P","PRE","SECTION","TABLE","TBODY","TD","TH","THEAD","TR","UL"]);
+ const read=node=>{
+  if(node.nodeType===3)return node.nodeValue||"";
+  if(node.nodeType!==1)return Array.from(node.childNodes||[]).map(read).join("");
+  const tag=node.tagName;
+  if(["SCRIPT","STYLE","NOSCRIPT","TEMPLATE","SVG"].includes(tag))return "";
+  if(tag==="BR")return "\n";
+  const value=Array.from(node.childNodes).map(read).join("");
+  return blockTags.has(tag)?"\n"+value+"\n":value;
+ };
+ return read(parsed.body).replace(/[\\t ]+\\n/g,"\n").replace(/\\n{3,}/g,"\n\n");
+};
+const numbered=s=>/^(?:(?:\d{1,2}[.)])|[•●▪◦*\\-]|[☐□☑✓])\\s*/.test(s);
+const strip=s=>clean(s).replace(/^(?:(?:\d{1,2}[.)])|[•●▪◦*\\-]|[☐□☑✓])\\s*/,"").trim();
 function parse(source){
- const raw=String(source||"").replace(/\r/g,"").split("\n").map(x=>clean(x.replace(/\*\*/g,""))).filter(Boolean);
+ const raw=sourceText(source).split("\n").map(x=>clean(x.replace(/\*\*/g,""))).filter(Boolean);
  const lines=[];
  raw.forEach(line=>{
   const last=lines[lines.length-1];
@@ -32,13 +48,15 @@ function parse(source){
  const startLevel=line=>{const m=line.match(/^level\s*(\d+)\s*[:—-]\s*(.*)$/i);if(!m)return false;level={num:Number(m[1]),title:clean(m[2]),scDesc:"",gsDesc:"",scItems:[],gsItems:[]};doc.levels.push(level);section="";collectInstructions=false;collectOutcome=false;pendingField="";return true};
  for(let i=0;i<lines.length;i++){
   const line=lines[i],normalized=strip(line);
+  if(/^page\\s+\\d+\\s+of\\s+\\d+$/i.test(line))continue;
+  if(/^level\\s+\\d+\\s+indicators$/i.test(line)||/^SC\\s+GS$/i.test(line))continue;
   if(startLevel(normalized))continue;
   if(/^instructions?\s*(?:to the facilitator)?\s*[:：]?$/i.test(line)){collectInstructions=true;collectOutcome=false;section="";continue}
   const lm=labelMatch(normalized);
   const only=labelOnly(normalized);
   if(lm||only){
    const key=lm?.key||only,value=lm?.value||"";
-   collectInstructions=false;collectOutcome=key==="outcomes"&&!value;section="";pendingField=value?"":key;
+   collectInstructions=false;collectOutcome=key==="outcomes";section="";pendingField=value?"":key;
    if(level&&(key==="competency"||key==="genericSkill")){
     section=key==="competency"?"SC":"GS";
     const target=section==="SC"?"scDesc":"gsDesc";
