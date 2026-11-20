@@ -17,7 +17,7 @@
   }
   function exportCloudRecords(){
     if(!latestCloudRecords.length)return toast("Load cloud learner records before exporting.","err");
-    const rows=[["Learner","Identifier","Class","Subject","SC","Total","N/A","Completion %","Recorded"],...latestCloudRecords.map(r=>[r.learner_name,r.learner_identifier,r.class_name,r.subject,r.completed_count,r.total_count,Math.max(0,r.total_count-r.completed_count),r.completion_percent,r.recorded_at])];
+    const rows=[["Learner","Identifier","Class","Subject","SC","Total","N/A","Completion %","Recorded"],...latestCloudRecords.map(r=>[r.learner_name,r.learner_identifier,r.class_name,r.subject,r.completed_count,r.total_count,Object.values(r.answers||{}).filter(v=>v==="NA"||v==="N/A").length,r.completion_percent,r.recorded_at])];
     const csv=window.MboinekiChecklistCore?.toCsv(rows)||"",blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
     a.href=url;a.download="checklist-cloud-records.csv";a.click();URL.revokeObjectURL(url);toast("Cloud records CSV exported.","success");
   }
@@ -59,7 +59,7 @@
   }
   async function loadRecords(){
     const client=lms()?.sb;if(!client)return toast("Supabase connection unavailable.","err");
-    const {data,error}=await client.from("checklist_learner_records").select("learner_name,learner_identifier,subject,class_name,completed_count,total_count,completion_percent,recorded_at").order("recorded_at",{ascending:false}).limit(100);
+    const {data,error}=await client.from("checklist_learner_records").select("learner_name,learner_identifier,subject,class_name,completed_count,total_count,completion_percent,recorded_at,answers").order("recorded_at",{ascending:false}).limit(100);
     if(error)return toast(error.message,"err");
     const root=$("csCloudList");if(!root)return;
     latestCloudRecords=data||[];
