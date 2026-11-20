@@ -12,7 +12,8 @@
   let draft={title:"Untitled Checklist",subject:"",className:"",sections:[{id:"section-1",title:"Checklist Items",indicators:[]}]};
   let sourceName="";
   const esc=v=>core().esc(v);
-  const draftKey="mboineki_checklist_drafts_v1",recordKey="mboineki_checklist_records_v1";\n  let assessmentAnswers={};
+  const draftKey="mboineki_checklist_drafts_v1",recordKey="mboineki_checklist_records_v1";
+  let assessmentAnswers={};
   function styles(){
     if($("checklistStudioStyles"))return;
     const s=document.createElement("style");s.id="checklistStudioStyles";
