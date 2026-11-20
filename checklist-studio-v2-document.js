@@ -6,51 +6,82 @@ const clean=v=>String(v||"").replace(/\s+/g," ").trim();
 const numbered=s=>/^(?:(?:\d{1,2}[.)])|[•●▪◦*-])\s*/.test(s);
 const strip=s=>clean(s).replace(/^(?:(?:\d{1,2}[.)])|[•●▪◦*-])\s*/,"").trim();
 function parse(source){
- const lines=String(source||"").replace(/\r/g,"").split("\n").map(clean).filter(Boolean);
+ const raw=String(source||"").replace(/\r/g,"").split("\n").map(x=>clean(x.replace(/\*\*/g,""))).filter(Boolean);
+ const lines=[];
+ raw.forEach(line=>{
+  const last=lines[lines.length-1];
+  // PDF extraction sometimes splits a heading's label from its value.
+  if(last&&/^(?:Theme|Topic|Learning Outcome(?:s|\(s\))?|Subject Competency(?: \(SC\))?|Generic Skill(?: \(GS\))?|Learning Domain)\s*[:：]$/i.test(last)){
+   lines.push(line);return;
+  }
+  lines.push(line);
+ });
  const doc={organisation:"",title:"",subject:"",classTerm:"",theme:"",topic:"",outcomes:"",competency:"",genericSkill:"",domain:"",instructions:[],levels:[]};
- let level=null,section="",collectInstructions=false,header=[];
- const field=(line,label)=>{const re=new RegExp("^"+label+"\\s*[:：]\\s*(.*)$","i"),m=line.match(re);return m?m[1]:null};
- const startLevel=line=>{const m=line.match(/^level\s*(\d+)\s*[:—-]\s*(.*)$/i);if(!m)return false;level={num:Number(m[1]),title:clean(m[2]),scDesc:"",gsDesc:"",scItems:[],gsItems:[]};doc.levels.push(level);section="";return true};
+ let level=null,section="",collectInstructions=false,collectOutcome=false,pendingField="",header=[];
+ const labels=[
+  ["theme","Theme"],["topic","Topic"],["outcomes","Learning\\s+Outcome\\s*(?:s|\\(\\s*s\\s*\\))?"],["competency","Subject Competency(?:\\s*\\(SC\\))?"],["genericSkill","Generic Skill(?:\\s*\\(GS\\))?"],["domain","Learning Domain"]
+ ];
+ const labelMatch=line=>{for(const [key,label] of labels){const m=line.match(new RegExp("^"+label+"\\s*[:：]\\s*(.*)$","i"));if(m)return {key,value:m[1]}}return null};
+ const labelOnly=line=>{for(const [key,label] of labels)if(new RegExp("^"+label+"\\s*[:：]?$","i").test(line))return key;return ""};
+ const addInstruction=line=>{
+  const value=strip(line);if(!value)return;
+  const prev=doc.instructions.length-1;
+  if(prev>=0&&!/[.!?;:]$/.test(doc.instructions[prev]))doc.instructions[prev]=clean(doc.instructions[prev]+" "+value);
+  else doc.instructions.push(value);
+ };
+ const startLevel=line=>{const m=line.match(/^level\s*(\d+)\s*[:—-]\s*(.*)$/i);if(!m)return false;level={num:Number(m[1]),title:clean(m[2]),scDesc:"",gsDesc:"",scItems:[],gsItems:[]};doc.levels.push(level);section="";collectInstructions=false;collectOutcome=false;pendingField="";return true};
  for(let i=0;i<lines.length;i++){
-  const line=lines[i];if(startLevel(line)){collectInstructions=false;continue}
-  let v;
-  const scHeading=level&&line.match(/^subject competency\s*\(SC\)\s*:\s*(.*)$/i);
-  const gsHeading=level&&line.match(/^generic skill\s*\(GS\)\s*:\s*(.*)$/i);
-  if(scHeading){section="SC";if(scHeading[1])level.scDesc=clean(scHeading[1]);continue}
-  if(gsHeading){section="GS";if(gsHeading[1])level.gsDesc=clean(gsHeading[1]);continue}
-  if(level&&/^subject competency\s*\(SC\)\s*:?\s*$/i.test(line)){section="SC";continue}
-  if(level&&/^generic skill\s*\(GS\)\s*:?\s*$/i.test(line)){section="GS";continue}
-  if((v=field(line,"Theme"))!==null){doc.theme=v;continue}
-  if((v=field(line,"Topic"))!==null){doc.topic=v;continue}
-  if((v=field(line,"Learning Outcome(?:s|\\(s\\))?"))!==null){doc.outcomes=v;continue}
-  if((v=field(line,"Subject Competency(?: \\(SC\\))?"))!==null){doc.competency=v;continue}
-  if((v=field(line,"Generic Skill(?: \\(GS\\))?"))!==null){doc.genericSkill=v;continue}
-  if((v=field(line,"Learning Domain"))!==null){doc.domain=v;continue}
-  if(/^instructions?\s*(?:to the facilitator)?\s*:?$/i.test(line)){collectInstructions=true;section="";continue}
-  if(/^subject competency\s*\(SC\)\s*:?\s*$/i.test(line)){section="SC";collectInstructions=false;continue}
-  if(/^generic skill\s*\(GS\)\s*:?\s*$/i.test(line)){section="GS";collectInstructions=false;continue}
-  if(collectInstructions){doc.instructions.push(strip(line));continue}
+  const line=lines[i],normalized=strip(line);
+  if(startLevel(normalized))continue;
+  if(/^instructions?\s*(?:to the facilitator)?\s*[:：]?$/i.test(line)){collectInstructions=true;collectOutcome=false;section="";continue}
+  const lm=labelMatch(normalized);
+  const only=labelOnly(normalized);
+  if(lm||only){
+   const key=lm?.key||only,value=lm?.value||"";
+   collectInstructions=false;collectOutcome=key==="outcomes";section="";pendingField=key;
+   if(level&&(key==="competency"||key==="genericSkill")){
+    section=key==="competency"?"SC":"GS";
+    const target=section==="SC"?"scDesc":"gsDesc";
+    if(value)level[target]=clean(value);
+   }else if(value)doc[key]=key==="outcomes"?clean(value):clean(value);
+   continue;
+  }
+  if(pendingField){
+   const key=pendingField;pendingField="";
+   if(level&&(key==="competency"||key==="genericSkill")){
+    const target=key==="competency"?"scDesc":"gsDesc";level[target]=clean((level[target]+" "+line));
+   }else doc[key]=clean((doc[key]+" "+strip(line)));
+   continue;
+  }
+  if(collectOutcome){doc.outcomes=clean(doc.outcomes+" "+strip(line));continue}
+  if(collectInstructions){addInstruction(line);continue}
+  const scHeading=level&&line.match(/^subject competency\s*\(SC\)\s*[:：]?\s*(.*)$/i);
+  const gsHeading=level&&line.match(/^generic skill\s*\(GS\)\s*[:：]?\s*(.*)$/i);
+  if(scHeading){section="SC";if(scHeading[1])level.scDesc=clean((level.scDesc+" "+scHeading[1]));continue}
+  if(gsHeading){section="GS";if(gsHeading[1])level.gsDesc=clean((level.gsDesc+" "+gsHeading[1]));continue}
+  if(/^subject competency\s*\(SC\)\s*[:：]?\s*$/i.test(line)){section="SC";continue}
+  if(/^generic skill\s*\(GS\)\s*[:：]?\s*$/i.test(line)){section="GS";continue}
   if(level){
    if(section==="SC"||section==="GS"){
     const target=section==="SC"?"scItems":"gsItems";
     if(numbered(line))level[target].push(strip(line));
-    else if(!level[target].length){const key=section==="SC"?"scDesc":"gsDesc";level[key]=clean((level[key]+" "+line));}
-    else {const arr=level[target];arr[arr.length-1]=clean(arr[arr.length-1]+" "+line)}
+    else if(!level[target].length){const key=section==="SC"?"scDesc":"gsDesc";level[key]=clean(level[key]+" "+line)}
+    else{const arr=level[target];arr[arr.length-1]=clean(arr[arr.length-1]+" "+line)}
    }else if(!level.title)level.title=line;
    continue;
   }
-  if(/^\d{3,}\s+[A-Za-z]/.test(line)||/^\d{3,}\s+[A-Za-z]/.test(line)){doc.subject=line;continue}
+  if(/^\d{3,}\s+[A-Za-z]/.test(line)){doc.subject=line;continue}
   if(/^(senior|s\.?\s*\d|year\s*\d|grade\s*\d)/i.test(line)){doc.classTerm=line;continue}
   if(/^(uganda national examinations board|uneb|school|college|institution)/i.test(line)&&!doc.organisation){doc.organisation=line;continue}
-  if(header.length<8)header.push(line);
+  if(/checklist|assessment|observation|continuous/i.test(line)&&!doc.title){doc.title=line;continue}
+  if(header.length<10)header.push(line);
  }
- if(!doc.organisation&&header.length)doc.organisation=header[0];
- if(!doc.title&&header.length)doc.title=header.find(x=>/checklist|assessment|observation|continuous/i.test(x))||"CONTINUOUS ASSESSMENT OBSERVATION CHECKLIST";
- if(!doc.subject)doc.subject=header.find(x=>/\b(chemistry|physics|biology|mathematics|english|geography|history)\b/i.test(x))||"";
- if(!doc.classTerm)doc.classTerm=header.find(x=>/\b(senior|s[1-6]|term|year|grade)\b/i.test(x))||"";
+ if(!doc.organisation)doc.organisation=header.find(x=>/uganda national examinations board|uneb/i.test(x))||"";
+ if(!doc.title)doc.title=header.find(x=>/checklist|assessment|observation|continuous/i.test(x))||"CONTINUOUS ASSESSMENT OBSERVATION CHECKLIST";
+ if(!doc.subject)doc.subject=header.find(x=>/^\d{3,}\s+[A-Za-z]/.test(x))||header.find(x=>/\b(chemistry|physics|biology|mathematics|english|geography|history)\b/i.test(x))||"";
+ if(!doc.classTerm)doc.classTerm=header.find(x=>/^(senior|s\.?\s*\d|year\s*\d|grade\s*\d)/i.test(x))||"";
  if(!doc.levels.length){
-  const fallback={num:1,title:"Assessment indicators",scDesc:"",gsDesc:"",scItems:[],gsItems:[]};
-  let active="SC";
+  const fallback={num:1,title:"Assessment indicators",scDesc:"",gsDesc:"",scItems:[],gsItems:[]};let active="SC";
   for(const line of lines){if(/^generic skill/i.test(line)){active="GS";continue}if(/^subject competency/i.test(line)){active="SC";continue}if(numbered(line))fallback[active==="SC"?"scItems":"gsItems"].push(strip(line))}
   if(fallback.scItems.length||fallback.gsItems.length)doc.levels.push(fallback);
  }
