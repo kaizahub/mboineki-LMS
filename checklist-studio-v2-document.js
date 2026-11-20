@@ -26,7 +26,7 @@ function extractEmbeddedLevels(source){
  if(!match)return [];
  const start=match.index+match[0].lastIndexOf("[");
  let i=start;
- const skip=()=>{while(i<text.length&&/\s|,/.test(text[i]))i++};
+ const skip=()=>{while(i<text.length&&/\s/.test(text[i]))i++};
  const string=()=>{
   const quote=text[i++];let out="";
   while(i<text.length){const ch=text[i++];if(ch===quote)return out;if(ch==="\\"){const next=text[i++];const map={n:"\n",r:"\r",t:"\t",b:"\b",f:"\f"};out+=Object.prototype.hasOwnProperty.call(map,next)?map[next]:next}else out+=ch}
