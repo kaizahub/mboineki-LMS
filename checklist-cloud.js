@@ -66,7 +66,7 @@
   }
   function attach(){
     const original=window.openChecklistStudio;if(typeof original!=="function"||window.openChecklistStudio.__cloudWrapped)return;
-    function wrapped(...args){const result=original.apply(this,args);cloudDefinitionId=null;setTimeout(()=>{cloudPanel();const recordButton=$("csSaveRecord");if(recordButton&&!recordButton.dataset.cloudAttached){recordButton.dataset.cloudAttached="1";recordButton.addEventListener("click",saveCloudRecord);}},0);return result;}
+    function wrapped(...args){const result=original.apply(this,args);cloudDefinitionId=null;setTimeout(()=>{const buildButton=$("csGenerate");if(buildButton&&!buildButton.dataset.cloudAttached){buildButton.dataset.cloudAttached="1";buildButton.addEventListener("click",()=>setTimeout(cloudPanel,0));}cloudPanel();const recordButton=$("csSaveRecord");if(recordButton&&!recordButton.dataset.cloudAttached){recordButton.dataset.cloudAttached="1";recordButton.addEventListener("click",saveCloudRecord);}},0);return result;}
     wrapped.__cloudWrapped=true;window.openChecklistStudio=wrapped;
   }
   attach();const boot=window.bootUI;if(typeof boot==="function")window.bootUI=function(...args){const r=boot.apply(this,args);attach();return r;};
