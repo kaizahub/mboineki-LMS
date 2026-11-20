@@ -47,16 +47,9 @@ CREATE POLICY checklist_learner_records_v2_teacher_insert
     )
   );
 
--- Restrict owner updates to the owner and their current tenant; preserve existing
--- select/delete owner policies. Records are immutable from the application UI.
+-- Marked records are immutable: revoke row-level UPDATE access by dropping
+-- the legacy owner update policy. Corrections are made by creating a new record.
 DROP POLICY IF EXISTS checklist_records_owner_update ON public.checklist_learner_records;
-CREATE POLICY checklist_records_owner_update
-  ON public.checklist_learner_records FOR UPDATE TO authenticated
-  USING (owner_id = auth.uid())
-  WITH CHECK (
-    owner_id = auth.uid()
-    AND (school_id IS NULL OR school_id = (SELECT p.school_id FROM public.profiles p WHERE p.id = auth.uid()))
-  );
 
 COMMENT ON COLUMN public.checklist_learner_records.report_snapshot IS
   'Immutable assessment, scored items, outcomes, logo, teacher and learner report metadata snapshot for historical print.';
