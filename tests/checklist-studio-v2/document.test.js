@@ -85,6 +85,6 @@ test("export preserves learner identity, selected indicators, N/A and calculated
  assert.match(html,/value="T-001"/);
  assert.match(html,/data-index="0" checked/);
  assert.match(html,/data-na="2" checked/);
- assert.match(html,/1 \/ 3/);
+ assert.match(html,/data-total="sc">1 \/ 3/);
  assert.match(html,/Overall Progress/);
 });
