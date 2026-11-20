@@ -49,7 +49,9 @@ function parse(source){
   if(pendingField){
    const key=pendingField;pendingField="";
    if(level&&(key==="competency"||key==="genericSkill")){
-    const target=key==="competency"?"scDesc":"gsDesc";level[target]=clean((level[target]+" "+line));
+    const kind=key==="competency"?"SC":"GS",items=kind==="SC"?"scItems":"gsItems";
+    if(numbered(line))level[items].push(strip(line));
+    else{const target=kind==="SC"?"scDesc":"gsDesc";level[target]=clean((level[target]+" "+line))}
    }else doc[key]=clean((doc[key]+" "+strip(line)));
    continue;
   }
