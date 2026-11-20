@@ -14,7 +14,9 @@ function parse(source){
  for(let i=0;i<lines.length;i++){
   const line=lines[i];if(startLevel(line)){collectInstructions=false;continue}
   let v;
-  if(level&&/^subject competency\\s*\\(SC\\)\\s*:?\\s*$/i.test(line)){section="SC";continue}\n  if(level&&/^generic skill\\s*\\(GS\\)\\s*:?\\s*$/i.test(line)){section="GS";continue}\n  if((v=field(line,"Theme"))!==null){doc.theme=v;continue}
+  if(level&&/^subject competency\s*\(SC\)\s*:?\s*$/i.test(line)){section="SC";continue}
+  if(level&&/^generic skill\s*\(GS\)\s*:?\s*$/i.test(line)){section="GS";continue}
+  if((v=field(line,"Theme"))!==null){doc.theme=v;continue}
   if((v=field(line,"Topic"))!==null){doc.topic=v;continue}
   if((v=field(line,"Learning Outcome(?:s)?"))!==null){doc.outcomes=v;continue}
   if((v=field(line,"Subject Competency(?: \\(SC\\))?"))!==null){doc.competency=v;continue}
@@ -23,8 +25,6 @@ function parse(source){
   if(/^instructions?\s*(?:to the facilitator)?\s*:?$/i.test(line)){collectInstructions=true;section="";continue}
   if(/^subject competency\s*\(SC\)\s*:?\s*$/i.test(line)){section="SC";collectInstructions=false;continue}
   if(/^generic skill\s*\(GS\)\s*:?\s*$/i.test(line)){section="GS";collectInstructions=false;continue}
-  if(level&&/^subject competency\s*\(SC\)\s*:?\s*$/i.test(line)){section="SC";continue}
-  if(level&&/^generic skill\s*\(GS\)\s*:?\s*$/i.test(line)){section="GS";continue}
   if(collectInstructions){doc.instructions.push(strip(line));continue}
   if(level){
    if(section==="SC"||section==="GS"){
