@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22 # Node 22 LTS runtime
+          node-version: 22 # Node 22 LTS runtime for syntax and deterministic unit checks
       - run: node --check checklist-studio-v2.js
       - run: node --check checklist-studio-v2-core.js
       - run: node --test tests/checklist-studio-v2/scoring.test.js
