@@ -88,3 +88,13 @@ test("export preserves learner identity, selected indicators, N/A and calculated
  assert.match(html,/data-total="sc">1 \/ 3/);
  assert.match(html,/Overall Progress/);
 });
+
+test("standalone HTML export includes a live checklist update script and preserves state",()=>{
+ const x=doc.parse(source),state={checked:{"1_SC_0":true},na:{2:true},fields:{learnerName:"Ada Learner",year:"2026"}};
+ const html=doc.exportHTML(x,"data:image/png;base64,AAAA",state);
+ assert.match(html,/<script>/);
+ assert.match(html,/addEventListener\("change"/);
+ assert.match(html,/value="Ada Learner"/);
+ assert.match(html,/data-index="0" checked/);
+ assert.match(html,/data-na="2" checked/);
+});
