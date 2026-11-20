@@ -7,7 +7,7 @@ ALTER TABLE public.checklist_learner_records
   ADD COLUMN IF NOT EXISTS scored_percent numeric(6,2) NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS report_snapshot jsonb NOT NULL DEFAULT '{}'::jsonb;
 
-DO $
+DO $constraints$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'checklist_scored_earned_nonnegative') THEN
     ALTER TABLE public.checklist_learner_records ADD CONSTRAINT checklist_scored_earned_nonnegative CHECK (scored_earned >= 0);
@@ -21,7 +21,7 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'checklist_report_snapshot_object') THEN
     ALTER TABLE public.checklist_learner_records ADD CONSTRAINT checklist_report_snapshot_object CHECK (jsonb_typeof(report_snapshot) = 'object');
   END IF;
-END $;
+END $constraints$;
 
 CREATE INDEX IF NOT EXISTS checklist_records_school_subject_class_date_idx
   ON public.checklist_learner_records(school_id, subject, class_name, recorded_at DESC);
