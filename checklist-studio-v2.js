@@ -47,7 +47,7 @@ async function deleteObservationRecord(row){
  if(!canDeleteLearnerRecords()&&row.owner_id!==profile().id)throw Error("The Master Super Admin has not granted learner-record deletion permission.");
  if(!confirm("Delete the saved assessment record for "+(row.learner_name||"this learner")+"? This cannot be undone."))return;
  const p=profile();let q=client().from("checklist_learner_records").delete().eq("id",row.id);
- if(!isMaster()){if(p.school_id)q=q.eq("school_id",p.school_id);else q=q.eq("owner_id",p.id);}
+ if(!isMaster()){if(!isMaster()){if(p.school_id)q=q.eq("school_id",p.school_id);else q=q.eq("owner_id",p.id);}}
  const {error}=await q;if(error)throw error;
  toast("Learner record deleted.","success");await loadObservationRecords();
 }
