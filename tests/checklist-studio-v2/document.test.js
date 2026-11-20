@@ -98,3 +98,12 @@ test("standalone HTML export includes a live checklist update script and preserv
  assert.match(html,/data-index="0" checked/);
  assert.match(html,/data-na="2" checked/);
 });
+
+
+test("renders valid, individually clickable SC and GS checkbox controls with valid count outputs",()=>{
+ const x=doc.parse(source),html=doc.documentHTML(x,"");
+ assert.equal((html.match(/<input type="checkbox" data-kind=/g)||[]).length,10);
+ assert.match(html,/<output data-count="1_SC">0<\/output> \/ 3/);
+ assert.match(html,/<output data-count="1_GS">0<\/output> \/ 3/);
+ assert.doesNotMatch(html,/<output data-count="[^"]+"\d/);
+});
