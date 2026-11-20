@@ -77,3 +77,14 @@ test("renders a print-ready assessment with logo, learner fields, metadata and p
  assert.match(html,/Level 1: Receiving/);
  assert.match(html,/Generic Skill \(GS\)/);
 });
+
+test("export preserves learner identity, selected indicators, N/A and calculated totals",()=>{
+ const x=doc.parse(source),state={checked:{"1_SC_0":true,"1_GS_0":true},na:{2:true},fields:{learnerName:"Test Learner",learnerId:"T-001",centreNo:"U1234",year:"2026"}};
+ const html=doc.documentHTML(x,"data:image/png;base64,AAAA",{state,fields:state.fields});
+ assert.match(html,/value="Test Learner"/);
+ assert.match(html,/value="T-001"/);
+ assert.match(html,/data-index="0" checked/);
+ assert.match(html,/data-na="2" checked/);
+ assert.match(html,/1 \/ 3/);
+ assert.match(html,/Overall Progress/);
+});
