@@ -41,7 +41,7 @@ function parse(source){
   if(header.length<8)header.push(line);
  }
  if(!doc.organisation&&header.length)doc.organisation=header[0];
- if(!doc.title&&header.length>1)doc.title=header.slice(1).find(x=>/checklist|assessment|observation|continuous/i.test(x))||"CONTINUOUS ASSESSMENT OBSERVATION CHECKLIST";
+ if(!doc.title&&header.length)doc.title=header.find(x=>/checklist|assessment|observation|continuous/i.test(x))||"CONTINUOUS ASSESSMENT OBSERVATION CHECKLIST";
  if(!doc.subject)doc.subject=header.find(x=>/\b(chemistry|physics|biology|mathematics|english|geography|history)\b/i.test(x))||"";
  if(!doc.classTerm)doc.classTerm=header.find(x=>/\b(senior|s[1-6]|term|year|grade)\b/i.test(x))||"";
  if(!doc.levels.length){
