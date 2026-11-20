@@ -26,4 +26,4 @@ jobs:
       - name: Validate JavaScript syntax
         run: |
           node --check checklist-core.js
-          node --check checklist-studio.js
+          node --check checklist-studio.js\n          node --check checklist-cloud.js

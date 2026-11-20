@@ -12,7 +12,7 @@
   let draft={title:"Untitled Checklist",subject:"",className:"",sections:[{id:"section-1",title:"Checklist Items",indicators:[]}]};
   let sourceName="";
   const esc=v=>core().esc(v);
-  const draftKey="mboineki_checklist_drafts_v1",recordKey="mboineki_checklist_records_v1";
+  const draftKey="mboineki_checklist_drafts_v1",recordKey="mboineki_checklist_records_v1";\n  let assessmentAnswers={};
   function styles(){
     if($("checklistStudioStyles"))return;
     const s=document.createElement("style");s.id="checklistStudioStyles";
@@ -79,14 +79,16 @@
   function renderRunner(){
     const root=$("csRunner");if(!root)return;
     root.innerHTML='<div class="cs-grid"><div><label>Learner name<input id="csLearnerName" placeholder="Learner name"></label></div><div><label>Learner ID<input id="csLearnerId" placeholder="Learner ID"></label></div></div><div class="cs-progress"><span id="csProgressFill" style="width:0%"></span></div><p id="csProgressText" class="cs-muted"></p><div id="csIndicators">'+draft.sections[0].indicators.map(i=>'<div class="cs-item"><input type="checkbox" id="'+esc(i.id)+'"><label for="'+esc(i.id)+'">'+esc(i.text)+'</label></div>').join("")+'</div>';
-    root.querySelectorAll("#csIndicators input").forEach(input=>input.addEventListener("change",updateProgress));updateProgress();
+    root.querySelectorAll("#csIndicators input").forEach(input=>input.addEventListener("change",()=>{assessmentAnswers[input.id]=input.checked?"yes":"no";updateProgress();}));
+    root.querySelectorAll("#csIndicators .cs-item").forEach((item,i)=>{const id=draft.sections[0].indicators[i].id;const group=document.createElement("div");group.className="cs-answer-group";group.style.cssText="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px";["SC","GS","NA"].forEach(answer=>{const button=document.createElement("button");button.type="button";button.className="btn";button.textContent=answer==="NA"?"N/A":answer;button.dataset.answer=answer;button.dataset.id=id;button.onclick=()=>{assessmentAnswers[id]=answer;group.querySelectorAll("button").forEach(b=>b.classList.toggle("active",b===button));updateProgress();};group.appendChild(button);});item.appendChild(group);});
+    updateProgress();
   }
-  function updateProgress(){const items=draft.sections[0].indicators,checked=items.filter(i=>$(i.id)?.checked).length,percent=items.length?Math.round(checked/items.length*100):0;if($("csProgressFill"))$("csProgressFill").style.width=percent+"%";if($("csProgressText"))$("csProgressText").textContent=checked+" / "+items.length+" completed · "+percent+"%";}
+  function updateProgress(){const items=draft.sections[0].indicators,checked=items.filter(i=>assessmentAnswers[i.id]==="SC"||assessmentAnswers[i.id]==="yes"||(assessmentAnswers[i.id]===undefined&&$(i.id)?.checked)).length,na=items.filter(i=>assessmentAnswers[i.id]==="NA").length,percent=items.length?Math.round((checked+na)/items.length*100):0;if($("csProgressFill"))$("csProgressFill").style.width=percent+"%";if($("csProgressText"))$("csProgressText").textContent=checked+" SC · "+items.length+" total · "+na+" N/A · "+percent+"% scored complete (GS remaining).";}
   function saveDraft(){const arr=readStore(draftKey);arr.push({...draft,savedAt:new Date().toISOString()});localStorage.setItem(draftKey,JSON.stringify(arr));toast("Draft saved locally on this browser (not synced to LMS).","success");}
   function saveRecord(){
     const learner=$("csLearnerName")?.value.trim(),learnerId=$("csLearnerId")?.value.trim();if(!learner)return toast("Enter learner name before saving.","err");
-    const indicators=draft.sections[0].indicators,answers={};indicators.forEach(i=>answers[i.id]=!!$(i.id)?.checked);
-    const checked=indicators.filter(i=>answers[i.id]).length,record={id:"record-"+Date.now(),checklistId:draft.id,title:draft.title,subject:draft.subject,className:draft.className,learner,learnerId,answers,checked,total:indicators.length,percent:indicators.length?Math.round(checked/indicators.length*100):0,createdAt:new Date().toISOString()};
+    const indicators=draft.sections[0].indicators,answers={};indicators.forEach(i=>answers[i.id]=assessmentAnswers[i.id]||($(i.id)?.checked?"SC":"GS"));
+    const checked=indicators.filter(i=>answers[i.id]==="SC"||answers[i.id]==="yes"||answers[i.id]===true).length,na=indicators.filter(i=>answers[i.id]==="NA").length,record={id:"record-"+Date.now(),checklistId:draft.id,title:draft.title,subject:draft.subject,className:draft.className,learner,learnerId,answers,checked,total:indicators.length,na,gs:indicators.filter(i=>answers[i.id]==="GS").length,percent:indicators.length?Math.round((checked+na)/indicators.length*100):0,createdAt:new Date().toISOString()};
     const arr=readStore(recordKey);arr.push(record);localStorage.setItem(recordKey,JSON.stringify(arr));renderSavedRecords();toast("Learner record saved on this browser.","success");
   }
   function renderSavedRecords(){
