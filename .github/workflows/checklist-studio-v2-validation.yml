@@ -1,0 +1,23 @@
+name: Checklist Studio V2 Validation
+on:
+  pull_request:
+    paths:
+      - checklist-studio-v2.js
+      - index.html
+      - .github/workflows/checklist-studio-v2-validation.yml
+  push:
+    branches:
+      - feature/checklist-studio-completion
+    paths:
+      - checklist-studio-v2.js
+      - index.html
+      - .github/workflows/checklist-studio-v2-validation.yml
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check checklist-studio-v2.js
