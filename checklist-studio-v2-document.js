@@ -38,7 +38,7 @@ function parse(source){
   const only=labelOnly(normalized);
   if(lm||only){
    const key=lm?.key||only,value=lm?.value||"";
-   collectInstructions=false;collectOutcome=key==="outcomes";section="";pendingField=key;
+   collectInstructions=false;collectOutcome=key==="outcomes"&&!value;section="";pendingField=value?"":key;
    if(level&&(key==="competency"||key==="genericSkill")){
     section=key==="competency"?"SC":"GS";
     const target=section==="SC"?"scDesc":"gsDesc";
