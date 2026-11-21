@@ -8,6 +8,7 @@ on:
       - "supabase/functions/livekit-token/**"
       - "supabase/functions/livekit-moderation/**"
       - "supabase/functions/classroom-room-members/**"
+      - "supabase/functions/subscription-service/**"
       - "supabase/config.toml"
       - ".github/workflows/deploy-livekit-token.yml"
 
@@ -42,3 +43,4 @@ jobs:
           supabase functions deploy livekit-token --project-ref nexmtpbwgdnmbtdqpusb --yes
           supabase functions deploy livekit-moderation --project-ref nexmtpbwgdnmbtdqpusb --yes
           supabase functions deploy classroom-room-members --project-ref nexmtpbwgdnmbtdqpusb --yes
+          supabase functions deploy subscription-service --project-ref nexmtpbwgdnmbtdqpusb --yes
