@@ -121,8 +121,9 @@ test("Subscription audience migration has a unique version after the billing sch
 });
 
 
-test("Saving a plan with an existing unique identity updates it idempotently",()=>{
+test("Saving a plan with an existing unique identity rejects duplicates without overwriting the existing plan",()=>{
  const edge=read("supabase/functions/subscription-service/index.ts");
- assert.match(edge,/\.upsert\(row,\{onConflict:"plan_type,plan_key,billing_cycle,currency"\}\)/);
- assert.doesNotMatch(edge,/subscription_plans"\)\.insert\(row\)/);
+ assert.match(edge,/admin\.from\("subscription_plans"\)\.insert\(row\)\.select\(fields\)\.single\(\)/);
+ assert.match(edge,/error\.code==="23505"/);
+ assert.match(edge,/already uses this plan type, plan key, billing cycle and currency/);
 });
