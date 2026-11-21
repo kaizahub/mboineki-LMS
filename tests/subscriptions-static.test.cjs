@@ -74,3 +74,31 @@ test("Master Super Admin selects subscription features using LMS checkboxes",()=
  assert.doesNotMatch(ui,/Features \(comma-separated\)|name='features'|field\("features"\)/);
  assert.match(ui,/Other saved features \(legacy\)/);
 });
+
+
+test("Supabase read requests retry transient transport failures without replaying writes",()=>{
+ const html=read("index.html");
+ assert.match(html,/async function supabaseReadFetch/);
+ assert.match(html,/\["GET",\s*"HEAD",\s*"OPTIONS"\]/);
+ assert.match(html,/\[502, 503, 504\]/);
+ assert.match(html,/global:\s*\{\s*fetch:\s*supabaseReadFetch\s*\}/);
+ assert.match(html,/never automatically replay writes/i);
+});
+
+test("A transient profile lookup failure preserves the authenticated session and offers retry",()=>{
+ const html=read("index.html");
+ assert.match(html,/Profile lookup failed; keeping the authenticated session/);
+ assert.match(html,/showProfileRetryGate/);
+ assert.match(html,/async function retryProfileLoad/);
+ assert.match(html,/id="profileRetryButton"/);
+ assert.match(html,/profileError\.cause = error/);
+ assert.match(html,/if\(!profile\)\s*\{\s*await sb\.auth\.signOut\(\)/);
+});
+
+test("Subscription UI surfaces the Edge Function HTTP response body",()=>{
+ const ui=read("subscription-center.js");
+ assert.match(ui,/context\.clone\(\)/);
+ assert.match(ui,/response\.text\(\)/);
+ assert.match(ui,/Subscription service rejected the request/);
+ assert.match(ui,/HTTP /);
+});
