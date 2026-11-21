@@ -6,7 +6,7 @@ create table if not exists public.subscription_plans (
  included_seats integer not null default 1 check(included_seats>=1), extra_seat_price numeric(14,2) not null default 0 check(extra_seat_price>=0),
  learner_limit integer, staff_limit integer, feature_keys jsonb not null default '[]'::jsonb, description text not null default '',
  is_published boolean not null default false, created_by uuid references public.profiles(id), updated_by uuid references public.profiles(id),
- created_at timestamptz not null default now(), updated_at timestamptz not null default now(), unique(plan_key,billing_cycle,currency));
+ created_at timestamptz not null default now(), updated_at timestamptz not null default now(), unique(plan_type,plan_key,billing_cycle,currency));
 create table if not exists public.subscription_organizations (
  id uuid primary key default gen_random_uuid(), name text not null, owner_id uuid not null references public.profiles(id) on delete cascade,
  created_at timestamptz not null default now(), updated_at timestamptz not null default now());
