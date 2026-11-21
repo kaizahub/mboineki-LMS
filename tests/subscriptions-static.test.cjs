@@ -37,7 +37,7 @@ test("PesaJet checkout and payment status checks are server side",()=>{
  assert.match(edge,/@pesajet\/sdk/);
  assert.match(edge,/PESAJET_API_KEY/);
  assert.doesNotMatch(edge,/PESAJET_BASE_URL/);
- assert.match(edge,/new PesaJet\\(\\{apiKey:key\\}\\)/);
+ assert.match(edge,/new PesaJet\(\{apiKey:key\}\)/);
  assert.match(edge,/PesaJet API key is not configured/);
  assert.match(edge,/poll_payment/);
  assert.match(edge,/payments\.create/);
