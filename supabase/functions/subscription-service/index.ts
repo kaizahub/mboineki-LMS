@@ -64,5 +64,16 @@ Deno.serve(async req=>{
   try{const pjet=new PesaJet({apiKey:key});const txn=await pjet.payments.create({amount,currency:plan.currency,phoneNumber:phone,provider,reference:ref,description:"Mboineki LMS "+plan.plan_name+" subscription",idempotencyKey:ref,metadata:{paymentId:pay.id,subscriptionId:sub.id,userId:user.id,organizationId:orgId,planId:plan.id}});await admin.from("subscription_payments").update({provider_transaction_id:txn.transactionId,status:String(txn.status||"PENDING").toLowerCase(),provider_response:txn,updated_at:new Date().toISOString()}).eq("id",pay.id);return res({payment:{reference:ref,amount,currency:plan.currency,status:txn.status,transactionId:txn.transactionId},message:"Payment prompt sent. Approve it on your mobile phone."});}
   catch(e){await admin.from("subscription_payments").update({status:"failed",provider_response:{error:String(e?.message||e)},updated_at:new Date().toISOString()}).eq("id",pay.id);await admin.from("user_subscriptions").update({status:"cancelled",updated_at:new Date().toISOString()}).eq("id",sub.id);return res({error:"PesaJet payment request failed. Please try again.",details:String(e?.message||e)},502);}
  }
+ if(b.action==="poll_payment"){
+  const id=String(b.payment_id||""),key=env("PESAJET_API_KEY");if(!id||!key)return res({error:"Payment id or PesaJet key missing"},400);
+  const {data:pay,error}=await admin.from("subscription_payments").select("*").eq("id",id).eq("user_id",user.id).maybeSingle();if(error||!pay)return res({error:"Payment not found"},404);
+  if(pay.status==="completed")return res({status:"COMPLETED",already_settled:true});
+  if(!pay.provider_transaction_id)return res({status:pay.status,message:"Payment request is still initializing"});
+  try{const jet=new PesaJet({apiKey:key});const txn=await jet.payments.get(pay.provider_transaction_id);const state=String(txn.status||"PENDING").toUpperCase();
+    if(["COMPLETED","SUCCESS"].includes(state)){const payload={...txn,event:"payment.completed",status:"COMPLETED",amount:pay.amount,currency:pay.currency,reference:pay.reference};const {data:done,error:rpc}=await admin.rpc("complete_pesajet_subscription_payment",{p_reference:pay.reference,p_transaction_id:String(txn.transactionId||pay.provider_transaction_id),p_payload:payload});if(rpc||!done?.ok)return res({error:"Payment verification/settlement failed"},400);return res({status:"COMPLETED",settled:true});}
+    if(["FAILED","EXPIRED","CANCELLED"].includes(state)){const paymentStatus=state==="EXPIRED"?"expired":"failed";await admin.from("subscription_payments").update({status:paymentStatus,provider_response:txn,updated_at:new Date().toISOString()}).eq("id",pay.id).neq("status","completed");await admin.from("user_subscriptions").update({status:"cancelled",updated_at:new Date().toISOString()}).eq("id",pay.subscription_id).eq("status","pending");return res({status:state});}
+    await admin.from("subscription_payments").update({status:"processing",provider_response:txn,updated_at:new Date().toISOString()}).eq("id",pay.id).neq("status","completed");return res({status:state,message:"Payment is not complete yet"});
+  }catch(e){return res({error:"Could not query PesaJet transaction",details:String(e?.message||e)},502);}
+ }
  return res({error:"Unknown action"},400);
 });
