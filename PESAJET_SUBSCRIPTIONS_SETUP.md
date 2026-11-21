@@ -22,6 +22,7 @@ This feature supports **Individual** and **Business/Team** plans. Master Super A
 4. Add these Edge Function secrets in Supabase (do not place them in frontend files or commit them):
    - `PESAJET_API_KEY` — PesaJet Pay merchant API key
    - `PESAJET_WEBHOOK_SECRET` — webhook signing secret from the PesaJet dashboard
+   - `PESAJET_BASE_URL` — explicit API base URL provided by PesaJet for your sandbox or live account. The checkout service requires it to avoid defaulting silently to production.
 5. Set up the webhook URL in PesaJet to:
    ```
    <YOUR_SUPABASE_URL>/functions/v1/subscription-webhook
