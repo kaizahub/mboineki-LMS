@@ -54,7 +54,7 @@
   const DEFAULT_ADMIN_PERMISSIONS = Object.fromEntries(
     PERMISSIONS.map(([key]) => [key, [
       "viewDashboard", "viewCurriculum", "viewLessons", "admit_learners",
-      "manage_learners", "grant_content_access", "changePassword", "viewNotifications"
+      "manage_learners", "grant_content_access", "manage_activity_logs", "changePassword", "viewNotifications"
     ].includes(key)])
   );
 
