@@ -11,6 +11,8 @@ test("subscription billing UI is wired and Google Pay stub is removed",()=>{
  assert.match(ui,/Plans & Billing/);
  assert.match(ui,/Subscription Pricing/);
  assert.match(ui,/plan_type/);
+ assert.match(ui,/extra_seat_price/);
+ assert.match(ui,/billSeatPreview/);
 });
 test("Master Super Admin is required for plan management",()=>{
  const edge=read("supabase/functions/subscription-service/index.ts");
