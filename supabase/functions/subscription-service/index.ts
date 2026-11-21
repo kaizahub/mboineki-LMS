@@ -37,13 +37,11 @@ Deno.serve(async req=>{
   if(!features.length||features.length>100||features.some(k=>!ACCESS_CODE_FEATURE_KEYS.has(k)))return res({error:"Select valid LMS features from the feature catalogue"},400);
   const targetId=String(b.target_user_id||"").trim();if(!targetId)return res({error:"Choose the registered account receiving this code"},400);
   const {data:target,error:targetError}=await admin.from("profiles").select("id,email,name,status").eq("id",targetId).maybeSingle();if(targetError||!target||String(target.status||"ACTIVE").toUpperCase()!=="ACTIVE")return res({error:"Selected recipient account is missing or inactive"},400);
-  const paymentMethod=String(b.payment_method||"").trim().toUpperCase();if(!["PESAJET","DIRECT_MASTER_ADMIN"].includes(paymentMethod))return res({error:"Select PesaJet or Direct payment to Master Super Admin"},400);
-  const amountPaid=Number(b.amount_paid);if(!Number.isInteger(amountPaid)||amountPaid<1)return res({error:"Enter a valid amount paid in UGX"},400);
   const reason=String(b.reason||"").trim().slice(0,500);if(!reason)return res({error:"Payment reference/note is required"},400);
   const duration=Number(b.access_duration_days||30);if(!Number.isInteger(duration)||duration<1||duration>3650)return res({error:"Access period must be 1–3650 days"},400);
   const redemptionWindow=Number(b.redemption_window_days||30);if(!Number.isInteger(redemptionWindow)||redemptionWindow<1||redemptionWindow>90)return res({error:"Code redemption deadline must be 1–90 days"},400);
   const code=newAccessCode(),hash=await hashAccessCode(code),expires=new Date(Date.now()+redemptionWindow*86400000).toISOString();
-  const {data,error}=await admin.from("subscription_access_code_tokens").insert({token_hash:hash,feature_keys:features,reason,created_by:user.id,expires_at:expires,intended_user_id:target.id,access_duration_days:duration,payment_method:paymentMethod,amount_paid:amountPaid}).select("id,feature_keys,expires_at,created_at,intended_user_id,access_duration_days,payment_method,amount_paid,reason").single();
+  const {data,error}=await admin.from("subscription_access_code_tokens").insert({token_hash:hash,feature_keys:features,reason,created_by:user.id,expires_at:expires,intended_user_id:target.id,access_duration_days:duration,payment_method:paymentMethod,amount_paid:amountPaid}).select("id,feature_keys,expires_at,created_at,intended_user_id,access_duration_days,reason").single();
   if(error)return res({error:"Access code issuance failed. Apply the account-binding migration first.",details:error.message},400);
   return res({access_code:code,token:data,target:{id:target.id,email:target.email,name:target.name},notice:"Single-use code created and bound to the selected account. Share it only with that user."});
  }
