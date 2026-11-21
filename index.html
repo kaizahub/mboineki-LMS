@@ -759,6 +759,16 @@ Back to sign in
   style="margin-top:15px;display:block"
 ></small>
 
+<button
+  id="profileRetryButton"
+  type="button"
+  class="btn primary hidden"
+  style="width:100%;margin-top:12px"
+  onclick="retryProfileLoad()"
+>
+Retry profile connection
+</button>
+
 </div>
 </section>
 
@@ -1007,10 +1017,34 @@ const CONFIG = {
    SUPABASE
 ========================================================= */
 
+// Retry only idempotent reads when the browser encounters transient DNS,
+// connection, or upstream gateway failures. Never automatically replay writes.
+async function supabaseReadFetch(input, init = {}) {
+  const method = String(init.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+    return window.fetch(input, init);
+  }
+
+  const maxAttempts = 3;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      const response = await window.fetch(input, init);
+      if (![502, 503, 504].includes(response.status) || attempt === maxAttempts - 1) {
+        return response;
+      }
+    } catch (error) {
+      if (error?.name === "AbortError" || attempt === maxAttempts - 1) throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 300 * (2 ** attempt)));
+  }
+  throw new Error("Supabase read request failed after retries.");
+}
+
 const sb =
   window.supabase.createClient(
     CONFIG.SUPABASE_URL,
-    CONFIG.SUPABASE_ANON_KEY
+    CONFIG.SUPABASE_ANON_KEY,
+    { global: { fetch: supabaseReadFetch } }
   );
 
 
@@ -1657,11 +1691,48 @@ function showSignedOutGate(){
 
   clearPrivateSessionState();
 
+  $("profileRetryButton")?.classList.add("hidden");
   $("app")?.classList.add("hidden");
   $("auth")?.classList.remove("hidden");
 
   showAuth("login");
 
+}
+
+function showProfileRetryGate(message) {
+  $("app")?.classList.add("hidden");
+  $("auth")?.classList.remove("hidden");
+  showAuth("login");
+  const note = $("modeNote");
+  if (note) note.textContent = message;
+  $("profileRetryButton")?.classList.remove("hidden");
+}
+
+async function retryProfileLoad() {
+  const button = $("profileRetryButton");
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Checking connection…";
+  }
+  try {
+    const { data, error } = await sb.auth.getSession();
+    if (error) throw error;
+    const session = data?.session;
+    if (!session?.user) {
+      showSignedOutGate();
+      toast("Your session has expired. Please sign in again.", "err");
+      return;
+    }
+    await completeSignIn(session.user);
+  } catch (error) {
+    console.error("Profile retry failed:", error);
+    toast("Supabase is still unreachable. Check your internet connection and try again.", "err");
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Retry profile connection";
+    }
+  }
 }
 
 /* =========================================================
@@ -1718,8 +1789,9 @@ async function init(){
 
     await completeSignIn(session.user);
 
-    // A session without a valid LMS profile must never reveal the workspace.
-    if(!state.profile){
+    // A failed profile read keeps the authenticated session and exposes retry;
+    // only a confirmed missing/invalid profile is signed out by completeSignIn.
+    if(!state.profile && !state.authUser){
       showSignedOutGate();
     }
 
@@ -1840,17 +1912,26 @@ async function completeSignIn(
     authUser;
 
 
-  let profile =
-    await loadProfile(
-      authUser.id
+  let profile = null;
+  try {
+    profile = await loadProfile(authUser.id);
+  } catch (error) {
+    // A transient network/DNS failure is not proof that the account is invalid.
+    // Preserve the Supabase session and let the user retry profile loading.
+    console.error("Profile lookup failed; keeping the authenticated session:", error);
+    showProfileRetryGate(
+      "Your sign-in is valid, but the profile service is temporarily unavailable. Check your connection and retry. You will not be signed out."
     );
+    toast("Could not load your LMS profile because Supabase could not be reached. Your session has been preserved.", "err");
+    return false;
+  }
 
   if(!profile){
-
     await sb.auth.signOut();
-
-    return;
-
+    state.authUser = null;
+    state.profile = null;
+    toast("Your authenticated account has no LMS profile. Ask an administrator to repair the account.", "err");
+    return false;
   }
 
 
@@ -1868,7 +1949,7 @@ async function completeSignIn(
     state.profile = null;
     showSignedOutGate();
     toast("The Master Super Admin profile is not correctly configured. Ask the database administrator to verify its platform_role, role and status.", "err");
-    return;
+    return false;
   }
 
   if (isMasterAdmin) toast("Master Super Admin account verified.");
@@ -1879,7 +1960,7 @@ async function completeSignIn(
     await sb.auth.signOut();
     showSignedOutGate();
     toast("Your email is confirmed, but your learner account is still awaiting approval from your school administrator. You can sign in after your school approves the account.", "err");
-    return;
+    return false;
   }
 
   if (["DISABLED", "SUSPENDED"].includes(accountStatus)) {
@@ -1893,7 +1974,7 @@ async function completeSignIn(
         : "Your account has been disabled by an administrator.",
       "err"
     );
-    return;
+    return false;
   }
 
 
@@ -1902,11 +1983,14 @@ async function completeSignIn(
 
   if (authUser.user_metadata?.must_change_password === true) {
     openRequiredPasswordChangeModal();
-    return;
+    $("profileRetryButton")?.classList.add("hidden");
+    return true;
   }
 
   await loadDataFromCloud();
   bootUI();
+  $("profileRetryButton")?.classList.add("hidden");
+  return true;
 
 }
 
@@ -1945,23 +2029,15 @@ async function loadProfile(
 
 
   if(error){
-
-    dbError(
-      error,
-      "Loading user profile"
-    );
-
-    return null;
-
+    const profileError = new Error(error.message || "Unable to load the user profile.");
+    profileError.name = "ProfileLoadError";
+    profileError.code = error.code || "PROFILE_LOAD_FAILED";
+    profileError.cause = error;
+    throw profileError;
   }
 
 
   if(!data){
-
-    toast(
-      "Your authenticated account does not have an LMS profile. Ask an administrator to repair the account.",
-      "err"
-    );
 
     return null;
 
