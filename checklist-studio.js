@@ -23,13 +23,13 @@
       .cs-item{display:flex;gap:10px;align-items:flex-start;padding:10px;border-bottom:1px solid var(--line)}
       .cs-item input[type=checkbox]{width:18px;height:18px;margin-top:2px}.cs-item label{flex:1;margin:0;color:var(--text)}
       .cs-muted{color:var(--muted);font-size:12px;line-height:1.6}.cs-textarea{width:100%;min-height:180px;white-space:pre-wrap}
-      .cs-actions{display:flex;gap:8px;flex-wrap:wrap}.cs-table-wrap{overflow:auto}.cs-table{width:100%;border-collapse:collapse;min-width:500px}
+      .cs-actions{display:flex;gap:8px;flex-wrap:wrap}.cs-report{background:#fff;color:#111;font-family:Arial,sans-serif;padding:24px;max-width:900px;margin:auto}.cs-report table{width:100%;border-collapse:collapse}.cs-report th,.cs-report td{border:1px solid #222;padding:7px;text-align:left}.cs-report .logo{max-width:180px;max-height:90px;object-fit:contain}@media print{body *{visibility:hidden!important}#csPrintArea,#csPrintArea *{visibility:visible!important}#csPrintArea{position:absolute;left:0;top:0;width:100%;background:#fff!important;color:#111!important}}.cs-table-wrap{overflow:auto}.cs-table{width:100%;border-collapse:collapse;min-width:500px}
       .cs-table td,.cs-table th{border:1px solid var(--line);padding:8px;text-align:left}.cs-table th{background:var(--surface3)}
       @media(max-width:640px){.cs-panel{padding:10px}.cs-actions button{flex:1}}
     `;document.head.appendChild(s);
   }
   function readStore(key){try{const v=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(v)?v:[];}catch{return[];}}
-  function parseLines(text){return String(text||"").split(/\r?\n/).map(x=>x.replace(/^\s*(?:[•●▪◦*\-]|\d+[.)])\s*/,"").trim()).filter(x=>x.length>3);}
+  function parseLines(text){return String(text||"").split(/\r?\n/).map(x=>x.replace(/^\s*(?:[•●▪◦*\-]|\d+[.)])\s*/,"").trim()).filter(x=>x.length>3&&!/^(instructions?|directions?|candidate|learner(?:\\s+name)?|student(?:\\s+name)?|name\\s*:|class\\s*:|school\\s*:|subject\\s*:|date\\s*:|duration\\s*:|time allowed|attempt (?:all|any)|answer (?:all|any)|total marks|section [ivx0-9]+|part [ivx0-9]+|checklist title|assessment|end of term)/i.test(x)&&!/^.{0,70}[:：]$/.test(x));}
   async function pdfText(file){
     if(!window.pdfjsLib){
       await new Promise((resolve,reject)=>{
@@ -53,7 +53,7 @@
   function open(){
     if(!api()?.sb||!api()?.state?.profile?.id){toast("Sign in to access Checklist Studio.","err");return;}
     const profile=api().state.profile||{},master=profile.platform_role==="MASTER_SUPER_ADMIN";
-    if(!(master||(window.hasPermission&&window.hasPermission("manage_assessments")))){toast("You need assessment management permission to open Checklist Studio.","err");return;}
+    const teacher=["TEACHER","INSTRUCTOR"].includes(String(profile.role||"").toUpperCase());const granted=window.hasPermission&&window.hasPermission("manage_assessments");if(!(master||teacher||granted)){toast("Checklist Studio is limited to teacher accounts or accounts explicitly granted permission by Master Super Admin.","err");return;}
     styles();
     window.openModalContent(`
       <h2>☑️ Smart Checklist Studio</h2>
@@ -74,14 +74,25 @@
     if(!items.length)return toast("No checklist indicators detected. Add one item per line.","err");
     draft={id:"draft-"+Date.now(),title,subject:$("csSubject")?.value.trim()||"",className:$("csClass")?.value.trim()||"",sourceFile:sourceName,sourceText:source,sections:[{id:"section-1",title:"Checklist Items",indicators:items.map((text,i)=>({id:"indicator-"+(i+1),text}))}]};
     $("csPreview").innerHTML='<div class="cs-panel"><h3>Interactive checklist preview</h3><p class="muted">'+esc(draft.title)+' · '+items.length+' indicators</p><div id="csRunner"></div><div class="cs-actions" style="margin-top:12px"><button type="button" class="btn primary" id="csSaveDraft">Save checklist draft</button><button type="button" class="btn" id="csSaveRecord">Save learner record</button><button type="button" class="btn" id="csCsv">Export record CSV</button><button type="button" class="btn" id="csPrint">Print</button></div><div id="csRecords"></div></div>';
-    renderRunner();$("csSaveDraft")?.addEventListener("click",saveDraft);$("csSaveRecord")?.addEventListener("click",saveRecord);$("csCsv")?.addEventListener("click",exportCsv);$("csPrint")?.addEventListener("click",()=>window.print());renderSavedRecords();
+    renderRunner();$("csSaveDraft")?.addEventListener("click",saveDraft);$("csSaveRecord")?.addEventListener("click",saveRecord);$("csCsv")?.addEventListener("click",exportCsv);$("csPrint")?.addEventListener("click",printCurrentLearner);renderSavedRecords();
   }
   function renderRunner(){
     const root=$("csRunner");if(!root)return;
-    root.innerHTML='<div class="cs-grid"><div><label>Learner name<input id="csLearnerName" placeholder="Learner name"></label></div><div><label>Learner ID<input id="csLearnerId" placeholder="Learner ID"></label></div></div><div class="cs-progress"><span id="csProgressFill" style="width:0%"></span></div><p id="csProgressText" class="cs-muted"></p><div id="csIndicators">'+draft.sections[0].indicators.map(i=>'<div class="cs-item"><input type="checkbox" id="'+esc(i.id)+'"><label for="'+esc(i.id)+'">'+esc(i.text)+'</label></div>').join("")+'</div>';
-    root.querySelectorAll("#csIndicators input").forEach(input=>input.addEventListener("change",updateProgress));updateProgress();
+    root.innerHTML='<div class="cs-grid"><div><label>Learner name<input id="csLearnerName" placeholder="Learner name"></label></div><div><label>Learner ID<input id="csLearnerId" placeholder="Learner ID"></label></div><div><label>UNEB / school logo<input id="csLogo" type="file" accept="image/*"></label><p class="cs-muted">Upload logo to appear on learner reports.</p></div></div><div class="cs-progress"><span id="csProgressFill" style="width:0%"></span></div><p id="csProgressText" class="cs-muted"></p><div id="csIndicators">'+draft.sections[0].indicators.map(i=>'<div class="cs-item"><input type="checkbox" id="'+esc(i.id)+'"><label for="'+esc(i.id)+'">'+esc(i.text)+'</label></div>').join("")+'</div>';
+    root.querySelectorAll("#csIndicators input").forEach(input=>input.addEventListener("change",updateProgress)); $("csLogo")?.addEventListener("change",async e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>2*1024*1024)return toast("Logo must be under 2 MB.","err");const data=await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(file);});localStorage.setItem("mboineki_checklist_logo_v1",data);toast("Logo saved for printing learner reports.","success");});updateProgress();
   }
   function updateProgress(){const items=draft.sections[0].indicators,checked=items.filter(i=>$(i.id)?.checked).length,percent=items.length?Math.round(checked/items.length*100):0;if($("csProgressFill"))$("csProgressFill").style.width=percent+"%";if($("csProgressText"))$("csProgressText").textContent=checked+" / "+items.length+" completed · "+percent+"%";}
+  function buildLearnerReport(record){
+    const logo=localStorage.getItem("mboineki_checklist_logo_v1")||"",items=draft.sections[0].indicators;
+    return '<div class="cs-report">'+(logo?'<div style="text-align:center"><img class="logo" src="'+logo+'"></div>':'')+'<h1 style="text-align:center">LEARNER CHECKLIST MARKED REPORT</h1><h2 style="text-align:center">'+esc(record.title)+'</h2><p><b>Learner:</b> '+esc(record.learner)+' &nbsp; <b>ID:</b> '+esc(record.learnerId||"—")+'</p><p><b>Class:</b> '+esc(record.className||"—")+' &nbsp; <b>Subject:</b> '+esc(record.subject||"—")+' &nbsp; <b>Date:</b> '+esc(new Date(record.createdAt).toLocaleDateString())+'</p><table><thead><tr><th>Scored item</th><th>Mark</th><th>Result</th></tr></thead><tbody>'+items.map(i=>'<tr><td>'+esc(i.text)+'</td><td>'+(record.answers[i.id]||"GS")+'</td><td>'+((record.answers[i.id]||"GS")==="SC"?"1":((record.answers[i.id]||"GS")==="NA"?"N/A":"0"))+'</td></tr>').join("")+'</tbody></table><h2 style="text-align:center">Score: '+record.checked+' / '+record.total+' ('+record.percent+'%)</h2><p>SC = Satisfactory/Correct &nbsp; GS = Gap/Not satisfactory &nbsp; N/A = Not applicable</p><p>Teacher comments: ___________________________________________</p><p>Teacher signature: ___________________________ &nbsp; Date: __________</p></div>';
+  }
+  function printCurrentLearner(){
+    const learner=$("csLearnerName")?.value.trim();if(!learner)return toast("Enter the learner name before printing.","err");
+    const items=draft.sections[0].indicators,answers={};items.forEach(i=>answers[i.id]=!!$(i.id)?.checked);
+    const checked=items.filter(i=>answers[i.id]).length,record={title:draft.title,subject:draft.subject,className:draft.className,learner,learnerId:$("csLearnerId")?.value.trim()||"",answers,checked,total:items.length,percent:items.length?Math.round(checked/items.length*100):0,createdAt:new Date().toISOString()};
+    printLearnerReport(record);
+  }
+  function printLearnerReport(record){const old=$("csPrintArea");if(old)old.remove();const area=document.createElement("div");area.id="csPrintArea";area.innerHTML=buildLearnerReport(record);document.body.appendChild(area);window.print();area.remove();}
   function saveDraft(){const arr=readStore(draftKey);arr.push({...draft,savedAt:new Date().toISOString()});localStorage.setItem(draftKey,JSON.stringify(arr));toast("Draft saved locally on this browser (not synced to LMS).","success");}
   function saveRecord(){
     const learner=$("csLearnerName")?.value.trim(),learnerId=$("csLearnerId")?.value.trim();if(!learner)return toast("Enter learner name before saving.","err");
@@ -95,7 +106,7 @@
   }
   function exportCsv(){const rows=[["Checklist","Subject","Class","Learner","Learner ID","Completed","Total","Percent","Date"],...readStore(recordKey).filter(r=>r.checklistId===draft.id||r.title===draft.title).map(r=>[r.title,r.subject,r.className,r.learner,r.learnerId,r.checked,r.total,r.percent,r.createdAt])];const csv=core().toCsv(rows),blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="checklist-records.csv";a.click();URL.revokeObjectURL(url);}
   window.openChecklistStudio=open;
-  function addButton(){if(!$("roleBadge")||$("checklistStudioButton"))return;const b=document.createElement("button");b.id="checklistStudioButton";b.className="btn";b.type="button";b.textContent="☑️ Checklist Studio";b.addEventListener("click",open);$("roleBadge").parentNode.insertBefore(b,$("roleBadge"));}
+  function addButton(){if(!$("roleBadge")||$("checklistStudioButton"))return;const p=api()?.state?.profile||{},teacher=["TEACHER","INSTRUCTOR"].includes(String(p.role||"").toUpperCase()),master=p.platform_role==="MASTER_SUPER_ADMIN",granted=window.hasPermission&&window.hasPermission("manage_assessments");if(!(teacher||master||granted))return;const b=document.createElement("button");b.id="checklistStudioButton";b.className="btn";b.type="button";b.textContent="☑️ Checklist Studio";b.addEventListener("click",open);$("roleBadge").parentNode.insertBefore(b,$("roleBadge"));}
   const boot=window.bootUI;if(typeof boot==="function")window.bootUI=function(...a){const r=boot.apply(this,a);addButton();return r;};
   document.addEventListener("DOMContentLoaded",addButton,{once:true});
   const apply=window.applyPermissionsToUI;if(typeof apply==="function")window.applyPermissionsToUI=function(...a){const r=apply.apply(this,a);addButton();return r;};
