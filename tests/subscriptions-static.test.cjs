@@ -98,7 +98,7 @@ test("A transient profile lookup failure preserves the authenticated session and
 test("Subscription UI surfaces the Edge Function HTTP response body",()=>{
  const ui=read("subscription-center.js");
  assert.match(ui,/context\.clone\(\)/);
- assert.match(ui,/response\.json\(\)/);
+ assert.match(ui,/response\.text\(\)/);
  assert.match(ui,/Subscription service rejected the request/);
  assert.match(ui,/HTTP /);
 });
