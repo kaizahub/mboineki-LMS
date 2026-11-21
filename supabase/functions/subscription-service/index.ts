@@ -42,6 +42,19 @@ Deno.serve(async req=>{
   const {data,error}=await admin.from("subscription_plans").update({is_published:b.is_published===true,updated_by:user.id,updated_at:new Date().toISOString()}).eq("id",String(b.plan_id||"")).select("id,is_published").single();
   if(error)return res({error:error.message},400);return res({plan:data});
  }
+ if(b.action==="delete_plan"){
+  if(!master)return res({error:"Master Super Admin only"},403);
+  const planId=String(b.plan_id||"").trim();if(!planId)return res({error:"Plan ID required"},400);
+  const {count:subscriptionCount,error:subscriptionError}=await admin.from("user_subscriptions").select("id",{count:"exact",head:true}).eq("plan_id",planId);
+  if(subscriptionError)return res({error:"Unable to verify plan subscription history."},500);
+  const {count:paymentCount,error:paymentError}=await admin.from("subscription_payments").select("id",{count:"exact",head:true}).eq("plan_id",planId);
+  if(paymentError)return res({error:"Unable to verify plan payment history."},500);
+  if((subscriptionCount||0)>0||(paymentCount||0)>0)return res({error:"This plan has subscription or payment history and cannot be permanently deleted. Unpublish it to stop new purchases while preserving financial records."},409);
+  const {data,error}=await admin.from("subscription_plans").delete().eq("id",planId).select("id").maybeSingle();
+  if(error)return res({error:"Plan could not be deleted. "+error.message},400);
+  if(!data)return res({error:"Plan not found."},404);
+  return res({deleted:true,plan_id:data.id});
+ }
  if(b.action==="my_subscriptions"){
   const {data:individual,error:ie}=await admin.from("user_subscriptions").select("*,subscription_plans(*)").eq("user_id",user.id).order("created_at",{ascending:false}).limit(10);if(ie)return res({error:ie.message},400);
   const {data:orgs,error:oe}=await admin.from("subscription_organization_members").select("organization_id,member_role,subscription_organizations(id,name,owner_id)").eq("user_id",user.id);if(oe)return res({error:oe.message},400);
