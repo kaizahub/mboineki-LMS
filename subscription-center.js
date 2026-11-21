@@ -8,11 +8,115 @@ function injectStyle(){if(document.getElementById("mblBillingStyle"))return;cons
 function modal(title){injectStyle();let ov=document.getElementById("mblBillingOverlay");if(ov)ov.remove();ov=document.createElement("div");ov.id="mblBillingOverlay";ov.innerHTML="<section><header style='display:flex;justify-content:space-between;gap:10px;align-items:center'><div><h2 style='margin:0'>"+esc(title)+"</h2><small>Powered by PesaJet Mobile Money</small></div><button class='btn' id='billClose'>Close</button></header><div id='billContent'></div></section>";document.body.appendChild(ov);ov.querySelector("#billClose").onclick=()=>ov.remove();ov.addEventListener("click",e=>{if(e.target===ov)ov.remove()});return ov.querySelector("#billContent")}
 async function customerPortal(){if(!getClient()||!getProfile())return;const body=modal("Plans & Billing");body.innerHTML="Loading plans and subscription history…";try{const pair=await Promise.all([api("list_plans"),api("my_subscriptions")]);const result=pair[0],mine=pair[1],ind=result.plans.filter(p=>p.plan_type==="individual"),biz=result.plans.filter(p=>p.plan_type==="business");body.innerHTML="<div id='billMessage'></div><h2>Individual plans</h2><div class='bill-grid' id='billIndividuals'></div><h2>Business & teams</h2><div class='bill-grid' id='billBusiness'></div><h2>Your subscriptions</h2><div id='billSubs'></div><h2>Payment history</h2><div id='billPayments'></div>";function cards(items,selector,type){const host=body.querySelector(selector);host.innerHTML=items.map(p=>"<article class='bill-card'><h3>"+esc(p.plan_name)+"</h3><div class='bill-muted'>"+esc(p.billing_cycle)+" · "+esc(p.currency)+"</div><div class='bill-price'>"+money(p.price,p.currency)+"</div><p>"+esc(p.description||"")+"</p><div class='bill-muted'>"+(type==="business"?p.included_seats+" seats included · extra seat "+money(p.extra_seat_price,p.currency):"Single personal account")+"</div><p>"+esc((p.feature_keys||[]).join(", "))+"</p><button class='btn primary' data-pid='"+esc(p.id)+"'>Select plan</button></article>").join("")||"<p>No published plans.</p>";host.querySelectorAll("[data-pid]").forEach(b=>b.onclick=()=>checkoutForm(body,items.find(p=>p.id===b.dataset.pid),type))}cards(ind,"#billIndividuals","individual");cards(biz,"#billBusiness","business");const subscriptions=[...(mine.individual||[]),...(mine.businessSubscriptions||[])];body.querySelector("#billSubs").innerHTML=subscriptions.length?subscriptions.map(s=>"<div class='bill-planrow'><div><strong>"+esc(s.subscription_plans?.plan_name||"Plan")+"</strong><div class='bill-muted'>"+esc(s.status)+" · "+esc(s.currency)+" · seats "+esc(s.seat_count)+" · "+(s.period_end?"ends "+new Date(s.period_end).toLocaleDateString():"awaiting activation")+"</div></div><strong>"+money(s.total_amount,s.currency)+"</strong></div>").join(""):"<p>No subscriptions yet.</p>";body.querySelector("#billPayments").innerHTML=(mine.payments||[]).length?mine.payments.map(p=>"<div class='bill-planrow'><div><strong>"+esc(p.reference)+"</strong><div class='bill-muted'>"+esc(p.status)+" · "+(p.created_at?new Date(p.created_at).toLocaleString():"")+"</div></div><strong>"+money(p.amount,p.currency)+"</strong></div>").join(""):"<p>No payments recorded.</p>"}catch(e){body.innerHTML="<div class='bill-error'>"+esc(e.message)+"</div>"}}function checkoutForm(body,plan,type){const old=body.querySelector("#billCheckout");if(old)old.remove();const f=document.createElement("form");f.id="billCheckout";f.className="bill-card";f.style.marginTop="16px";f.innerHTML="<h2>Checkout — "+esc(plan.plan_name)+"</h2><p>Price: <strong>"+money(plan.price,plan.currency)+"</strong> per "+esc(plan.billing_cycle)+"</p>"+(type==="business"?"<label>Business or team name<input name='org' required maxlength='120'></label><label>Seats (minimum "+plan.included_seats+")<input name='seats' type='number' min='"+plan.included_seats+"' max='10000' value='"+plan.included_seats+"' required></label>":"")+(plan.price>0?"<label>Mobile money phone<input name='phone' placeholder='0772123456 or +256772123456' required></label><label>Network<select name='provider'><option value='mtn'>MTN MoMo</option><option value='airtel'>Airtel Money</option></select></label>":"")+"<div id='billCheckoutNotice'></div><button class='btn primary' type='submit'>"+(plan.price>0?"Pay via PesaJet":"Activate plan")+"</button> <button class='btn' type='button' id='billCancel'>Cancel</button>";body.appendChild(f);if(type==="business"){const seatsField=f.querySelector("[name=seats]"),preview=document.createElement("div");preview.id="billSeatPreview";preview.className="bill-msg";f.querySelector("#billCheckoutNotice").before(preview);const refreshTotal=()=>{const count=Math.max(plan.included_seats,Number(seatsField.value||plan.included_seats)),extras=Math.max(0,count-plan.included_seats),total=Number(plan.price)+extras*Number(plan.extra_seat_price);preview.textContent="Total due: "+money(total,plan.currency)+" ("+extras+" additional seat"+(extras===1?"":"s")+")"};seatsField.addEventListener("input",refreshTotal);refreshTotal();}f.querySelector("#billCancel").onclick=()=>f.remove();f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector("button[type=submit]"),notice=f.querySelector("#billCheckoutNotice");b.disabled=true;b.textContent="Sending payment request…";try{const data={plan_id:plan.id,subscriber_type:type};if(plan.price>0){data.phone_number=f.phone.value;data.mobile_provider=f.provider.value;}if(type==="business"){data.organization_name=f.org.value;data.seat_count=Number(f.seats.value)}const result=await api("checkout",data);notice.innerHTML="<div class='bill-msg'>"+esc(result.message||"Payment initiated.")+(result.payment?"<br>Payment reference: "+esc(result.payment.reference):"")+"</div>"+(result.payment?"<button type='button' class='btn' id='billStatusCheck'>Check status</button>":"");b.textContent="Request sent";if(result.payment){const check=notice.querySelector("#billStatusCheck");check.onclick=async()=>{check.disabled=true;check.textContent="Checking…";try{const status=await api("poll_payment",{payment_id:result.payment.id});check.textContent="Status: "+status.status;notice.insertAdjacentHTML("beforeend","<div class='bill-msg'>"+esc(status.status)+(status.settled?" — subscription activated":" — waiting for payment confirmation")+"</div>");if(!status.settled)check.disabled=false}catch(err){notice.insertAdjacentHTML("beforeend","<div class='bill-error'>"+esc(err.message)+"</div>");check.disabled=false;check.textContent="Check status"}}} }catch(err){notice.innerHTML="<div class='bill-error'>"+esc(err.message)+"</div>";b.disabled=false;b.textContent="Try again"}}}
 const PLAN_FEATURE_GROUPS=[
- {name:'Core learning experience',items:[['learner_dashboard','Learner dashboard','Personal learning workspace and progress overview.'],['curriculum_browser','Curriculum browser','Browse education levels, classes and subjects.'],['lesson_library','Lesson library','Access published lessons and learning content.'],['premium_lessons','Premium lessons','Access premium or paid lesson content.'],['lesson_creation','Lesson creation','Create and publish lessons.'],['lesson_management','Lesson management','Edit and manage existing lessons.'],['curriculum_management','Curriculum management','Manage education levels, classes and subjects.']]},
- {name:'Academic and school management',items:[['institution_dashboard','Institution dashboard','Institution-level overview and management workspace.'],['learner_management','Learner management','Manage learner profiles and enrolment.'],['staff_management','Staff management','Manage teachers, tutors and staff accounts.'],['class_management','Class management','Create and manage classes.'],['subject_management','Subject management','Organise subjects and class allocations.'],['attendance_management','Attendance management','Record and monitor learner attendance.'],['academic_centre','Academic Centre','Academic records, resources and institutional workflows.'],['academic_checklist_studio','Academic Checklist Studio','Create and manage academic checklists and scoring.'],['learning_hubs','School Learning Hubs','Manage school learning hubs and shared resources.']]},
- {name:'Assessment and reporting',items:[['assignment_management','Assignments','Create, distribute and manage assignments.'],['assessment_management','Assessments','Create and manage assessments and examinations.'],['marks_management','Marks and results','Record and manage learner marks.'],['assessment_rubrics','Assessment rubrics','Use structured marking guides and rubrics.'],['academic_analytics','Academic analytics','Analyse learner and class performance.'],['learner_reports','Learner reports','Generate individual learner reports.'],['institutional_reports','Institutional reports','Generate institution-level academic reports.']]},
- {name:'Virtual classroom and collaboration',items:[['live_studio','Live Studio','Access the virtual classroom.'],['classroom_camera','Classroom camera','Enable camera participation in live sessions.'],['classroom_microphone','Classroom microphone','Enable microphone participation in live sessions.'],['screen_sharing','Screen sharing','Share screens during live sessions.'],['classroom_chat','Classroom chat','Send and receive classroom messages.'],['interactive_whiteboard','Interactive whiteboard','Use the collaborative classroom whiteboard.']]},
- {name:'Learning resources and specialist tools',items:[['learning_resources','Learning resources','Upload, organise and share learning materials.'],['course_content_explorer','Course content explorer','Explore structured course content.'],['media_uploads','Media uploads','Upload and use supported learning media.'],['academic_studio','Academic Studio','Access the Academic Studio workspace.'],['graphing_tools','Graphing tools','Use graph plotting and related tools.'],['geometry_tools','Geometry tools','Use geometry and construction tools.']]}
+ {name:'Core learning experience',items:[
+  ['learner_dashboard','Learner dashboard','Personal learning workspace, progress overview and learning activity.'],
+  ['institution_dashboard','Institution dashboard','School-level overview, performance indicators, activity and management shortcuts.'],
+  ['curriculum_browser','Curriculum browser','Browse education levels, programmes, classes, subjects and curriculum structures.'],
+  ['course_content_explorer','Course content explorer','Explore structured courses, programmes, departments, study levels and lesson content.'],
+  ['lesson_library','Lesson library','Access published lessons and learning content.'],
+  ['premium_lessons','Premium lessons','Access premium, restricted or paid lesson content when granted.'],
+  ['lesson_creation','Lesson creation','Create and publish lessons with learning content and resources.'],
+  ['lesson_management','Lesson management','Edit, organise, publish and manage existing lessons.'],
+  ['curriculum_management','Curriculum management','Manage education levels, programmes, classes, subjects and curriculum structures.'],
+  ['subject_hierarchy','Subject hierarchy','Organise subjects, topics, subtopics and linked curriculum content.'],
+  ['learning_experience','Learning Experience workspace','Use the school-scoped learning activity, collaboration and academic events workspace.'],
+  ['learner_progress_tracking','Learner progress tracking','Track activity completion, submissions, feedback and learner progress.']
+ ]},
+ {name:'Institution and school management',items:[
+  ['learner_management','Learner management','Manage learner profiles, enrolment, learner records and school membership.'],
+  ['staff_management','Staff management','Manage teachers, tutors and other staff accounts.'],
+  ['class_management','Class management','Create and manage classes and class membership.'],
+  ['subject_management','Subject management','Organise subjects, class allocations and academic assignments.'],
+  ['school_account_management','School account administration','Create and manage school user accounts and account status within the institution.'],
+  ['role_permissions','Roles and permissions','Configure authorised staff capabilities and role-based access within the school.'],
+  ['attendance_management','Attendance management','Record and monitor learner attendance.'],
+  ['institution_profile','Institution profile and branding','Manage school profile information, identity and uploaded school logo.'],
+  ['institution_website_cms','Institution website and pages','Create, edit, publish and manage public institution website pages and page content.'],
+  ['institution_public_pages','Public institution pages','Publish institution information pages for public visitors.'],
+  ['school_dashboard_customisation','School dashboard customisation','Configure the school dashboard, welcome content and institutional shortcuts.'],
+  ['institutional_audit_activity','Institution activity and audit history','Review available management activity and administrative audit records.']
+ ]},
+ {name:'Academic administration and curriculum delivery',items:[
+  ['academic_centre','Academic Centre','Access academic records, academic programmes, resources and institutional workflows.'],
+  ['academic_calendar','Academic calendar and terms','Create, publish, receive and manage academic terms and calendar information.'],
+  ['academic_weeks','Academic weeks and weekly learning','Organise academic terms into weeks and manage weekly learning activities.'],
+  ['weekly_learning_content','Weekly learning content','Create and manage structured weekly learning items and resources.'],
+  ['academic_checklist_studio','Academic Checklist Studio','Create, edit and manage academic checklists, observation records and scoring documents.'],
+  ['checklist_templates','Checklist and assessment templates','Create, save, load and reuse checklist and assessment templates.'],
+  ['checklist_scoring','Checklist scoring and grade rules','Score indicators, apply grade rules and calculate learner results.'],
+  ['checklist_class_analysis','Checklist class analysis','Analyse class performance, compare learner scores and identify areas for improvement.'],
+  ['checklist_reports_printing','Checklist reports and printing','Generate, print and export learner reports and class summary documents.'],
+  ['academic_subject_registration','Academic subject registration','Register subjects and maintain subject-related academic records.']
+ ]},
+ {name:'Assessment, grading and reporting',items:[
+  ['assignment_management','Assignments','Create, distribute and manage assignments and learner submissions.'],
+  ['assessment_management','Assessments and examinations','Create and manage assessments, examinations and assessment schedules.'],
+  ['online_assessment_delivery','Online assessment delivery','Deliver online assessments and allow learners to submit attempts.'],
+  ['question_authoring','Assessment question authoring','Create and manage assessment questions and answer options.'],
+  ['marks_management','Marks and results','Record, calculate and manage learner marks and subject results.'],
+  ['assessment_rubrics','Assessment rubrics','Create and use structured marking guides and criterion-based rubrics.'],
+  ['assessment_grading','Assessment grading','Review learner attempts, award marks and provide assessment grades.'],
+  ['grade_scales','Grade scales and grading rules','Configure grade scales, grading thresholds and result interpretation.'],
+  ['academic_analytics','Academic analytics','Analyse learner, subject and class performance and identify trends.'],
+  ['learner_reports','Learner reports','Generate individual learner reports and academic performance summaries.'],
+  ['institutional_reports','Institutional reports','Generate institution-level academic and performance reports.'],
+  ['results_export','Results export','Export available academic records, marks and class results.'],
+  ['academic_documents','Academic documents and report generation','Generate and manage supported academic documents and result summaries.'],
+  ['report_signatures','Report signatures and signatories','Configure signatories and apply supported signatures to academic documents.'],
+  ['assessment_resource_uploads','Assessment resource uploads','Attach and manage learning and assessment resources.']
+ ]},
+ {name:'Virtual classroom and collaboration',items:[
+  ['live_studio','Live Studio','Access the virtual classroom for live teaching and learning sessions.'],
+  ['classroom_camera','Classroom camera','Enable camera participation in live sessions.'],
+  ['classroom_microphone','Classroom microphone','Enable microphone participation and audio communication in live sessions.'],
+  ['classroom_audio_controls','Classroom audio controls','Manage speaker output, participant audio and available volume controls.'],
+  ['screen_sharing','Screen sharing','Share screens with participants during live sessions.'],
+  ['classroom_chat','Classroom chat','Send and receive realtime classroom messages.'],
+  ['interactive_whiteboard','Interactive whiteboard','Use the collaborative classroom whiteboard with drawing and annotation tools.'],
+  ['whiteboard_graphing','Whiteboard graphing','Plot mathematical graphs and use graph-related whiteboard tools.'],
+  ['whiteboard_document_editor','Collaborative document editor','Use the shared rich-text/document editing surface in supported classroom sessions.'],
+  ['classroom_resource_sharing','Classroom resource sharing','Upload and present supported documents and media to classroom participants.'],
+  ['classroom_map_sharing','Classroom map and location sharing','Search, display and synchronise map locations during supported classroom sessions.'],
+  ['classroom_participant_management','Classroom participant management','View participants and use available room moderation and learner assignment controls.']
+ ]},
+ {name:'Learning resources, libraries and specialist spaces',items:[
+  ['learning_resources','Learning resources','Upload, organise, review and share school learning materials.'],
+  ['digital_library','Digital library','Access and manage digital library resources and collections.'],
+  ['school_learning_hubs','School Learning Hubs','Access school learning hubs and shared institutional learning spaces.'],
+  ['global_learning_spaces','Global learning spaces','Use centrally managed learning spaces made available to the institution.'],
+  ['local_learning_spaces','Local learning spaces','Create and manage institution-specific learning spaces.'],
+  ['digital_laboratories','Digital laboratories','Access authorised digital laboratories, including specialist subject laboratories.'],
+  ['department_spaces','Departments and learning spaces','Access authorised departments, studios and other learning spaces.'],
+  ['learning_resource_uploads','Learning resource uploads','Upload files and supporting resources to authorised school spaces.'],
+  ['learning_resource_links','Learning resource links','Add and share external learning-resource links.'],
+  ['resource_review_moderation','Resource review and moderation','Review, approve or manage submitted learning resources and links.'],
+  ['media_uploads','Media uploads','Upload and use supported image, audio, video and document media.'],
+  ['academic_studio','Academic Studio','Access the Academic Studio workspace and its available academic tools.'],
+  ['graphing_tools','Graphing tools','Use graph plotting and related mathematical/scientific tools.'],
+  ['geometry_tools','Geometry tools','Use geometry and construction tools.']
+ ]},
+ {name:'Learning activities and learner collaboration',items:[
+  ['activity_pages','Learning activity pages','Create and publish structured learning pages and written content.'],
+  ['activity_files_links','Learning files and links','Share downloadable files and external links as learning activities.'],
+  ['activity_video_audio','Video and audio activities','Use video and audio as learning activity content.'],
+  ['learning_assignments','Learning Experience assignments','Distribute activities, receive learner submissions and review work.'],
+  ['learning_quizzes','Learning quizzes','Use supported objective-question and quiz activity workflows.'],
+  ['learning_discussions','Discussion forums','Create discussion topics and allow learners to post replies.'],
+  ['learning_peer_review','Peer review and feedback','Allow learners to provide structured peer feedback where enabled.'],
+  ['learning_calendar_events','Academic events calendar','Create and view school academic calendar events.'],
+  ['learning_completion_tracking','Activity completion tracking','Track learner activity completion and submission status.'],
+  ['learning_rubrics_feedback','Activity rubrics and feedback','Use activity rubrics and provide educator feedback on submissions.'],
+  ['learning_glossary_choices','Glossary and choice activities','Use glossary and choice activity types in the learning activity catalogue.'],
+  ['learning_database_wiki_workshop','Database, wiki and workshop activity types','Create activities using the available database, wiki and workshop classifications; specialist engines may have separate rollout status.'],
+  ['learning_scorm_external_tools','SCORM and external-tool activity types','Classify SCORM and external-tool activities; full specialist execution or LTI integration is not implied.']
+ ]},
+ {name:'Communication, notifications and platform tools',items:[
+  ['in_app_notifications','In-app notifications','Receive persistent in-app notifications and updates.'],
+  ['notification_composer','Notification management','Compose and send available platform or school notifications to permitted recipients.'],
+  ['profile_settings','Personal profile','View and manage available account profile information.'],
+  ['password_management','Password management','Use supported account password and recovery workflows.'],
+  ['platform_sharing','Share platform link','Share the institution learning platform link with users.']
+ ]}
 ];
 function renderPlanFeatureSelector(selected=[]){
  const host=document.getElementById('billPlanFeatureSelector');if(!host)return;
