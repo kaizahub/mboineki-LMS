@@ -107,10 +107,10 @@
     let overlay=document.getElementById("gccOverlay");
     if(!overlay){
       overlay=document.createElement("div");overlay.id="gccOverlay";overlay.style.cssText="position:fixed;z-index:10000;inset:0;background:#080511eF;display:flex;justify-content:center;align-items:center;padding:12px";
-      overlay.innerHTML='<section style="width:min(1320px,100%);height:min(94vh,100%);overflow:auto;background:var(--surface,#211432);color:var(--text,#f7f9fc);border:1px solid var(--line,#49345f);border-radius:14px;padding:clamp(12px,2vw,24px)"><header style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 style="margin:0">🌐 Global Control Center</h2><p class="muted" style="margin:4px 0">Master Super Admin · Feature availability, granular account powers and institution configuration</p></div><button class="btn" id="gccClose">Close</button></header><nav style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0"><button class="btn primary" data-gcc-tab="features">Feature controls</button><button class="btn" data-gcc-tab="accounts">Manage accounts</button><button class="btn" data-gcc-tab="overview">Overview & guidance</button></nav><div id="gccStatus" class="notice" style="margin-bottom:12px">Changes are available only to Master Super Admin. Feature settings do not bypass institution data isolation.</div><div id="gccContent"></div></section>';
+      overlay.innerHTML='<section style="width:min(1320px,100%);height:min(94vh,100%);overflow:auto;background:var(--surface,#211432);color:var(--text,#f7f9fc);border:1px solid var(--line,#49345f);border-radius:14px;padding:clamp(12px,2vw,24px)"><header style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 style="margin:0">🌐 Global Control Center</h2><p class="muted" style="margin:4px 0">Master Super Admin · Feature availability, granular account powers and institution configuration</p></div><button class="btn" id="gccClose">Close</button></header><nav style="display:flex;gap:8px;flex-wrap:wrap;margin:14px 0"><button class="btn primary" data-gcc-tab="features">Feature controls</button><button class="btn" data-gcc-tab="accounts">Manage accounts</button><button class="btn" data-gcc-tab="activity">Activity history</button><button class="btn" data-gcc-tab="history">History delegation</button><button class="btn" data-gcc-tab="overview">Overview & guidance</button></nav><div id="gccStatus" class="notice" style="margin-bottom:12px">Changes are available only to Master Super Admin. Feature settings do not bypass institution data isolation.</div><div id="gccContent"></div></section>';
       document.body.appendChild(overlay);
       overlay.querySelector("#gccClose").onclick=()=>overlay.remove();
-      overlay.querySelectorAll("[data-gcc-tab]").forEach(btn=>btn.onclick=()=>{overlay.querySelectorAll("[data-gcc-tab]").forEach(b=>b.classList.remove("primary"));btn.classList.add("primary");({features:featuresView,accounts:accountsView,overview:overviewView})[btn.dataset.gccTab]()});
+      overlay.querySelectorAll("[data-gcc-tab]").forEach(btn=>btn.onclick=()=>{overlay.querySelectorAll("[data-gcc-tab]").forEach(b=>b.classList.remove("primary"));btn.classList.add("primary");({features:featuresView,accounts:accountsView,activity:activityHistoryView,history:historyDelegationView,overview:overviewView})[btn.dataset.gccTab]()});
       overlay.addEventListener("click",ev=>{if(ev.target===overlay)overlay.remove()});
     }
     featuresView();
@@ -156,6 +156,89 @@
       content.querySelector("#gccSearch").oninput=e=>render(e.target.value);
       content.querySelector("#gccRefresh").onclick=accountsView;render("");
     }catch(e){content.innerHTML='<p class="danger-text">Account list failed: '+esc(e.message)+'<br>Verify the Edge Function is deployed and Master Super Admin account is active.</p>'}
+  }
+  async function activityHistoryView(){
+    const content=document.getElementById("gccContent");if(!content||!master())return;
+    content.innerHTML='<p>Loading platform activity history…</p>';
+    try{
+      const db=client();
+      const [{data:schools,error:schoolError},{data:rows,error:logError}]=await Promise.all([
+        db.from("schools").select("id,name,status").order("name"),
+        db.from("tenant_audit_logs").select("id,school_id,actor_id,action,target_id,details,created_at").order("created_at",{ascending:false}).limit(100)
+      ]);
+      if(schoolError)throw schoolError;
+      if(logError)throw logError;
+      const available=(schools||[]).filter(s=>String(s.status||"").toUpperCase()!=="DELETED");
+      const schoolName=new Map((schools||[]).map(s=>[s.id,s.name]));
+      content.innerHTML='<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><h3>Management activity history</h3><p class="muted">Review recent platform and school-management events. Clearing removes only entries in the management activity log. A protected clearing-event record is retained separately.</p></div><button class="btn" id="gccActivityRefresh">Refresh</button></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0"><label for="gccActivitySchool">School scope</label><select id="gccActivitySchool" style="min-width:240px;flex:1"><option value="">All schools / platform-wide</option>'+available.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("")+'</select><button class="btn warn" id="gccClearSchool" type="button">Clear selected school</button><button class="btn danger" id="gccClearAll" type="button">Clear all platform history</button></div><p class="small muted" id="gccActivityCount"></p><div id="gccActivityRows" style="max-height:58vh;overflow:auto"></div><p class="small muted">Protected records of clearing operations are retained for accountability. Academic, learner, assessment, financial, subscription, payment and school records are not affected.</p>';
+      const select=content.querySelector("#gccActivitySchool");
+      const list=content.querySelector("#gccActivityRows");
+      const render=()=>{
+        const selected=select.value;
+        const filtered=(rows||[]).filter(row=>!selected||row.school_id===selected);
+        content.querySelector("#gccActivityCount").textContent="Showing "+filtered.length+" of "+(rows||[]).length+" recent management events (maximum 100 loaded).";
+        list.innerHTML=filtered.map(row=>'<article style="border:1px solid var(--line,#49345f);border-radius:9px;padding:10px;margin:7px 0"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>'+esc(row.action||"Management event")+'</strong><small class="muted">'+esc(new Date(row.created_at).toLocaleString())+'</small></div><div class="muted small">'+esc(schoolName.get(row.school_id)||"Platform-level event")+' · Actor: '+esc(row.actor_id||"System")+'</div><div class="small" style="margin-top:5px;overflow-wrap:anywhere">'+esc(JSON.stringify(row.details||{}))+'</div></article>').join("")||'<p class="muted">No activity entries exist for this scope.</p>';
+        content.querySelector("#gccClearSchool").disabled=!selected;
+      };
+      const clear=async schoolId=>{
+        const label=schoolId?(schoolName.get(schoolId)||"selected school"):"all platform";
+        if(!window.confirm("Permanently clear "+label+" management activity history? Only tenant_audit_logs entries in this scope will be removed. All academic, learner, financial, subscription, payment and other LMS records remain untouched. A protected clearing record will be retained."))return;
+        const buttons=[content.querySelector("#gccClearSchool"),content.querySelector("#gccClearAll")];
+        buttons.forEach(b=>b.disabled=true);
+        try{
+          const result=await invoke("clear_management_activity_logs",{school_id:schoolId||null});
+          status("Cleared "+Number(result.deleted_count||0)+" management activity entr"+(Number(result.deleted_count||0)===1?"y.":"ies."),true);
+          await activityHistoryView();
+        }catch(e){
+          status("Could not clear activity history: "+e.message);
+          alert("Activity history was not cleared: "+e.message);
+          buttons.forEach(b=>b.disabled=false);
+        }
+      };
+      select.onchange=render;
+      content.querySelector("#gccActivityRefresh").onclick=activityHistoryView;
+      content.querySelector("#gccClearSchool").onclick=()=>clear(select.value);
+      content.querySelector("#gccClearAll").onclick=()=>clear(null);
+      render();
+    }catch(e){content.innerHTML='<p class="danger-text">Could not load activity history: '+esc(e.message)+'</p>'}
+  }
+  async function historyDelegationView(){
+    const content=document.getElementById("gccContent");if(!content||!master())return;
+    content.innerHTML='<p>Loading school administrator permissions…</p>';
+    try{
+      const {accounts}=await invoke("list_platform_accounts");
+      const admins=(accounts||[]).filter(a=>a.platform_role==="SCHOOL_ADMIN"&&String(a.role||"").toUpperCase()==="ADMIN");
+      content.innerHTML='<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div><h3>History clearing delegation</h3><p class="muted">Grant or revoke permission for individual school administrators. Delegates can clear activity history for their own active institution only. They cannot clear platform-wide history or delegate this permission.</p></div><button class="btn" id="gccHistoryRefresh">Refresh</button></div><div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><input id="gccHistorySearch" placeholder="Search administrator, email or institution" style="flex:1;min-width:220px"><span class="muted" id="gccHistoryCount"></span></div><div id="gccHistoryAdmins" style="max-height:68vh;overflow:auto"></div>';
+      const list=content.querySelector("#gccHistoryAdmins");
+      const render=q=>{
+        const term=String(q||"").trim().toLowerCase();
+        const filtered=admins.filter(a=>[a.name,a.email,a.school_id,a.status].some(v=>String(v||"").toLowerCase().includes(term)));
+        content.querySelector("#gccHistoryCount").textContent=filtered.length+" of "+admins.length+" school administrators";
+        list.innerHTML=filtered.map(a=>{
+          const granted=a.permissions?.manage_activity_logs===true;
+          return '<article style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--line,#49345f);border-radius:9px;padding:12px;margin:7px 0"><div style="flex:1;min-width:220px"><strong>'+esc(a.name||"(Unnamed administrator)")+'</strong><div class="muted small">'+esc(a.email||"No email")+' · '+esc(a.status||"")+'</div><small class="muted">Institution: '+esc(a.school_id||"Not assigned")+'</small><div class="small" style="margin-top:5px;color:'+(granted?"#10b981":"var(--muted,#c2b3d2)")+'">'+(granted?"History clearing is enabled":"History clearing is not delegated")+'</div></div><label style="display:flex;align-items:center;gap:8px;font-weight:600"><input type="checkbox" data-history-delegate="'+esc(a.id)+'" '+(granted?"checked":"")+' '+(String(a.status||"").toUpperCase()==="ACTIVE"?"":"disabled")+'> Allow clearing own school history</label></article>';
+        }).join("")||'<p class="muted">No school administrator accounts match this search.</p>';
+        list.querySelectorAll("[data-history-delegate]").forEach(input=>input.onchange=async()=>{
+          const account=admins.find(a=>a.id===input.dataset.historyDelegate);if(!account)return;
+          input.disabled=true;
+          try{
+            const enabled=input.checked;
+            const result=await invoke("set_platform_account_permissions",{user_id:account.id,permissions:{manage_activity_logs:enabled}});
+            account.permissions=result.permissions||{...(account.permissions||{}),manage_activity_logs:enabled};
+            status((enabled?"Granted":"Revoked")+" history-clearing permission for "+(account.email||account.name)+".",true);
+            render(content.querySelector("#gccHistorySearch").value);
+          }catch(e){
+            input.checked=!input.checked;
+            input.disabled=false;
+            status("Could not update history permission: "+e.message);
+            alert("History permission update failed: "+e.message);
+          }
+        });
+      };
+      content.querySelector("#gccHistorySearch").oninput=e=>render(e.target.value);
+      content.querySelector("#gccHistoryRefresh").onclick=historyDelegationView;
+      render("");
+    }catch(e){content.innerHTML='<p class="danger-text">Could not load administrator permissions: '+esc(e.message)+'</p>'}
   }
   function accountEditor(account){
     if(!master()||!account)return;

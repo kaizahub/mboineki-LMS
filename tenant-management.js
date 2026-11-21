@@ -216,7 +216,7 @@
       if (master() && state.activeSchoolId !== selectedSchoolId) state.activeSchoolId = selectedSchoolId;
       const selectedSchool = schoolMap.get(selectedSchoolId);
       let auditRows = [];
-      if (master() || can("view_reports")) {
+      if (master() || can("view_reports") || can("manage_activity_logs")) {
         let auditQuery = sb.from("tenant_audit_logs")
           .select("id,school_id,action,details,created_at")
           .order("created_at", { ascending: false }).limit(20);
@@ -302,7 +302,7 @@
           </div>
           ${activityClearControls}
           <div class="list" style="max-height:260px;overflow:auto">
-            ${(master() || can("view_reports") ? auditRows.map(row => `<div class="item">
+            ${(master() || can("view_reports") || mayClearActivity ? auditRows.map(row => `<div class="item">
               <div><strong>${escHtml(row.action)}</strong><br>
               <small class="muted">${escHtml(schoolMap.get(row.school_id)?.name || "Platform")} · ${escHtml(new Date(row.created_at).toLocaleString())}</small><br>
               <small class="muted">${escHtml(JSON.stringify(row.details || {}))}</small></div>
