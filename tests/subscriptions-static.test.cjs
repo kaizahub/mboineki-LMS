@@ -35,6 +35,8 @@ test("Webhook verifies HMAC and settlement is idempotent",()=>{
  const migration=read("supabase/migrations/202611210003_individual_business_subscription_billing.sql");
  assert.match(webhook,/verifyHmac/);
  assert.match(webhook,/x-webhook-signature/);
+ assert.match(webhook,/expectedHex/);
+ assert.match(webhook,/actualHex/);
  assert.match(webhook,/complete_pesajet_subscription_payment/);
  assert.match(migration,/reference text not null unique/);
  assert.match(migration,/for update/);
