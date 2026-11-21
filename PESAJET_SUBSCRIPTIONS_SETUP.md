@@ -13,7 +13,11 @@ This feature supports **Individual** and **Business/Team** plans. Master Super A
 ## Supabase setup
 
 1. Open Supabase SQL Editor.
-2. Apply migration: `supabase/migrations/202611210003_individual_business_subscription_billing.sql`.
+2. Apply the subscription migrations in version order:
+   - `supabase/migrations/202611210003_individual_business_subscription_billing.sql`
+   - `supabase/migrations/202611210004_subscription_plan_audiences.sql`
+
+   The second migration adds the `plan_audience` column used by the plan catalogue API. Ensure it is applied before opening **Plans & Billing**. The migration versions must remain unique across the entire `supabase/migrations` directory.
 3. Deploy the Edge Functions:
    ```bash
    supabase functions deploy subscription-service
