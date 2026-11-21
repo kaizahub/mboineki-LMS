@@ -33,7 +33,7 @@ Deno.serve(async req=>{
  }
  if(b.action==="create_access_code"){
   if(!master)return res({error:"Master Super Admin only"},403);
-  const features=Array.isArray(b.feature_keys)?[...new Set(b.feature_keys.map((x:string)=>String(x)) )]:[];
+  const features:string[]=Array.isArray(b.feature_keys)?[...new Set<string>((b.feature_keys as unknown[]).map(x=>String(x)))]:[];
   if(!features.length||features.length>100||features.some(k=>!ACCESS_CODE_FEATURE_KEYS.has(k)))return res({error:"Select valid LMS features from the feature catalogue"},400);
   const targetId=String(b.target_user_id||"").trim();if(!targetId)return res({error:"Choose the registered account receiving this code"},400);
   const {data:target,error:targetError}=await admin.from("profiles").select("id,email,name,status").eq("id",targetId).maybeSingle();if(targetError||!target||String(target.status||"ACTIVE").toUpperCase()!=="ACTIVE")return res({error:"Selected recipient account is missing or inactive"},400);
