@@ -23,11 +23,13 @@ async function api(action,payload={}){
     if(context&&typeof context.clone==="function"){
       const response=context.clone();
       status=status||response.status||0;
-      try{details=await response.json();}
-      catch{
-        try{details=await response.text();}
-        catch{details=null;}
-      }
+      try{
+        const raw=await response.text();
+        if(raw){
+          try{details=JSON.parse(raw);}
+          catch{details=raw;}
+        }
+      }catch{details=null;}
     }
     const serverMessage=typeof details==="string"
       ? details
