@@ -4,6 +4,10 @@ const allowedOrigins=()=>String(Deno.env.get("SUBSCRIPTION_ALLOWED_ORIGINS")||""
 const corsFor=(req:Request)=>{const origin=req.headers.get("Origin")||"";const headers:Record<string,string>={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type, x-supabase-api-version","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Max-Age":"86400","Vary":"Origin"};if(origin&&allowedOrigins().includes(origin))headers["Access-Control-Allow-Origin"]=origin;return headers;};
 const fields="id,plan_key,plan_name,plan_type,plan_audience,billing_cycle,currency,price,included_seats,extra_seat_price,learner_limit,staff_limit,feature_keys,description,is_published,created_at,updated_at";
 const currency=(v:string)=>String(v||"").trim().toUpperCase();
+const ACCESS_CODE_FEATURE_KEYS=new Set<string>(["learner_dashboard","institution_dashboard","curriculum_browser","course_content_explorer","lesson_library","premium_lessons","lesson_creation","lesson_management","curriculum_management","subject_hierarchy","learning_experience","learner_progress_tracking","learner_management","staff_management","class_management","subject_management","school_account_management","role_permissions","attendance_management","institution_profile","institution_website_cms","institution_public_pages","school_dashboard_customisation","institutional_audit_activity","academic_centre","academic_calendar","academic_weeks","weekly_learning_content","academic_checklist_studio","checklist_templates","checklist_scoring","checklist_class_analysis","checklist_reports_printing","academic_subject_registration","assignment_management","assessment_management","online_assessment_delivery","question_authoring","marks_management","assessment_rubrics","assessment_grading","grade_scales","academic_analytics","learner_reports","institutional_reports","results_export","academic_documents","report_signatures","assessment_resource_uploads","live_studio","classroom_camera","classroom_microphone","classroom_audio_controls","screen_sharing","classroom_chat","interactive_whiteboard","whiteboard_graphing","whiteboard_document_editor","classroom_resource_sharing","classroom_map_sharing","classroom_participant_management","learning_resources","digital_library","school_learning_hubs","global_learning_spaces","local_learning_spaces","digital_laboratories","department_spaces","learning_resource_uploads","learning_resource_links","resource_review_moderation","media_uploads","academic_studio","graphing_tools","geometry_tools","activity_pages","activity_files_links","activity_video_audio","learning_assignments","learning_quizzes","learning_discussions","learning_peer_review","learning_calendar_events","learning_completion_tracking","learning_rubrics_feedback","learning_glossary_choices","learning_database_wiki_workshop","learning_scorm_external_tools","in_app_notifications","notification_composer","profile_settings","password_management","platform_sharing"]);
+const hashAccessCode=async(code:string)=>{const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(code));return Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");};
+const newAccessCode=()=>{const bytes=new Uint8Array(24);crypto.getRandomValues(bytes);return "MBL-"+Array.from(bytes).map(x=>x.toString(16).padStart(2,"0")).join("").toUpperCase();};
+
 const phoneFmt=(v:string)=>{let x=String(v||"").replace(/[\s-]/g,"");if(x.startsWith("0"))return "+256"+x.slice(1);if(x.startsWith("256"))return "+"+x;return x;};
 Deno.serve(async req=>{
  const CORS=corsFor(req);
@@ -19,6 +23,26 @@ Deno.serve(async req=>{
  const {data:profile}=await admin.from("profiles").select("id,status,platform_role").eq("id",user.id).maybeSingle();
  if(!profile||String(profile.status||"ACTIVE").toUpperCase()!=="ACTIVE")return res({error:"Active account required"},403);
  const master=String(profile.platform_role||"").toUpperCase()==="MASTER_SUPER_ADMIN";
+ if(b.action==="create_access_code"){
+  if(!master)return res({error:"Master Super Admin only"},403);
+  const features=Array.isArray(b.feature_keys)?[...new Set(b.feature_keys.map((x:string)=>String(x)) )]:[];
+  if(!features.length||features.length>100||features.some(k=>!ACCESS_CODE_FEATURE_KEYS.has(k)))return res({error:"Select valid LMS features from the feature catalogue"},400);
+  const reason=String(b.reason||"").trim().slice(0,500);if(!reason)return res({error:"Reason/payment note is required"},400);
+  const days=Number(b.valid_days||30);if(!Number.isInteger(days)||days<1||days>365)return res({error:"Code validity must be 1–365 days"},400);
+  const code=newAccessCode(),hash=await hashAccessCode(code),expires=new Date(Date.now()+days*86400000).toISOString();
+  const {data,error}=await admin.from("subscription_access_code_tokens").insert({token_hash:hash,feature_keys:features,reason,created_by:user.id,expires_at:expires}).select("id,feature_keys,expires_at,created_at").single();
+  if(error)return res({error:"Access code issuance failed. Ensure the access-code migration is applied.",details:error.message},400);
+  return res({access_code:code,token:data,notice:"Copy and send this code to the client. It is shown only once."});
+ }
+ if(b.action==="redeem_access_code"){
+  const input=String(b.access_code||"").trim().toUpperCase().replace(/\\s/g,"");
+  if(!/^MBL-[A-F0-9]{48}$/.test(input))return res({error:"Enter a valid service access code"},400);
+  const hash=await hashAccessCode(input);
+  const {data,error}=await admin.rpc("redeem_subscription_access_code",{p_token_hash:hash,p_user_id:user.id});
+  if(error)return res({error:error.message||"Code could not be redeemed"},400);
+  const result=Array.isArray(data)?data[0]:data;
+  return res({redeemed:true,grant_id:result?.grant_id,feature_keys:result?.feature_keys,message:"Access code redeemed. Granted services are now linked to your account."});
+ }
  if(b.action==="list_plans"){
   const {data,error}=await admin.from("subscription_plans").select(fields).eq("is_published",true).order("plan_type").order("price");
   if(error)return res({error:error.message},400);return res({plans:data||[]});
