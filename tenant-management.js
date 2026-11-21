@@ -44,7 +44,11 @@
     ["manage_assessments", "Schedule assessments and manage assessment rubrics"],
     ["view_academic_results", "View learner assessment results"],
     ["manage_results", "Grade assessments and generate academic records"],
-    ["manage_signatures", "Manage official digital signatures"]
+    ["manage_signatures", "Manage official digital signatures"],
+    ["manage_checklist_assessments", "Edit saved Checklist Studio assessment templates"],
+    ["delete_checklist_assessments", "Delete saved Checklist Studio assessment templates"],
+    ["edit_checklist_records", "Edit saved Checklist Studio learner records"],
+    ["delete_checklist_records", "Delete saved Checklist Studio learner records"],
   ];
 
   const DEFAULT_ADMIN_PERMISSIONS = Object.fromEntries(
