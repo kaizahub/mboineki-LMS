@@ -1001,9 +1001,6 @@ const CONFIG = {
 
   DEFAULT_TITLE: "Mboineki LMS",
 
-  GOOGLE_PAY_ENVIRONMENT: "PRODUCTION",
-
-  GOOGLE_PAY_MERCHANT_ID: ""
 };
 
 /* =========================================================
@@ -5142,7 +5139,6 @@ async function initiatePurchase(lessonId){
   if(!state.lessons.some(x=>x.id===lessonId))return;
   toast("Online payments are not connected to a verified payment processor yet. This paid lesson remains locked.","err");
 }
-function initGooglePay(){/* Disabled until server-side payment verification is implemented. */}
 async function simulateSuccessfulPurchase(){toast("No payment was verified; no purchase has been recorded.","err");}
 
 
@@ -9162,5 +9158,6 @@ window.MboinekiLMS = { sb, state };
 <script src="checklist-studio-v2-core.js?v=20261120-scoring-core-v1" defer></script>
 <script src="checklist-studio-v2-document.js?v=20261121-uneb-clickable-checklist-6" defer></script>
 <script src="checklist-studio-v2.js?v=20261121-global-master-permissions-1" defer></script>
+<script src="subscription-center.js?v=20261121-pesajet-subscriptions-1" defer></script>
 </body>
 </html>

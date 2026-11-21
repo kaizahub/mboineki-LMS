@@ -9,15 +9,22 @@ verify_jwt = false
 # The function validates the caller session before minting a short-lived LiveKit token.
 verify_jwt = false
 
+[functions.subscription-service]
+# Authenticated caller and Master Super Admin plan edits are validated in the function.
+verify_jwt = false
+
+[functions.subscription-webhook]
+# Public webhook endpoint validates PesaJet HMAC signatures.
+verify_jwt = false
+
 [functions.livekit-moderation]
-# This function validates Supabase bearer sessions and enforces tutor/admin roles itself.
+# The function validates bearer sessions and enforces tutor/admin roles itself.
 verify_jwt = false
 
 [functions.classroom-room-members]
-# This function verifies the caller session and teacher/admin school scope itself.
+# The function verifies caller session and teacher/admin school scope itself.
 verify_jwt = false
 
 [functions.master-data-admin]
-# The function validates the caller with auth.getUser(token) and enforces the MASTER_SUPER_ADMIN role.
-# Disable gateway JWT verification so browser OPTIONS preflight reaches the function's CORS handler.
+# The function validates caller auth and Master Super Admin role itself.
 verify_jwt = false

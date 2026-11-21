@@ -1,0 +1,43 @@
+name: Subscription and PesaJet Validation
+on:
+  pull_request:
+    paths:
+      - "subscription-center.js"
+      - "supabase/functions/subscription-service/**"
+      - "supabase/functions/subscription-webhook/**"
+      - "supabase/migrations/*subscription*"
+      - "supabase/config.toml"
+      - "PESAJET_SUBSCRIPTIONS_SETUP.md"
+      - "tests/subscriptions-static.test.cjs"
+      - "index.html"
+  push:
+    branches:
+      - pesajet-individual-business-subscriptions
+    paths:
+      - "subscription-center.js"
+      - "supabase/functions/subscription-service/**"
+      - "supabase/functions/subscription-webhook/**"
+      - "supabase/migrations/*subscription*"
+      - "supabase/config.toml"
+      - "PESAJET_SUBSCRIPTIONS_SETUP.md"
+      - "tests/subscriptions-static.test.cjs"
+      - "index.html"
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate subscription browser script syntax
+        run: node --check subscription-center.js
+      - name: Run subscription static regression tests
+        run: node --test tests/subscriptions-static.test.cjs
+      - name: Check whitespace
+        run: git diff --check
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check subscription Edge Functions
+        run: deno check --no-config supabase/functions/subscription-service/index.ts supabase/functions/subscription-webhook/index.ts
