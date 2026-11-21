@@ -4,6 +4,16 @@ const fs=require("node:fs");
 const path=require("node:path");
 const root=path.resolve(__dirname,"..");
 const read=p=>fs.readFileSync(path.join(root,p),"utf8");
+test("Subscription service CORS is configurable and not tied to a deployment domain",()=>{
+ const edge=read("supabase/functions/subscription-service/index.ts"),config=read("supabase/config.toml"),setup=read("PESAJET_SUBSCRIPTIONS_SETUP.md");
+ assert.match(edge,/SUBSCRIPTION_ALLOWED_ORIGINS/);
+ assert.match(edge,/allowedOrigins\(\)\.includes\(origin\)/);
+ assert.match(edge,/Access-Control-Max-Age/);
+ assert.match(edge,/status:204/);
+ assert.doesNotMatch(edge,/Access-Control-Allow-Origin.*\*|eschool-lild\.onrender\.com/);
+ assert.match(config,/\[functions\.subscription-service\]/);
+ assert.match(setup,/SUBSCRIPTION_ALLOWED_ORIGINS/);
+});
 test("subscription billing UI is wired and Google Pay stub is removed",()=>{
  const html=read("index.html"),ui=read("subscription-center.js");
  assert.match(html,/subscription-center\.js/);
