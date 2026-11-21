@@ -4,7 +4,7 @@ This feature supports **Individual** and **Business/Team** plans. Master Super A
 
 ## Important: price configuration
 - Plans are entered by the Master Super Admin in the LMS.
-- Currency is a 3-character ISO-style code, e.g. UGX, USD, EUR. The gateway must support the selected currency/payment method before a live charge will succeed. The service forwards the plan currency to PesaJet and does not convert currencies.
+- Currency is a 3-character ISO-style code, e.g. UGX, USD, EUR. The gateway must support the selected currency/payment method before a live charge will succeed. The service forwards the plan currency to PesaJet and does not convert currencies. Confirm supported currency codes with PesaJet; the plan editor validates the three-letter format but cannot query the gateway's account-specific supported-currency list.
 - Individual plans always have one seat. Business plans include a configurable number of seats and can charge for additional seats.
 - Free plans can be created with price 0 and are activated without a payment request.
 - Paid plans remain pending until a valid signed PesaJet webhook arrives or an authenticated server-side payment-status check confirms success.
