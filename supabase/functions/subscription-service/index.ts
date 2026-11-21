@@ -1,12 +1,14 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PesaJet } from "npm:@pesajet/sdk@1.0.3";
-const CORS={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
-const res=(b:unknown,s=200)=>new Response(JSON.stringify(b),{status:s,headers:{...CORS,"Content-Type":"application/json"}});
+const allowedOrigins=()=>String(Deno.env.get("SUBSCRIPTION_ALLOWED_ORIGINS")||"").split(",").map(x=>x.trim()).filter(Boolean);
+const corsFor=(req:Request)=>{const origin=req.headers.get("Origin")||"";const headers:Record<string,string>={"Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Max-Age":"86400","Vary":"Origin"};if(origin&&allowedOrigins().includes(origin))headers["Access-Control-Allow-Origin"]=origin;return headers;};
 const fields="id,plan_key,plan_name,plan_type,billing_cycle,currency,price,included_seats,extra_seat_price,learner_limit,staff_limit,feature_keys,description,is_published,created_at,updated_at";
 const currency=(v:string)=>String(v||"").trim().toUpperCase();
 const phoneFmt=(v:string)=>{let x=String(v||"").replace(/[\s-]/g,"");if(x.startsWith("0"))return "+256"+x.slice(1);if(x.startsWith("256"))return "+"+x;return x;};
 Deno.serve(async req=>{
- if(req.method==="OPTIONS")return new Response("ok",{headers:CORS});
+ const CORS=corsFor(req);
+ const res=(b:unknown,s=200)=>new Response(JSON.stringify(b),{status:s,headers:{...CORS,"Content-Type":"application/json"}});
+ if(req.method==="OPTIONS")return new Response(null,{status:204,headers:CORS});
  if(req.method!=="POST")return res({error:"POST only"},405);
  const env=(k:string)=>Deno.env.get(k)||"";
  if(!env("SUPABASE_URL")||!env("SUPABASE_ANON_KEY")||!env("SUPABASE_SERVICE_ROLE_KEY"))return res({error:"Supabase secrets not configured"},500);
