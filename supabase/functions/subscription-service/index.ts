@@ -1,0 +1,68 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { PesaJet } from "npm:@pesajet/sdk@1.0.3";
+const CORS={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
+const res=(b:unknown,s=200)=>new Response(JSON.stringify(b),{status:s,headers:{...CORS,"Content-Type":"application/json"}});
+const fields="id,plan_key,plan_name,plan_type,billing_cycle,currency,price,included_seats,extra_seat_price,learner_limit,staff_limit,feature_keys,description,is_published,created_at,updated_at";
+const currency=(v:string)=>String(v||"").trim().toUpperCase();
+const phoneFmt=(v:string)=>{let x=String(v||"").replace(/[\s-]/g,"");if(x.startsWith("0"))return "+256"+x.slice(1);if(x.startsWith("256"))return "+"+x;return x;};
+Deno.serve(async req=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:CORS});
+ if(req.method!=="POST")return res({error:"POST only"},405);
+ const env=(k:string)=>Deno.env.get(k)||"";
+ if(!env("SUPABASE_URL")||!env("SUPABASE_ANON_KEY")||!env("SUPABASE_SERVICE_ROLE_KEY"))return res({error:"Supabase secrets not configured"},500);
+ const b=await req.json().catch(()=>null);if(!b?.action)return res({error:"Missing action"},400);
+ const admin=createClient(env("SUPABASE_URL"),env("SUPABASE_SERVICE_ROLE_KEY"),{auth:{persistSession:false}});
+ const userClient=createClient(env("SUPABASE_URL"),env("SUPABASE_ANON_KEY"),{global:{headers:{Authorization:req.headers.get("Authorization")||""}},auth:{persistSession:false}});
+ const {data:{user}}=await userClient.auth.getUser();if(!user)return res({error:"Authentication required"},401);
+ const {data:profile}=await admin.from("profiles").select("id,status,platform_role").eq("id",user.id).maybeSingle();
+ if(!profile||String(profile.status||"ACTIVE").toUpperCase()!=="ACTIVE")return res({error:"Active account required"},403);
+ const master=String(profile.platform_role||"").toUpperCase()==="MASTER_SUPER_ADMIN";
+ if(b.action==="list_plans"){
+  const {data,error}=await admin.from("subscription_plans").select(fields).eq("is_published",true).order("plan_type").order("price");
+  if(error)return res({error:error.message},400);return res({plans:data||[]});
+ }
+ if(b.action==="admin_list_plans"){
+  if(!master)return res({error:"Master Super Admin only"},403);
+  const {data,error}=await admin.from("subscription_plans").select(fields).order("plan_type").order("plan_name");
+  if(error)return res({error:error.message},400);return res({plans:data||[]});
+ }
+ if(b.action==="save_plan"){
+  if(!master)return res({error:"Master Super Admin only"},403);
+  const p=b.plan||{},name=String(p.plan_name||"").trim().slice(0,100),key=String(p.plan_key||"").trim().toLowerCase().replace(/[^a-z0-9_-]/g,"-").slice(0,80),type=p.plan_type,cycle=p.billing_cycle,curr=currency(p.currency),price=Number(p.price),seats=Number(p.included_seats||1),extra=Number(p.extra_seat_price||0);
+  if(!name||!key||!["individual","business"].includes(type)||!["monthly","annual"].includes(cycle)||! /^[A-Z]{3}$/.test(curr)||!Number.isFinite(price)||price<0||!Number.isInteger(seats)||seats<1||!Number.isFinite(extra)||extra<0)return res({error:"Invalid plan details. Currency must be a 3-letter ISO code and all prices/seat counts must be valid."},400);
+  const row={plan_key:key,plan_name:name,plan_type:type,billing_cycle:cycle,currency:curr,price,included_seats:type==="individual"?1:seats,extra_seat_price:type==="individual"?0:extra,learner_limit:p.learner_limit===""||p.learner_limit==null?null:Number(p.learner_limit),staff_limit:p.staff_limit===""||p.staff_limit==null?null:Number(p.staff_limit),feature_keys:Array.isArray(p.feature_keys)?p.feature_keys.slice(0,100):[],description:String(p.description||"").slice(0,1000),is_published:p.is_published===true,updated_by:user.id,updated_at:new Date().toISOString()};
+  if((row.learner_limit!==null&&(!Number.isInteger(row.learner_limit)||row.learner_limit<0))||(row.staff_limit!==null&&(!Number.isInteger(row.staff_limit)||row.staff_limit<0)))return res({error:"Learner/staff limits must be whole nonnegative numbers."},400);
+  if(p.id){const {data,error}=await admin.from("subscription_plans").update(row).eq("id",p.id).select(fields).single();if(error)return res({error:error.message},400);return res({plan:data});}
+  row.created_by=user.id;const {data,error}=await admin.from("subscription_plans").insert(row).select(fields).single();if(error)return res({error:error.message},400);return res({plan:data});
+ }
+ if(b.action==="toggle_plan"){
+  if(!master)return res({error:"Master Super Admin only"},403);
+  const {data,error}=await admin.from("subscription_plans").update({is_published:b.is_published===true,updated_by:user.id,updated_at:new Date().toISOString()}).eq("id",String(b.plan_id||"")).select("id,is_published").single();
+  if(error)return res({error:error.message},400);return res({plan:data});
+ }
+ if(b.action==="my_subscriptions"){
+  const {data:individual,error:ie}=await admin.from("user_subscriptions").select("*,subscription_plans(*)").eq("user_id",user.id).order("created_at",{ascending:false}).limit(10);if(ie)return res({error:ie.message},400);
+  const {data:orgs,error:oe}=await admin.from("subscription_organization_members").select("organization_id,member_role,subscription_organizations(id,name,owner_id)").eq("user_id",user.id);if(oe)return res({error:oe.message},400);
+  const ids=(orgs||[]).map(x=>x.organization_id);let business=[];
+  if(ids.length){const {data,error}=await admin.from("user_subscriptions").select("*,subscription_plans(*)").in("organization_id",ids).order("created_at",{ascending:false}).limit(20);if(error)return res({error:error.message},400);business=data||[];}
+  const {data:payments,error:pe}=await admin.from("subscription_payments").select("id,reference,amount,currency,status,created_at,paid_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);if(pe)return res({error:pe.message},400);
+  return res({individual:individual||[],organizations:orgs||[],businessSubscriptions:business,payments:payments||[]});
+ }
+ if(b.action==="checkout"){
+  const planId=String(b.plan_id||""),type=b.subscriber_type;if(!planId||!["individual","business"].includes(type))return res({error:"Plan and subscriber type required"},400);
+  const {data:plan}=await admin.from("subscription_plans").select(fields).eq("id",planId).eq("is_published",true).maybeSingle();if(!plan||plan.plan_type!==type)return res({error:"Plan unavailable for this subscription type"},404);
+  const seats=type==="individual"?1:Number(b.seat_count||plan.included_seats);if(!Number.isInteger(seats)||seats<plan.included_seats||seats>10000)return res({error:"Seat count must be at least included seats and no more than 10,000"},400);
+  const extras=Math.max(0,seats-plan.included_seats),amount=Number(plan.price)+extras*Number(plan.extra_seat_price);
+  let orgId=null;if(type==="business"){const orgName=String(b.organization_name||"").trim().slice(0,120);if(!orgName)return res({error:"Organization name required"},400);const {data:org,error}=await admin.from("subscription_organizations").insert({name:orgName,owner_id:user.id}).select("id").single();if(error)return res({error:error.message},400);orgId=org.id;const {error:memberError}=await admin.from("subscription_organization_members").insert({organization_id:orgId,user_id:user.id,member_role:"owner"});if(memberError)return res({error:memberError.message},400);}
+  if(amount===0){const start=new Date(),end=new Date(start);if(plan.billing_cycle==="annual")end.setFullYear(end.getFullYear()+1);else end.setMonth(end.getMonth()+1);const {data:sub,error}=await admin.from("user_subscriptions").insert({subscriber_type:type,user_id:type==="individual"?user.id:null,organization_id:orgId,plan_id:plan.id,currency:plan.currency,base_amount:plan.price,seat_count:seats,extra_seats:extras,extra_seat_amount:plan.extra_seat_price,total_amount:amount,status:"active",period_start:start.toISOString(),period_end:end.toISOString()}).select().single();if(error)return res({error:error.message},400);return res({subscription:sub,free_activation:true});}
+  const phone=phoneFmt(b.phone_number),provider=String(b.mobile_provider||"").toLowerCase();if(!/^\+256\d{9}$/.test(phone)||!["mtn","airtel"].includes(provider))return res({error:"Enter a valid Ugandan mobile number and select MTN or Airtel"},400);
+  const key=env("PESAJET_API_KEY");if(!key)return res({error:"PesaJet payment key is not configured. Add PESAJET_API_KEY in Supabase Edge Function secrets."},503);
+  await admin.from("user_subscriptions").update({status:"cancelled",updated_at:new Date().toISOString()}).eq(type==="individual"?"user_id":"organization_id",type==="individual"?user.id:orgId).eq("status","pending");
+  const {data:sub,error:se}=await admin.from("user_subscriptions").insert({subscriber_type:type,user_id:type==="individual"?user.id:null,organization_id:orgId,plan_id:plan.id,currency:plan.currency,base_amount:plan.price,seat_count:seats,extra_seats:extras,extra_seat_amount:plan.extra_seat_price,total_amount:amount,status:"pending"}).select().single();if(se)return res({error:se.message},400);
+  const ref="MBL-"+crypto.randomUUID().replaceAll("-","").slice(0,24).toUpperCase();
+  const {data:pay,error:pe}=await admin.from("subscription_payments").insert({subscription_id:sub.id,user_id:user.id,organization_id:orgId,plan_id:plan.id,reference:ref,amount,currency:plan.currency,phone_number:phone,mobile_provider:provider,status:"pending"}).select().single();if(pe){await admin.from("user_subscriptions").delete().eq("id",sub.id);return res({error:pe.message},400);}
+  try{const pjet=new PesaJet({apiKey:key});const txn=await pjet.payments.create({amount,currency:plan.currency,phoneNumber:phone,provider,reference:ref,description:"Mboineki LMS "+plan.plan_name+" subscription",idempotencyKey:ref,metadata:{paymentId:pay.id,subscriptionId:sub.id,userId:user.id,organizationId:orgId,planId:plan.id}});await admin.from("subscription_payments").update({provider_transaction_id:txn.transactionId,status:String(txn.status||"PENDING").toLowerCase(),provider_response:txn,updated_at:new Date().toISOString()}).eq("id",pay.id);return res({payment:{reference:ref,amount,currency:plan.currency,status:txn.status,transactionId:txn.transactionId},message:"Payment prompt sent. Approve it on your mobile phone."});}
+  catch(e){await admin.from("subscription_payments").update({status:"failed",provider_response:{error:String(e?.message||e)},updated_at:new Date().toISOString()}).eq("id",pay.id);await admin.from("user_subscriptions").update({status:"cancelled",updated_at:new Date().toISOString()}).eq("id",sub.id);return res({error:"PesaJet payment request failed. Please try again.",details:String(e?.message||e)},502);}
+ }
+ return res({error:"Unknown action"},400);
+});
