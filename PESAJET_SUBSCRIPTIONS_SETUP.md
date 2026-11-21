@@ -38,7 +38,7 @@ This feature supports **Individual** and **Business/Team** plans. Master Super A
 
 ## PesaJet integration notes
 
-The integration uses the official `@pesajet/sdk` Node/TypeScript package through Deno's npm support. Payment initiation and status checks are server-side. The frontend never receives merchant API secrets.
+The integration uses the official `@pesajet/sdk` Node/TypeScript package through Deno's npm support. The SDK is initialized with `{ apiKey }` and supplies its own API endpoint; the LMS does not require a separately configured base URL. Payment initiation and status checks are server-side. The frontend never receives merchant API secrets.
 
 The webhook endpoint verifies the `X-Webhook-Signature` HMAC-SHA256 before accepting the event. The settlement RPC validates payment reference, amount, currency and terminal success status, and is idempotent to avoid double activation from repeated callbacks.
 
