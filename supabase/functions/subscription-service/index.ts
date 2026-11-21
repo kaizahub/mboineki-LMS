@@ -23,16 +23,27 @@ Deno.serve(async req=>{
  const {data:profile}=await admin.from("profiles").select("id,status,platform_role").eq("id",user.id).maybeSingle();
  if(!profile||String(profile.status||"ACTIVE").toUpperCase()!=="ACTIVE")return res({error:"Active account required"},403);
  const master=String(profile.platform_role||"").toUpperCase()==="MASTER_SUPER_ADMIN";
+ if(b.action==="list_access_code_users"){
+  if(!master)return res({error:"Master Super Admin only"},403);
+  const users:any[]=[];let page=1;
+  while(page<=20){const {data,error}=await admin.auth.admin.listUsers({page,perPage:1000});if(error)return res({error:"Could not load registered users",details:error.message},400);const batch=data?.users||[];if(!batch.length)break;users.push(...batch);if(batch.length<1000)break;page++;}
+  const ids=users.map(x=>x.id);if(!ids.length)return res({users:[]});
+  const {data:profiles,error}=await admin.from("profiles").select("id,email,name,status,role,platform_role").in("id",ids).order("name");if(error)return res({error:"Could not load account profiles",details:error.message},400);
+  return res({users:(profiles||[]).filter(p=>String(p.status||"ACTIVE").toUpperCase()==="ACTIVE").map(p=>({id:p.id,email:p.email||users.find(u=>u.id===p.id)?.email||"",name:p.name||users.find(u=>u.id===p.id)?.user_metadata?.name||"Unnamed user",role:p.role||"",status:p.status||"ACTIVE"}))});
+ }
  if(b.action==="create_access_code"){
   if(!master)return res({error:"Master Super Admin only"},403);
   const features=Array.isArray(b.feature_keys)?[...new Set(b.feature_keys.map((x:string)=>String(x)) )]:[];
   if(!features.length||features.length>100||features.some(k=>!ACCESS_CODE_FEATURE_KEYS.has(k)))return res({error:"Select valid LMS features from the feature catalogue"},400);
-  const reason=String(b.reason||"").trim().slice(0,500);if(!reason)return res({error:"Reason/payment note is required"},400);
-  const days=Number(b.valid_days||30);if(!Number.isInteger(days)||days<1||days>365)return res({error:"Code validity must be 1–365 days"},400);
-  const code=newAccessCode(),hash=await hashAccessCode(code),expires=new Date(Date.now()+days*86400000).toISOString();
-  const {data,error}=await admin.from("subscription_access_code_tokens").insert({token_hash:hash,feature_keys:features,reason,created_by:user.id,expires_at:expires}).select("id,feature_keys,expires_at,created_at").single();
-  if(error)return res({error:"Access code issuance failed. Ensure the access-code migration is applied.",details:error.message},400);
-  return res({access_code:code,token:data,notice:"Copy and send this code to the client. It is shown only once."});
+  const targetId=String(b.target_user_id||"").trim();if(!targetId)return res({error:"Choose the registered account receiving this code"},400);
+  const {data:target,error:targetError}=await admin.from("profiles").select("id,email,name,status").eq("id",targetId).maybeSingle();if(targetError||!target||String(target.status||"ACTIVE").toUpperCase()!=="ACTIVE")return res({error:"Selected recipient account is missing or inactive"},400);
+  const reason=String(b.reason||"").trim().slice(0,500);if(!reason)return res({error:"Payment/service note is required"},400);
+  const duration=Number(b.access_duration_days||30);if(!Number.isInteger(duration)||duration<1||duration>3650)return res({error:"Access period must be 1–3650 days"},400);
+  const redemptionWindow=Number(b.redemption_window_days||30);if(!Number.isInteger(redemptionWindow)||redemptionWindow<1||redemptionWindow>90)return res({error:"Code redemption deadline must be 1–90 days"},400);
+  const code=newAccessCode(),hash=await hashAccessCode(code),expires=new Date(Date.now()+redemptionWindow*86400000).toISOString();
+  const {data,error}=await admin.from("subscription_access_code_tokens").insert({token_hash:hash,feature_keys:features,reason,created_by:user.id,expires_at:expires,intended_user_id:target.id,access_duration_days:duration}).select("id,feature_keys,expires_at,created_at,intended_user_id,access_duration_days").single();
+  if(error)return res({error:"Access code issuance failed. Apply the account-binding migration first.",details:error.message},400);
+  return res({access_code:code,token:data,target:{id:target.id,email:target.email,name:target.name},notice:"Single-use code created and bound to the selected account. Share it only with that user."});
  }
  if(b.action==="redeem_access_code"){
   const input=String(b.access_code||"").trim().toUpperCase().replace(/\\s/g,"");
