@@ -17,6 +17,9 @@ test("subscription billing UI is wired and Google Pay stub is removed",()=>{
 test("Master Super Admin is required for plan management",()=>{
  const edge=read("supabase/functions/subscription-service/index.ts");
  assert.match(edge,/MASTER_SUPER_ADMIN/);
+ assert.match(edge,/Access-Control-Allow-Origin.*https:\\/\\/\\/eschool-lild\\.onrender\\.com/);
+ assert.match(edge,/Access-Control-Max-Age/);
+ assert.match(edge,/status:204/);
  assert.match(edge,/admin_list_plans/);
  assert.match(edge,/save_plan/);
  assert.match(edge,/toggle_plan/);
