@@ -3,7 +3,7 @@ on:
   pull_request:
     branches:
       - main
-    - pesajet-individual-business-subscriptions
+      - pesajet-individual-business-subscriptions
     paths:
       - "subscription-center.js"
       - "supabase/functions/subscription-service/**"
