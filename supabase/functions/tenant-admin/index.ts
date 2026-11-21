@@ -94,6 +94,39 @@ Deno.serve(async (req: Request) => {
     });
   };
 
+  if (action === "list_platform_accounts") {
+    if (!isMaster) return json({ error: "Only the Master Super Admin may list platform accounts globally." }, 403);
+    const { data, error } = await admin.from("profiles")
+      .select("id,name,email,role,platform_role,school_id,status,permissions")
+      .order("name").limit(1000);
+    if (error) return json({ error: "Could not load accounts: " + error.message }, 400);
+    return json({ accounts: data || [] });
+  }
+
+  if (action === "set_platform_account_permissions") {
+    if (!isMaster) return json({ error: "Only the Master Super Admin may grant global account permissions." }, 403);
+    const targetId = String(body.user_id || "").trim();
+    const requested = (body.permissions && typeof body.permissions === "object") ? body.permissions as Record<string, unknown> : {};
+    if (!targetId) return json({ error: "Choose an account." }, 400);
+    const next: Record<string, boolean> = {};
+    for (const [key, value] of Object.entries(requested)) {
+      if (permissionKeys.has(key) && typeof value === "boolean") next[key] = value;
+    }
+    const { data: target, error: lookupError } = await admin.from("profiles")
+      .select("id,school_id,platform_role,permissions").eq("id", targetId).maybeSingle();
+    if (lookupError || !target) return json({ error: "The selected account was not found." }, 404);
+    if (target.platform_role === "MASTER_SUPER_ADMIN") return json({ error: "Master Super Admin powers cannot be modified through this editor." }, 403);
+    // Preserve any permissions unknown to this editor; only allowlisted submitted keys are changed.
+    const existing = (target.permissions && typeof target.permissions === "object" && !Array.isArray(target.permissions))
+      ? target.permissions as Record<string, unknown> : {};
+    const merged: Record<string, unknown> = { ...existing };
+    for (const [key, value] of Object.entries(next)) merged[key] = value;
+    const { error } = await admin.from("profiles").update({ permissions: merged }).eq("id", targetId);
+    if (error) return json({ error: "Permission update failed: " + error.message }, 400);
+    await audit(target.school_id, "platform.account.permissions_changed", targetId, { permissions: next });
+    return json({ success: true, permissions: merged });
+  }
+
   if (action === "clear_management_activity_logs") {
     const requestedSchoolId = String(body.school_id || "").trim() || null;
     if (!isMaster && (!isSchoolAdmin || !has("manage_activity_logs"))) {
