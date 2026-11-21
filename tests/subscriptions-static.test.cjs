@@ -10,7 +10,7 @@ test("Subscription service CORS is configurable and not tied to a deployment dom
  assert.match(edge,/allowedOrigins\(\)\.includes\(origin\)/);
  assert.match(edge,/Access-Control-Max-Age/);
  assert.match(edge,/x-supabase-api-version/);
- assert.match(edge,/status:204/);
+ assert.match(edge,/status:200/);
  assert.doesNotMatch(edge,/Access-Control-Allow-Origin.*\*|eschool-lild\.onrender\.com/);
  assert.match(config,/\[functions\.subscription-service\]/);
  assert.match(setup,/SUBSCRIPTION_ALLOWED_ORIGINS/);
@@ -61,4 +61,16 @@ test("Subscription schema separates individuals, businesses, and currencies",()=
  assert.match(migration,/included_seats/);
  assert.match(migration,/extra_seat_price/);
  assert.match(migration,/enable row level security/);
+});
+
+test("Master Super Admin selects subscription features using LMS checkboxes",()=>{
+ const ui=read("subscription-center.js");
+ assert.match(ui,/PLAN_FEATURE_GROUPS/);
+ assert.match(ui,/billPlanFeatureSelector/);
+ assert.match(ui,/type="checkbox" name="planFeature"/);
+ assert.match(ui,/selectedPlanFeatures\(\)/);
+ assert.match(ui,/feature_keys:selectedPlanFeatures\(\)/);
+ assert.match(ui,/renderPlanFeatureSelector\(p\.feature_keys\|\|\[\]\)/);
+ assert.doesNotMatch(ui,/Features \(comma-separated\)|name='features'|field\("features"\)/);
+ assert.match(ui,/Other saved features \(legacy\)/);
 });
