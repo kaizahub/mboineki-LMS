@@ -41,7 +41,7 @@ Deno.serve(async req=>{
   const duration=Number(b.access_duration_days||30);if(!Number.isInteger(duration)||duration<1||duration>3650)return res({error:"Access period must be 1–3650 days"},400);
   const redemptionWindow=Number(b.redemption_window_days||30);if(!Number.isInteger(redemptionWindow)||redemptionWindow<1||redemptionWindow>90)return res({error:"Code redemption deadline must be 1–90 days"},400);
   const code=newAccessCode(),hash=await hashAccessCode(code),expires=new Date(Date.now()+redemptionWindow*86400000).toISOString();
-  const {data,error}=await admin.from("subscription_access_code_tokens").insert({token_hash:hash,feature_keys:features,reason,created_by:user.id,expires_at:expires,intended_user_id:target.id,access_duration_days:duration,payment_method:paymentMethod,amount_paid:amountPaid}).select("id,feature_keys,expires_at,created_at,intended_user_id,access_duration_days,reason").single();
+  const {data,error}=await admin.from("subscription_access_code_tokens").insert({token_hash:hash,feature_keys:features,reason,created_by:user.id,expires_at:expires,intended_user_id:target.id,access_duration_days:duration}).select("id,feature_keys,expires_at,created_at,intended_user_id,access_duration_days,reason").single();
   if(error)return res({error:"Access code issuance failed. Apply the account-binding migration first.",details:error.message},400);
   return res({access_code:code,token:data,target:{id:target.id,email:target.email,name:target.name},notice:"Single-use code created and bound to the selected account. Share it only with that user."});
  }
