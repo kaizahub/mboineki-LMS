@@ -8,7 +8,7 @@ const phoneFmt=(v:string)=>{let x=String(v||"").replace(/[\s-]/g,"");if(x.starts
 Deno.serve(async req=>{
  const CORS=corsFor(req);
  const res=(b:unknown,s=200)=>new Response(JSON.stringify(b),{status:s,headers:{...CORS,"Content-Type":"application/json"}});
- if(req.method==="OPTIONS")return new Response(null,{status:204,headers:CORS});
+ if(req.method==="OPTIONS")return new Response(null,{status:200,headers:CORS});
  if(req.method!=="POST")return res({error:"POST only"},405);
  const env=(k:string)=>Deno.env.get(k)||"";
  if(!env("SUPABASE_URL")||!env("SUPABASE_ANON_KEY")||!env("SUPABASE_SERVICE_ROLE_KEY"))return res({error:"Supabase secrets not configured"},500);
