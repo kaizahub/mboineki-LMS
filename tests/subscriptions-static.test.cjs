@@ -102,3 +102,24 @@ test("Subscription UI surfaces the Edge Function HTTP response body",()=>{
  assert.match(ui,/Subscription service rejected the request/);
  assert.match(ui,/HTTP /);
 });
+
+
+test("Subscription audience migration has a unique version after the billing schema migration",()=>{
+ const migrations=fs.readdirSync(path.join(root,"supabase/migrations")).filter(name=>name.endsWith(".sql"));
+ const versions=migrations.map(name=>name.split("_")[0]);
+ assert.equal(new Set(versions).size,versions.length,"Supabase migration versions must be unique");
+ const billing="202611210003_individual_business_subscription_billing.sql";
+ const audience="202611210004_subscription_plan_audiences.sql";
+ assert.ok(migrations.includes(billing));
+ assert.ok(migrations.includes(audience));
+ assert.ok(audience.split("_")[0]>billing.split("_")[0]);
+ const audienceSql=read("supabase/migrations/"+audience);
+ assert.match(audienceSql,/ADD COLUMN IF NOT EXISTS plan_audience/);
+});
+
+
+test("Saving a plan with an existing unique identity updates it idempotently",()=>{
+ const edge=read("supabase/functions/subscription-service/index.ts");
+ assert.match(edge,/\.upsert\(row,\{onConflict:"plan_type,plan_key,billing_cycle,currency"\}\)/);
+ assert.doesNotMatch(edge,/subscription_plans"\)\.insert\(row\)/);
+});
