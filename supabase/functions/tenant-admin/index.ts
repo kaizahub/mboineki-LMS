@@ -229,6 +229,9 @@ Deno.serve(async (req: Request) => {
       if (!isMaster) return json({ error: "Only the Master Super Admin can appoint school administrators." }, 403);
       role = "ADMIN";
       platformRole = "SCHOOL_ADMIN";
+      // All newly appointed school administrators receive school-scoped activity-log clearing by default.
+      // The Master Super Admin may explicitly revoke this permission in the submitted permission set.
+      grantedPermissions.manage_activity_logs = true;
       const requested = (body.permissions && typeof body.permissions === "object") ? body.permissions as Record<string, unknown> : {};
       for (const [key, value] of Object.entries(requested)) {
         if (permissionKeys.has(key) && typeof value === "boolean") grantedPermissions[key] = value;
