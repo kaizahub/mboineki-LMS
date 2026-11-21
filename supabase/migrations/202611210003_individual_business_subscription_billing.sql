@@ -67,8 +67,9 @@ begin
  if not found then return jsonb_build_object('ok',false,'reason','payment_not_found'); end if;
  if pay.status='completed' then return jsonb_build_object('ok',true,'duplicate',true); end if;
  if upper(coalesce(p_payload->>'status','')) not in ('COMPLETED','SUCCESS') and coalesce(p_payload->>'event','')<>'payment.completed' then return jsonb_build_object('ok',false,'reason','not_successful'); end if;
- if p_payload->>'amount' is not null and (p_payload->>'amount')::numeric<>pay.amount then return jsonb_build_object('ok',false,'reason','amount_mismatch'); end if;
+ if p_payload->>'amount' is null or (p_payload->>'amount')::numeric<>pay.amount then return jsonb_build_object('ok',false,'reason','amount_mismatch'); end if;
  if upper(coalesce(p_payload->>'currency',''))<>pay.currency then return jsonb_build_object('ok',false,'reason','currency_mismatch'); end if;
+ if coalesce(p_payload->>'reference','')<>pay.reference then return jsonb_build_object('ok',false,'reason','reference_mismatch'); end if;
  update public.subscription_payments set status='completed',provider_transaction_id=coalesce(p_transaction_id,provider_transaction_id),provider_response=p_payload,paid_at=nowt,updated_at=nowt where id=pay.id;
  select * into sub from public.user_subscriptions where id=pay.subscription_id for update;
  if not found then return jsonb_build_object('ok',true,'completed_without_subscription',true); end if;
