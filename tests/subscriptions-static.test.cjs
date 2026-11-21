@@ -36,6 +36,7 @@ test("PesaJet checkout and payment status checks are server side",()=>{
  const edge=read("supabase/functions/subscription-service/index.ts");
  assert.match(edge,/@pesajet\/sdk/);
  assert.match(edge,/PESAJET_API_KEY/);
+ assert.doesNotMatch(read("PESAJET_SUBSCRIPTIONS_SETUP.md"),/`PESAJET_BASE_URL` —/);
  assert.doesNotMatch(edge,/PESAJET_BASE_URL/);
  assert.match(edge,/new PesaJet\(\{apiKey:key\}\)/);
  assert.match(edge,/PesaJet API key is not configured/);
