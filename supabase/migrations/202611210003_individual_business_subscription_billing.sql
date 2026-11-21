@@ -73,7 +73,13 @@ begin
  select * into sub from public.user_subscriptions where id=pay.subscription_id for update;
  if not found then return jsonb_build_object('ok',true,'completed_without_subscription',true); end if;
  select billing_cycle into cyc from public.subscription_plans where id=sub.plan_id;
- startt:=case when sub.period_end is not null and sub.period_end>nowt then sub.period_end else nowt end;
+ -- Cancel any previously active subscription for this same billing scope atomically.
+ if sub.subscriber_type='individual' then
+   update public.user_subscriptions set status='cancelled',updated_at=nowt where subscriber_type='individual' and user_id=sub.user_id and id<>sub.id and status in ('active','trial','past_due','grace_period');
+ else
+   update public.user_subscriptions set status='cancelled',updated_at=nowt where subscriber_type='business' and organization_id=sub.organization_id and id<>sub.id and status in ('active','trial','past_due','grace_period');
+ end if;
+ startt:=nowt;
  endt:=case when cyc='annual' then startt+interval '1 year' else startt+interval '1 month' end;
  update public.user_subscriptions set status='active',period_start=startt,period_end=endt,updated_at=nowt where id=sub.id;
  return jsonb_build_object('ok',true,'subscription_id',sub.id,'period_end',endt);
