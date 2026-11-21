@@ -79,7 +79,7 @@ test("Master Super Admin selects subscription features using LMS checkboxes",()=
 test("Supabase read requests retry transient transport failures without replaying writes",()=>{
  const html=read("index.html");
  assert.match(html,/async function supabaseReadFetch/);
- assert.match(html,/\["GET","HEAD","OPTIONS"\]/);
+ assert.match(html,/\["GET",\s*"HEAD",\s*"OPTIONS"\]/);
  assert.match(html,/\[502, 503, 504\]/);
  assert.match(html,/global:\s*\{\s*fetch:\s*supabaseReadFetch\s*\}/);
  assert.match(html,/never automatically replay writes/i);
