@@ -6,7 +6,7 @@ CREATE INDEX IF NOT EXISTS direct_payment_requests_user_idx ON public.direct_pay
 ALTER TABLE public.direct_pay_settings ENABLE ROW LEVEL SECURITY; ALTER TABLE public.direct_payment_requests ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS direct_pay_settings_read ON public.direct_pay_settings; CREATE POLICY direct_pay_settings_read ON public.direct_pay_settings FOR SELECT TO authenticated USING(true);
 DROP POLICY IF EXISTS direct_payment_requests_read_self ON public.direct_payment_requests; CREATE POLICY direct_payment_requests_read_self ON public.direct_payment_requests FOR SELECT TO authenticated USING(user_id=auth.uid());
-REVOKE ALL ON public.direct_pay_settings,public.direct_payment_requests FROM anon,authenticated; GRANT SELECT ON public.direct_pay_settings,public.direct_payment_requests TO authenticated;
+REVOKE ALL ON public.direct_pay_settings,public.direct_payment_requests FROM anon,authenticated; GRANT SELECT ON public.direct_pay_settings,public.direct_payment_requests TO authenticated; GRANT ALL ON public.direct_pay_settings,public.direct_payment_requests TO service_role;
 CREATE OR REPLACE FUNCTION public.review_direct_payment_request(p_request_id uuid,p_admin_id uuid,p_approve boolean,p_admin_note text DEFAULT '') RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
 DECLARE r public.direct_payment_requests%ROWTYPE; s public.user_subscriptions%ROWTYPE; cyc text; t timestamptz:=now(); e timestamptz;
 BEGIN
