@@ -6,6 +6,14 @@ project_id = "mboineki-lms"
 verify_jwt = false
 
 [functions.livekit-token]
+[functions.subscription-service]
+# Function validates caller auth and Master Super Admin rights itself.
+verify_jwt = false
+
+[functions.subscription-webhook]
+# Public webhook endpoint validates PesaJet HMAC signature itself.
+verify_jwt = false
+
 # The function validates the caller session before minting a short-lived LiveKit token.
 verify_jwt = false
 
