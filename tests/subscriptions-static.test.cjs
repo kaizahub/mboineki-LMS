@@ -34,7 +34,7 @@ test("Webhook verifies HMAC and settlement is idempotent",()=>{
  assert.match(webhook,/verifyHmac/);
  assert.match(webhook,/x-webhook-signature/);
  assert.match(webhook,/complete_pesajet_subscription_payment/);
- assert.match(migration,/unique\(reference\)/);
+ assert.match(migration,/reference text not null unique/);
  assert.match(migration,/for update/);
  assert.match(migration,/complete_pesajet_subscription_payment/);
 });
