@@ -7,14 +7,19 @@ async function api(action,payload={}){
   const client=getClient();
   if(!client)throw Error("The Supabase client is not ready. Reload the LMS and try again.");
 
-  let result;
-  try{
-    result=await client.functions.invoke("subscription-service",{body:{action,...payload}});
-  }catch(error){
-    console.error("Subscription service transport failure:",{action,message:error?.message||String(error)});
-    throw Error("The subscription service could not be reached. Check your connection and retry.");
+  let result,transportError;
+  for(let attempt=0;attempt<3;attempt++){
+    try{result=await client.functions.invoke("subscription-service",{body:{action,...payload}});transportError=null;}
+    catch(error){transportError=error;result=null;}
+    const status=Number(result?.error?.context?.status)||0;
+    const transient=!!transportError||!status||status>=500;
+    if(!transient||attempt===2)break;
+    await new Promise(resolve=>setTimeout(resolve,350*Math.pow(2,attempt)));
   }
-
+  if(transportError){
+    console.error("Subscription service transport failure:",{action,message:transportError?.message||String(transportError)});
+    throw Error("The subscription service could not be reached after retries. Check your internet/DNS connection and try again.");
+  }
   const {data,error}=result||{};
   if(error){
     let status=Number(error?.context?.status)||0;
