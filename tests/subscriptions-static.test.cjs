@@ -67,7 +67,7 @@ test("Master Super Admin selects subscription features using LMS checkboxes",()=
  const ui=read("subscription-center.js");
  assert.match(ui,/PLAN_FEATURE_GROUPS/);
  assert.match(ui,/billPlanFeatureSelector/);
- assert.match(ui,/type=\\\"checkbox\\\" name=\\\"planFeature\\\"/);
+ assert.match(ui,/type="checkbox" name="planFeature"/);
  assert.match(ui,/selectedPlanFeatures\(\)/);
  assert.match(ui,/feature_keys:selectedPlanFeatures\(\)/);
  assert.match(ui,/renderPlanFeatureSelector\(p\.feature_keys\|\|\[\]\)/);
