@@ -50,3 +50,13 @@ The webhook endpoint verifies the `X-Webhook-Signature` HMAC-SHA256 before accep
 - Merchant portal: https://pay.pesajet.com/
 - Node SDK: https://www.npmjs.com/package/@pesajet/sdk
 - Official integration demo: https://github.com/pesajet/pesajet-pay-demo
+
+## Subscription service CORS configuration (domain-independent)
+
+The subscription Edge Function does **not** hardcode the LMS frontend hostname. Configure the comma-separated allowlist as a Supabase Edge Function secret/environment variable instead:
+
+```bash
+supabase secrets set SUBSCRIPTION_ALLOWED_ORIGINS="https://your-production-domain.example,https://your-staging-domain.example,http://localhost:5173"
+```
+
+Use only the exact frontend origins that should call the function; omit local development origins in production if they are not needed. Include scheme and port where applicable, and do not include URL paths or trailing slashes. When the frontend domain changes, update this setting rather than modifying or redeploying application source. The function sends `Access-Control-Allow-Origin` only when the request origin matches this configured allowlist. Requests without an `Origin` header can still be used server-to-server; unlisted browser origins receive no CORS permission. Authentication and role authorization are still enforced independently inside the function.
