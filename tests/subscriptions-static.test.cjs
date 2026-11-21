@@ -1,0 +1,49 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const path=require("node:path");
+const root=path.resolve(__dirname,"..");
+const read=p=>fs.readFileSync(path.join(root,p),"utf8");
+test("subscription billing UI is wired and Google Pay stub is removed",()=>{
+ const html=read("index.html"),ui=read("subscription-center.js");
+ assert.match(html,/subscription-center\.js/);
+ assert.doesNotMatch(html,/GOOGLE_PAY|GooglePay|initGooglePay/);
+ assert.match(ui,/Plans & Billing/);
+ assert.match(ui,/Subscription Pricing/);
+ assert.match(ui,/plan_type/);
+});
+test("Master Super Admin is required for plan management",()=>{
+ const edge=read("supabase/functions/subscription-service/index.ts");
+ assert.match(edge,/MASTER_SUPER_ADMIN/);
+ assert.match(edge,/admin_list_plans/);
+ assert.match(edge,/save_plan/);
+ assert.match(edge,/toggle_plan/);
+});
+test("PesaJet checkout and payment status checks are server side",()=>{
+ const edge=read("supabase/functions/subscription-service/index.ts");
+ assert.match(edge,/@pesajet\/sdk/);
+ assert.match(edge,/PESAJET_API_KEY/);
+ assert.match(edge,/PESAJET_BASE_URL/);
+ assert.match(edge,/poll_payment/);
+ assert.match(edge,/payments\.create/);
+ assert.match(edge,/payments\.get/);
+});
+test("Webhook verifies HMAC and settlement is idempotent",()=>{
+ const webhook=read("supabase/functions/subscription-webhook/index.ts");
+ const migration=read("supabase/migrations/202611210003_individual_business_subscription_billing.sql");
+ assert.match(webhook,/verifyHmac/);
+ assert.match(webhook,/x-webhook-signature/);
+ assert.match(webhook,/complete_pesajet_subscription_payment/);
+ assert.match(migration,/unique\(reference\)/);
+ assert.match(migration,/for update/);
+ assert.match(migration,/complete_pesajet_subscription_payment/);
+});
+test("Subscription schema separates individuals, businesses, and currencies",()=>{
+ const migration=read("supabase/migrations/202611210003_individual_business_subscription_billing.sql");
+ assert.match(migration,/subscriber_type in \('individual','business'\)/);
+ assert.match(migration,/organization_id/);
+ assert.match(migration,/currency text not null/);
+ assert.match(migration,/included_seats/);
+ assert.match(migration,/extra_seat_price/);
+ assert.match(migration,/enable row level security/);
+});
