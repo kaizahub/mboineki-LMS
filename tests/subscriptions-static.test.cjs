@@ -116,3 +116,10 @@ test("Subscription audience migration has a unique version after the billing sch
  const audienceSql=read("supabase/migrations/"+audience);
  assert.match(audienceSql,/ADD COLUMN IF NOT EXISTS plan_audience/);
 });
+
+
+test("Saving a plan with an existing unique identity updates it idempotently",()=>{
+ const edge=read("supabase/functions/subscription-service/index.ts");
+ assert.match(edge,/\.upsert\(row,\{onConflict:"plan_type,plan_key,billing_cycle,currency"\}\)/);
+ assert.doesNotMatch(edge,/subscription_plans"\)\.insert\(row\)/);
+});
