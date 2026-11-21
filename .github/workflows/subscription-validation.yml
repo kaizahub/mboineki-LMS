@@ -1,6 +1,9 @@
 name: Subscription and PesaJet Validation
 on:
   pull_request:
+    branches:
+      - main
+    - pesajet-individual-business-subscriptions
     paths:
       - "subscription-center.js"
       - "supabase/functions/subscription-service/**"
@@ -12,6 +15,7 @@ on:
       - "index.html"
   push:
     branches:
+      - main
       - pesajet-individual-business-subscriptions
     paths:
       - "subscription-center.js"
