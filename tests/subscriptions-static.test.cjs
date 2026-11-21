@@ -102,3 +102,9 @@ test("Subscription UI surfaces the Edge Function HTTP response body",()=>{
  assert.match(ui,/Subscription service rejected the request/);
  assert.match(ui,/HTTP /);
 });
+
+test("Saving a plan with an existing unique identity updates it idempotently",()=>{
+ const edge=read("supabase/functions/subscription-service/index.ts");
+ assert.match(edge,/\.upsert\(row,\{onConflict:"plan_type,plan_key,billing_cycle,currency"\}\)/);
+ assert.doesNotMatch(edge,/subscription_plans"\)\.insert\(row\)/);
+});
