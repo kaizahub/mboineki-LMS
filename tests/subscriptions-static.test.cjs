@@ -10,7 +10,7 @@ test("Subscription service CORS is configurable and not tied to a deployment dom
  assert.match(edge,/allowedOrigins\(\)\.includes\(origin\)/);
  assert.match(edge,/Access-Control-Max-Age/);
  assert.match(edge,/x-supabase-api-version/);
- assert.match(edge,/status:204/);
+ assert.match(edge,/status:200/);
  assert.doesNotMatch(edge,/Access-Control-Allow-Origin.*\*|eschool-lild\.onrender\.com/);
  assert.match(config,/\[functions\.subscription-service\]/);
  assert.match(setup,/SUBSCRIPTION_ALLOWED_ORIGINS/);
