@@ -62,3 +62,15 @@ test("Subscription schema separates individuals, businesses, and currencies",()=
  assert.match(migration,/extra_seat_price/);
  assert.match(migration,/enable row level security/);
 });
+
+test("Master Super Admin selects subscription features using LMS checkboxes",()=>{
+ const ui=read("subscription-center.js");
+ assert.match(ui,/PLAN_FEATURE_GROUPS/);
+ assert.match(ui,/billPlanFeatureSelector/);
+ assert.match(ui,/type=\\\"checkbox\\\" name=\\\"planFeature\\\"/);
+ assert.match(ui,/selectedPlanFeatures\(\)/);
+ assert.match(ui,/feature_keys:selectedPlanFeatures\(\)/);
+ assert.match(ui,/renderPlanFeatureSelector\(p\.feature_keys\|\|\[\]\)/);
+ assert.doesNotMatch(ui,/Features \(comma-separated\)|name='features'|field\("features"\)/);
+ assert.match(ui,/Other saved features \(legacy\)/);
+});
