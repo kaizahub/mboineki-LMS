@@ -704,6 +704,60 @@ button:disabled,.btn:disabled{background:#f3f3f3!important;color:#777!important}
   .card,.panel,.banner,.item,.stat{background:#fff!important}
 }
 </style>
+
+<style id="complete-neutral-theme">
+/* Final neutral pass for components supplied by secondary stylesheets and inline component styles. */
+body :where(*):not(canvas):not(img):not(video):not(audio):not(iframe):not(.leaflet-tile):not(.leaflet-marker-icon):not(.leaflet-marker-shadow) {
+  color:#202020!important;
+  border-color:#dedede!important;
+  box-shadow:none!important;
+}
+body :where(.classroom-toolbar,.classroom-resource-stage,.classroom-resource-head,
+.classroom-map-panel,.classroom-participants,.classroom-document-heading,
+.classroom-document-toolbar,.classroom-graph-panel,.classroom-room-control,
+.classroom-resource-chip,.classroom-participant,.classroom-participant-count,
+.classroom-board-card:fullscreen,.classroom-board-card.classroom-expanded) {
+  background:#fff!important;
+  color:#202020!important;
+  border-color:#dedede!important;
+}
+body :where(.classroom-toolbar button,.classroom-document-toolbar button,
+.classroom-document-toolbar select,.classroom-document-toolbar input,
+.classroom-toolbar select,.classroom-resource-chip,.classroom-participant,
+.classroom-participant-count) {
+  background:#f1f1f1!important;
+  color:#202020!important;
+  border-color:#d0d0d0!important;
+}
+body :where(.classroom-toolbar .btn.tool-active,
+.classroom-toolbar [data-action=tool-select],
+.classroom-canvas-wrap canvas:focus) {
+  outline-color:#888!important;
+  border-color:#bdbdbd!important;
+}
+body :where(.classroom-document-status,.classroom-document-heading small,
+.classroom-participant small) { color:#555!important; }
+body :where(.classroom-document-page,
+.classroom-document-page h1,.classroom-document-page h2,
+.classroom-document-page h3) { color:#202020!important; }
+body :where(.classroom-document-page th) { background:#f1f1f1!important;color:#202020!important; }
+body :where(.classroom-document-page td,.classroom-document-page th) { border-color:#dedede!important; }
+body :where(.classroom-unified-board,.classroom-canvas-wrap,
+.classroom-canvas-wrap canvas) { background-color:transparent!important; }
+body :where(button,input,select,textarea) {
+  accent-color:#555!important;
+}
+body :where(button, .btn) {
+  background-color:#f1f1f1!important;
+  color:#202020!important;
+  border-color:#d0d0d0!important;
+}
+body :where(button:hover,.btn:hover) { background-color:#e8e8e8!important;color:#111!important; }
+body :where(svg) { color:#444!important; }
+body :where(svg [fill]:not([fill="none"])) { fill:#444!important; }
+body :where(svg [stroke]:not([stroke="none"])) { stroke:#444!important; }
+</style>
+
 </head>
 
 <body>
