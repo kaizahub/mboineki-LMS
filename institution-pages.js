@@ -99,14 +99,14 @@
       const schoolOptions = master() ? schools.map(s =>
         '<option value="' + esc(s.id) + '" ' + (s.id === school.id ? "selected" : "") + '>' + esc(s.name) + '</option>'
       ).join("") : '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>';
-      const rows = (pages || []).map(page => `
-        <article class="item" style="align-items:left;flex-wrap:wrap">
-          <div style="min-width:180px;flex:1">
+      const rows = (pages || []).map(page => ` `
+        <article class="item" style="display:flex;align-items:flex-start;justify-content:flex-start;text-align:left;flex-wrap:wrap">
+          <div style="min-width:180px;flex:1;text-align:left">
             <strong>${esc(page.title)}</strong>
             <small class="muted" style="display:block">${esc(page.slug)} · ${esc(page.page_type)} · Updated ${esc(new Date(page.updated_at).toLocaleString())}</small>
             <span class="status ${page.status === "PUBLISHED" ? "" : "disabled"}">${esc(page.status)}</span>
           </div>
-          <div class="row wrap">
+          <div class="row wrap" style="justify-content:flex-start;align-items:flex-start">
             <button class="btn" type="button" onclick="editInstitutionPage('${esc(page.id)}')">Edit</button>
             ${page.status === "PUBLISHED" ? `<a class="btn success" href="${esc(publicUrl(school, page.slug))}" target="_blank" rel="noopener">View</a>` : ""}
             <button class="btn danger" type="button" onclick="deleteInstitutionPage('${esc(page.id)}')">Delete</button>
@@ -122,7 +122,7 @@
           </div>
         </section>
         <div class="row wrap" style="justify-content:space-between"><h3>Website pages</h3><button class="btn primary" type="button" onclick="newInstitutionPage()">+ Create page</button></div>
-        <div class="list" style="max-height:52vh;overflow:auto">${rows}</div>
+        <div class="list" style="max-height:52vh;overflow:auto;display:flex;flex-direction:column;align-items:stretch;text-align:left">${rows}</div>
       `);
     } catch (error) {
       console.error("Institution pages manager:", error);
