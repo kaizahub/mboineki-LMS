@@ -78,7 +78,30 @@
         const blockHtml = blocks.map(block => {
           const type = ["heading","text","image","audio","video","link"].includes(block.type) ? block.type : "text";
           const title = block.title ? "<h2>" + esc(block.title) + "</h2>" : "";
-          const body = block.body ? "<p>" + esc(block.body) + "</p>" : "";
+          const renderRich = raw => {
+            const doc=new DOMParser().parseFromString(String(raw||""),"text/html");
+            const allowed=new Set(["P","BR","B","STRONG","I","EM","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","H4","SPAN"]);
+            const styles=new Set(["font-family","font-size","color","text-align"]);
+            const walk=node=>{
+              if(node.nodeType===Node.TEXT_NODE)return esc(node.nodeValue||"");
+              if(node.nodeType!==Node.ELEMENT_NODE)return "";
+              if(!allowed.has(node.tagName))return Array.from(node.childNodes).map(walk).join("");
+              let styleText="";
+              if(node.hasAttribute("style"))styleText=node.getAttribute("style").split(";").map(pair=>{
+                const i=pair.indexOf(":");if(i<1)return "";
+                const k=pair.slice(0,i).trim().toLowerCase(),v=pair.slice(i+1).trim();
+                if(!styles.has(k)||/url\s*\(|expression|[<>]/i.test(v))return "";
+                if(k==="font-size"&&!/^\d{1,2}(px|pt|rem|em)$/.test(v))return "";
+                if(k==="color"&&!/^(#[0-9a-f]{3,8}|[a-z]{3,20}|rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\))$/i.test(v))return "";
+                if(k==="font-family"&&!/^[a-z0-9 ,"'_-]+$/i.test(v))return "";
+                if(k==="text-align"&&!/^(left|center|right|justify)$/.test(v))return "";
+                return k+": "+v;
+              }).filter(Boolean).join("; ");
+              return "<"+node.tagName.toLowerCase()+(styleText?' style="'+esc(styleText)+'"':'')+">"+Array.from(node.childNodes).map(walk).join()+"</"+node.tagName.toLowerCase()+">";
+            };
+            return Array.from(doc.body.childNodes).map(walk).join("");
+          };
+          const body = block.body_html ? renderRich(block.body_html) : (block.body ? "<p>" + esc(block.body) + "</p>" : "");
           const url = safeUrl(block.url || "");
           const sectionClass = "block block-" + type;
           if (type === "heading") return '<section class="' + sectionClass + '">' + title + body + '</section>';
