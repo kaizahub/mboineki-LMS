@@ -259,6 +259,7 @@
       globalActions("subjects",subjectId,level,cls,subject) +
       '<div class="cc-stats"><span class="cc-stat">' + topics.length + ' topic(s)</span><span class="cc-stat">' + subtopics.length + ' subtopic(s)</span><span class="cc-stat">' + lessons.length + ' lesson(s)</span><span class="cc-stat">' + files.length + ' file resource(s)</span><span class="cc-stat">' + links.length + ' online link(s)</span></div></section>' +
       staffHint +
+      '<section id="rcb-course-panel" class="cc-item" data-search="course structure modules topics lessons"></section>' +
       '<section class="cc-tools"><input id="ccCourseSearch" type="search" placeholder="Search this course’s lessons and resources…" aria-label="Search course content"><button type="button" class="btn" data-course-action="clear-search">Clear search</button></section>' +
       (resourceWarning ? '<p class="cc-muted">' + esc(resourceWarning) + '</p>' : "") +
       (syllabusWarning ? '<p class="cc-muted">' + esc(syllabusWarning) + '</p>' : "") +
@@ -269,6 +270,7 @@
       '<div class="cc-tools"><button type="button" class="btn" data-course-action="back-class" data-level="' + esc(level) + '" data-cls="' + esc(cls) + '">← Back to ' + (isHigherEd() ? "programme courses" : "class subjects") + '</button><button type="button" class="btn" data-course-action="back-level" data-level="' + esc(level) + '">Back to level</button></div>' +
       '</div>';
     $("ccCourseSearch")?.addEventListener("input", window.filterCourseContent);
+    if (typeof window.renderRecursiveCourseBuilder === "function") window.renderRecursiveCourseBuilder($("rcb-course-panel"), schoolId(), subjectId, level, cls, subject).catch(error => { console.error("Recursive course builder:", error); window.toast?.("Course structure could not load. Apply its database migration and retry.", "err"); });
   }
 
   window.filterCourseContent = () => {
