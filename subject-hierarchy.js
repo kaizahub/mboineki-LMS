@@ -187,16 +187,23 @@
 
     const levelSelect = replaceInputWithSelect("LESSON_LEVEL", "Education level");
     const classSelect = replaceInputWithSelect("LESSON_CLASS", "Class");
-    const subjectSelect = replaceInputWithSelect("LESSON_SUBJECT", "Subject");
+    // Subject/course is intentionally free text: teachers can enter the exact
+    // subject name they teach without waiting for a global catalogue update.
+    const subjectSelect = $("LESSON_SUBJECT");
     if (!levelSelect || !classSelect || !subjectSelect) return;
 
     const sequence = ++lessonFormSequence;
     levelSelect.disabled = true;
     classSelect.disabled = true;
-    subjectSelect.disabled = true;
+    subjectSelect.disabled = false;
+    subjectSelect.type = "text";
+    subjectSelect.placeholder = higherEducation
+      ? "Type course name (e.g. Web Development)"
+      : "Type subject name (e.g. Chemistry)";
+    subjectSelect.autocomplete = "off";
+    subjectSelect.setAttribute("aria-label", labels.subject);
     fillSelect(levelSelect, "Loading education levels…", [], row => row.name, row => row.name);
     fillSelect(classSelect, "Choose a level first", [], row => row.name, row => row.name);
-    fillSelect(subjectSelect, "Choose a class first", [], row => row.id, row => row.name);
 
     try {
       await ensureLessonCurriculumData();
@@ -213,41 +220,21 @@
         levels.length ? "Choose education level" : "No education levels found",
         levels, row => row.name, row => row.name, oldLevel);
 
-      const populateSubjects = (selectedSubject = "") => {
-        const selectedLevel = levels.find(row => row.name === levelSelect.value);
-        const cls = classes.find(row => row.name === classSelect.value &&
-          row.level_id === selectedLevel?.id);
-        const rows = cls ? subjects.filter(row => row.class_id === cls.id) : [];
-        fillSelect(subjectSelect, cls ? "Choose subject" : "Choose a class first",
-          rows, row => row.id, row => row.name,
-          rows.find(row => row.name === selectedSubject)?.id || "");
-        subjectSelect.dataset.subjectId = subjectSelect.value || "";
-        // Topic and subtopic are entered manually; no dependent fetch is needed.
-      };
-
-      const populateClasses = (selectedClass = "", selectedSubject = "") => {
+      const populateClasses = (selectedClass = "") => {
         const level = levels.find(row => row.name === levelSelect.value);
         const rows = level ? classes.filter(row => row.level_id === level.id) : [];
         fillSelect(classSelect, level ? "Choose class" : "Choose a level first",
           rows, row => row.name, row => row.name, selectedClass);
-        populateSubjects(selectedSubject);
+        // Keep the teacher's manually entered subject/course unchanged.
       };
 
       levelSelect.onchange = () => {
         classSelect.value = "";
-        subjectSelect.value = "";
-        subjectSelect.dataset.subjectId = "";
         lessonFormSequence += 1;
-        populateClasses("", "");
+        populateClasses("");
       };
       classSelect.onchange = () => {
-        subjectSelect.value = "";
-        subjectSelect.dataset.subjectId = "";
         lessonFormSequence += 1;
-        populateSubjects("");
-      };
-      subjectSelect.onchange = () => {
-        subjectSelect.dataset.subjectId = subjectSelect.value || "";
       };
 
       const hierarchy = document.createElement("div");
@@ -283,7 +270,7 @@
       }
 
       if (levels.length) {
-        populateClasses(oldClass, oldSubject);
+        populateClasses(oldClass);
       } else {
         fillSelect(levelSelect, "No education levels available", [], row => row.name, row => row.name);
         toast("No education levels are available. Add education levels in Curriculum Management first.", "err");
