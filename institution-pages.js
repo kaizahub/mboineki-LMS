@@ -138,6 +138,52 @@
     await openManager();
   };
 
+  function installRichEditorStyles() {
+    if ($("institutionRichEditorStyles")) return;
+    const style=document.createElement("style"); style.id="institutionRichEditorStyles";
+    style.textContent=".ip-rich-toolbar{gap:5px;padding:8px;background:var(--surface3,#1b1028);border:1px solid var(--line);border-radius:9px;margin:5px 0 8px;align-items:center}" +
+      ".ip-rich-toolbar select{width:auto;min-width:100px;padding:7px;font-size:12px}" +
+      ".ip-rich-toolbar .btn{padding:7px 10px;min-width:32px}" +
+      ".ip-color-picker{display:flex!important;align-items:center;gap:5px;margin:0!important;font-size:11px!important}" +
+      ".ip-color-picker input{width:34px;height:30px;padding:2px}" +
+      ".ip-rich-editor{min-height:150px;max-height:45vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:#fff;color:#263445;padding:14px;line-height:1.65;text-align:left;outline:none;white-space:normal}" +
+      ".ip-rich-editor:focus{border-color:var(--primary);box-shadow:0 0 0 2px #8b5cf633}" +
+      ".ip-rich-editor:empty:before{content:attr(data-placeholder);color:#94a3b8;pointer-events:none}" +
+      ".ip-rich-editor p,.ip-rich-editor div{text-align:left;margin:0 0 .65em}" +
+      ".ip-rich-editor h2,.ip-rich-editor h3,.ip-rich-editor h4{text-align:center;margin:.65em 0}" +
+      ".ip-rich-editor ul,.ip-rich-editor ol{padding-left:2em}";
+    document.head.appendChild(style);
+  }
+  window.formatInstitutionText = (button, command) => {
+    const editor=button.closest(".institution-page-block")?.querySelector(".ip-rich-editor");
+    if(!editor) return;
+    editor.focus();
+    document.execCommand(command,false,null);
+  };
+  function sanitizeRichHtml(html) {
+    const doc=new DOMParser().parseFromString(String(html||""),"text/html");
+    const allowed=new Set(["P","BR","B","STRONG","I","EM","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","H4","SPAN"]);
+    const safeStyles=new Set(["font-family","font-size","color","text-align"]);
+    const walk=node=>{
+      if(node.nodeType===Node.TEXT_NODE) return document.createTextNode(node.nodeValue||"");
+      if(node.nodeType!==Node.ELEMENT_NODE) return document.createDocumentFragment();
+      if(!allowed.has(node.tagName)){const frag=document.createDocumentFragment();Array.from(node.childNodes).forEach(n=>frag.appendChild(walk(n)));return frag;}
+      const el=document.createElement(node.tagName.toLowerCase());
+      if(node.hasAttribute("style")) node.getAttribute("style").split(";").forEach(pair=>{
+        const i=pair.indexOf(":");if(i<1)return;
+        const k=pair.slice(0,i).trim().toLowerCase(),v=pair.slice(i+1).trim();
+        if(!safeStyles.has(k)||/url\s*\(|expression|[<>]/i.test(v))return;
+        if(k==="font-size"&&!/^\d{1,2}(px|pt|rem|em)$/.test(v))return;
+        if(k==="color"&&!/^(#[0-9a-f]{3,8}|[a-z]{3,20}|rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\))$/i.test(v))return;
+        if(k==="font-family"&&!/^[a-z0-9 ,"'_-]+$/i.test(v))return;
+        if(k==="text-align"&&!/^(left|center|right|justify)$/.test(v))return;
+        el.style.setProperty(k,v);
+      });
+      Array.from(node.childNodes).forEach(n=>el.appendChild(walk(n)));
+      return el;
+    };
+    const out=document.createElement("div");Array.from(doc.body.childNodes).forEach(n=>out.appendChild(walk(n)));return out.innerHTML;
+  }
   function blockCard(block = {}) {
     const type = ["heading","text","image","audio","video","link"].includes(block.type) ? block.type : "text";
     return `
@@ -151,7 +197,16 @@
           <button class="btn danger" type="button" onclick="this.closest('.institution-page-block').remove()">Remove block</button>
         </div>
         <label>Block heading / caption</label><input class="ip-block-title" maxlength="180" value="${esc(block.title || "")}" placeholder="Optional heading">
-        <label>Text content</label><textarea class="ip-block-body" rows="4" maxlength="12000" placeholder="Write your content here">${esc(block.body || "")}</textarea>
+        <label>Rich text content</label>
+        <div class="ip-rich-toolbar row wrap">
+          <select class="ip-font-family" title="Font family"><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="Verdana">Verdana</option><option value="Tahoma">Tahoma</option><option value="Trebuchet MS">Trebuchet MS</option><option value="Times New Roman">Times New Roman</option><option value="Courier New">Courier New</option><option value="Inter">Inter</option></select>
+          <select class="ip-font-size" title="Font size"><option value="12px">12</option><option value="14px">14</option><option value="16px" selected>16</option><option value="18px">18</option><option value="20px">20</option><option value="24px">24</option><option value="28px">28</option><option value="32px">32</option><option value="40px">40</option></select>
+          <button class="btn" type="button" onclick="formatInstitutionText(this,'bold')" title="Bold"><strong>B</strong></button><button class="btn" type="button" onclick="formatInstitutionText(this,'italic')" title="Italic"><em>I</em></button><button class="btn" type="button" onclick="formatInstitutionText(this,'underline')" title="Underline"><u>U</u></button>
+          <button class="btn" type="button" onclick="formatInstitutionText(this,'justifyLeft')" title="Align left">↤</button><button class="btn" type="button" onclick="formatInstitutionText(this,'justifyCenter')" title="Center">↔</button><button class="btn" type="button" onclick="formatInstitutionText(this,'justifyRight')" title="Align right">↦</button><button class="btn" type="button" onclick="formatInstitutionText(this,'insertUnorderedList')" title="Bulleted list">• List</button>
+          <label class="ip-color-picker">Text <input class="ip-text-color" type="color" value="#334155" title="Text color"></label><label class="ip-color-picker">Highlight <input class="ip-highlight-color" type="color" value="#fff3b0" title="Highlight color"></label>
+        </div>
+        <div class="ip-rich-editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Write your content here…">\${esc(block.body_html || block.body || "")}</div>
+        <small class="muted">Select text and use the toolbar to format. Formatting is previewed before publishing.</small>
         <label>Media URL (filled automatically after upload; can also paste a public URL)</label><input class="ip-block-url" type="url" value="${esc(block.url || "")}" placeholder="https://…">
         <label>Upload image, MP3 or video</label><input class="ip-block-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/mp4,video/mp4,video/webm,video/quicktime">
         <small class="muted">Image blocks display images; Audio blocks play MP3/audio; Video blocks play supported video formats. Link blocks use the URL above.</small>
@@ -195,6 +250,16 @@
       if (slug && !slug.dataset.touched) slug.value = slugify($("ipTitle").value);
     });
     $("ipSlug")?.addEventListener("input", e => { e.target.dataset.touched = "1"; });
+    installRichEditorStyles();
+    document.querySelectorAll("#institutionPageBlocks .institution-page-block").forEach(card => {
+      const editor=card.querySelector(".ip-rich-editor"), toolbar=card.querySelector(".ip-rich-toolbar");
+      const font=toolbar?.querySelector(".ip-font-family"), size=toolbar?.querySelector(".ip-font-size");
+      const color=toolbar?.querySelector(".ip-text-color"), highlight=toolbar?.querySelector(".ip-highlight-color");
+      font?.addEventListener("change",()=>{editor?.focus();document.execCommand("fontName",false,font.value)});
+      size?.addEventListener("change",()=>{editor?.focus();document.execCommand("fontSize",false,"7");editor?.querySelectorAll("font[size='7']").forEach(n=>{n.removeAttribute("size");n.style.fontSize=size.value})});
+      color?.addEventListener("input",()=>{editor?.focus();document.execCommand("foreColor",false,color.value)});
+      highlight?.addEventListener("input",()=>{editor?.focus();document.execCommand("hiliteColor",false,highlight.value)});
+    });
   }
 
   window.newInstitutionPage = async () => {
@@ -244,11 +309,13 @@
       for (const card of document.querySelectorAll("#institutionPageBlocks .institution-page-block")) {
         const type = card.querySelector(".ip-block-type")?.value || "text";
         const title = card.querySelector(".ip-block-title")?.value.trim() || "";
-        const body = card.querySelector(".ip-block-body")?.value || "";
+        const editor = card.querySelector(".ip-rich-editor");
+        const bodyHtml = sanitizeRichHtml(editor?.innerHTML || "");
+        const body = editor?.innerText || "";
         let url = card.querySelector(".ip-block-url")?.value.trim() || "";
         const file = card.querySelector(".ip-block-file")?.files?.[0];
         if (file) { const expected = type === "image" ? "image/" : type === "audio" ? "audio/" : type === "video" ? "video/" : ""; if (expected && !String(file.type || "").startsWith(expected)) throw new Error("Choose a " + type + " file for this content block."); url = await uploadMedia(school, file); }
-        blocks.push({ type, title, body, url });
+        blocks.push({ type, title, body, body_html: bodyHtml, url });
       }
       const payload = {
         school_id: school.id, slug, title,
