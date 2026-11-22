@@ -151,7 +151,7 @@
       ".ip-rich-editor:empty:before{content:attr(data-placeholder);color:#94a3b8;pointer-events:none}" +
       ".ip-rich-editor p,.ip-rich-editor div{text-align:left;margin:0 0 .65em}" +
       ".ip-rich-editor h2,.ip-rich-editor h3,.ip-rich-editor h4{text-align:center;margin:.65em 0}" +
-      ".ip-rich-editor ul,.ip-rich-editor ol{padding-left:2em}";
+      ".ip-rich-editor ul,.ip-rich-editor ol{padding-left:2em}" + ".ip-rich-editor img{max-width:100%;height:auto;cursor:pointer;border-radius:6px}" + ".ip-rich-editor img.selected-image{outline:2px solid var(--primary);outline-offset:2}";
     document.head.appendChild(style);
   }
   window.formatInstitutionText = (button, command) => {
@@ -171,13 +171,13 @@
   }
   function sanitizeRichHtml(html) {
     const doc=new DOMParser().parseFromString(String(html||""),"text/html");
-    const allowed=new Set(["P","BR","B","STRONG","I","EM","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","H4","SPAN","FONT"]);
-    const safeStyles=new Set(["font-family","font-size","color","text-align"]);
+    const allowed=new Set(["P","BR","B","STRONG","I","EM","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","H4","SPAN","FONT","IMG"]);
+    const safeStyles=new Set(["font-family","font-size","color","text-align","float","width","max-width","display","margin","margin-left","margin-right","vertical-align"]);
     const walk=node=>{
       if(node.nodeType===Node.TEXT_NODE) return document.createTextNode(node.nodeValue||"");
       if(node.nodeType!==Node.ELEMENT_NODE) return document.createDocumentFragment();
       if(!allowed.has(node.tagName)){const frag=document.createDocumentFragment();Array.from(node.childNodes).forEach(n=>frag.appendChild(walk(n)));return frag;}
-      const el=document.createElement(node.tagName==="FONT"?"span":node.tagName.toLowerCase());
+      const el=document.createElement(node.tagName==="FONT"?"span":node.tagName.toLowerCase());\n      if(node.tagName==="IMG"){const src=node.getAttribute("src")||"";try{const u=new URL(src,location.href);if(!["http:","https:"].includes(u.protocol))return document.createDocumentFragment();el.setAttribute("src",u.href);el.setAttribute("alt",String(node.getAttribute("alt")||"").slice(0,300));if(node.getAttribute("title"))el.setAttribute("title",String(node.getAttribute("title")).slice(0,300));}catch{return document.createDocumentFragment();}}
       let rawStyle=node.getAttribute("style")||"";
       if(node.tagName==="FONT"){if(node.getAttribute("face"))rawStyle+=";font-family:"+node.getAttribute("face");if(node.getAttribute("color"))rawStyle+=";color:"+node.getAttribute("color");if(node.getAttribute("size"))rawStyle+=";font-size:"+({"1":"10px","2":"12px","3":"14px","4":"16px","5":"18px","6":"24px","7":"32px"}[node.getAttribute("size")]||"");}
       if(rawStyle) rawStyle.split(";").forEach(pair=>{
@@ -190,7 +190,7 @@
         if(k==="text-align"&&!/^(left|center|right|justify)$/.test(v))return;
         el.style.setProperty(k,v);
       });
-      Array.from(node.childNodes).forEach(n=>el.appendChild(walk(n)));
+      if(node.tagName!=="IMG")Array.from(node.childNodes).forEach(n=>el.appendChild(walk(n)));
       return el;
     };
     const out=document.createElement("div");Array.from(doc.body.childNodes).forEach(n=>out.appendChild(walk(n)));return out.innerHTML;
