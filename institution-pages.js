@@ -162,14 +162,14 @@
   };
   function sanitizeRichHtml(html) {
     const doc=new DOMParser().parseFromString(String(html||""),"text/html");
-    const allowed=new Set(["P","BR","B","STRONG","I","EM","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","H4","SPAN"]);
+    const allowed=new Set(["P","BR","B","STRONG","I","EM","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","H4","SPAN","FONT"]);
     const safeStyles=new Set(["font-family","font-size","color","text-align"]);
     const walk=node=>{
       if(node.nodeType===Node.TEXT_NODE) return document.createTextNode(node.nodeValue||"");
       if(node.nodeType!==Node.ELEMENT_NODE) return document.createDocumentFragment();
       if(!allowed.has(node.tagName)){const frag=document.createDocumentFragment();Array.from(node.childNodes).forEach(n=>frag.appendChild(walk(n)));return frag;}
-      const el=document.createElement(node.tagName.toLowerCase());
-      if(node.hasAttribute("style")) node.getAttribute("style").split(";").forEach(pair=>{
+      const el=document.createElement(node.tagName==="FONT"?"span":node.tagName.toLowerCase());
+      const rawStyle=node.getAttribute("style")||"";\n      if(node.tagName==="FONT"){if(node.getAttribute("face"))rawStyle+=";font-family:"+node.getAttribute("face");if(node.getAttribute("color"))rawStyle+=";color:"+node.getAttribute("color");if(node.getAttribute("size"))rawStyle+=";font-size:"+({"1":"10px","2":"12px","3":"14px","4":"16px","5":"18px","6":"24px","7":"32px"}[node.getAttribute("size")]||"");}\n      if(rawStyle) rawStyle.split(";").forEach(pair=>{
         const i=pair.indexOf(":");if(i<1)return;
         const k=pair.slice(0,i).trim().toLowerCase(),v=pair.slice(i+1).trim();
         if(!safeStyles.has(k)||/url\s*\(|expression|[<>]/i.test(v))return;
