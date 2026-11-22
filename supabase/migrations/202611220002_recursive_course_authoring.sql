@@ -20,7 +20,7 @@ create index if not exists course_content_nodes_subject_idx on public.course_con
 
 create or replace function public.course_content_nodes_validate()
 returns trigger language plpgsql security invoker set search_path=public,pg_temp as $$
-declare actor_school uuid; actor_role text; actor_status text; parent_school uuid; parent_subject uuid; walk_id uuid;
+declare actor_school uuid; actor_role text; actor_status text; parent_school uuid; parent_subject uuid; parent_published boolean; walk_id uuid; published_descendant boolean;
 begin
   select school_id,platform_role,status into actor_school,actor_role,actor_status from public.profiles where id=auth.uid();
   if coalesce(upper(actor_status),'ACTIVE') <> 'ACTIVE' then raise exception 'Your account is not active.'; end if;
@@ -28,14 +28,32 @@ begin
     if actor_school is null or actor_school <> new.school_id then raise exception 'You may only create course content in your assigned school.'; end if;
   end if;
   if new.parent_id is not null then
-    select school_id,subject_id into parent_school,parent_subject from public.course_content_nodes where id=new.parent_id;
-    if parent_school is null or parent_school <> new.school_id or parent_subject <> new.subject_id then raise exception 'Parent content must belong to the same school and course.'; end if;
+    select school_id,subject_id,is_published into parent_school,parent_subject,parent_published
+      from public.course_content_nodes where id=new.parent_id;
+    if parent_school is null or parent_school <> new.school_id or parent_subject <> new.subject_id then
+      raise exception 'Parent content must belong to the same school and course.';
+    end if;
     if new.parent_id=new.id then raise exception 'A content node cannot be its own parent.'; end if;
+    if new.is_published and not coalesce(parent_published,false) then
+      raise exception 'Publish the parent item before publishing its child.';
+    end if;
     walk_id:=new.parent_id;
     while walk_id is not null loop
       if walk_id=new.id then raise exception 'Moving this item would create a circular course structure.'; end if;
       select parent_id into walk_id from public.course_content_nodes where id=walk_id;
     end loop;
+  end if;
+  if tg_op='UPDATE' and not new.is_published then
+    with recursive descendants as (
+      select id from public.course_content_nodes where parent_id=new.id
+      union all
+      select n.id from public.course_content_nodes n join descendants d on n.parent_id=d.id
+    )
+    select exists(select 1 from public.course_content_nodes n join descendants d on d.id=n.id where n.is_published)
+      into published_descendant;
+    if coalesce(published_descendant,false) then
+      raise exception 'Unpublish nested content before unpublishing this parent.';
+    end if;
   end if;
   new.updated_at=now(); return new;
 end; $$;
