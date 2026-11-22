@@ -188,7 +188,8 @@
   const panel=e.target.closest?.("#rcb-course-panel");if(!panel)return;
   try{
    const reportButton=e.target.closest("[data-rcb-report]");if(reportButton){await renderStaffProgressReport(panel);return;}
-   const analyticsButton=e.target.closest("[data-rcb-analytics]");if(analyticsButton){await renderPerformanceAnalytics(panel);return;}\n   const analyticsRefresh=e.target.closest("[data-rcb-analytics-refresh]");if(analyticsRefresh){await renderPerformanceAnalytics(panel);return;}
+   const analyticsButton=e.target.closest("[data-rcb-analytics]");if(analyticsButton){await renderPerformanceAnalytics(panel);return;}
+   const analyticsRefresh=e.target.closest("[data-rcb-analytics-refresh]");if(analyticsRefresh){await renderPerformanceAnalytics(panel);return;}
    const reportRefresh=e.target.closest("[data-rcb-report-refresh]");if(reportRefresh){await renderStaffProgressReport(panel);return;}
    const reportClose=e.target.closest("[data-rcb-report-close]");if(reportClose){const report=$("rcb-staff-report");if(report)report.hidden=true;return;}
    const add=e.target.closest("[data-rcb-add]");if(add){const nodes=(await sb().from("course_content_nodes").select("*").eq("school_id",panel.dataset.rschool).eq("subject_id",panel.dataset.rsubject)).data||[];openEditor(panel,nodes,null,add.dataset.rcbAdd);return;}
