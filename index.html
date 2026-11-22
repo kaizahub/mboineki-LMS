@@ -1831,7 +1831,7 @@ function signupWizardNatureCards(){
 }
 async function populateSignupSchools(){
   const select=$("signupSchool");
-  const filtered=signupWizardSchools.filter(s=>String(s.school_nature||"").toUpperCase()===signupWizardNature);
+  const filtered=signupWizardSchools.filter(s=>signupWizardNature==="COLLEGE"?["COLLEGE","UNIVERSITY"].includes(String(s.school_nature||"").toUpperCase()):String(s.school_nature||"").toUpperCase()===signupWizardNature);
   select.innerHTML='<option value="">Select your institution</option>'+filtered.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("");
   $("signupSchoolHint").textContent=filtered.length?filtered.length+" institution(s) available in this category.":"No active institutions are listed for this category yet.";
 }
@@ -1845,7 +1845,7 @@ async function loadSignupAcademicCatalog(){
       sb.from("education_levels").select("id,name,school_nature").order("name")
     ]);
     if(subjects.error)throw subjects.error;if(classes.error)throw classes.error;if(levels.error)throw levels.error;
-    const levelsById=new Map((levels.data||[]).filter(l=>String(l.school_nature||"").toUpperCase()===signupWizardNature).map(l=>[l.id,l]));
+    const levelsById=new Map((levels.data||[]).filter(l=>signupWizardNature==="COLLEGE"?["COLLEGE","UNIVERSITY"].includes(String(l.school_nature||"").toUpperCase()):String(l.school_nature||"").toUpperCase()===signupWizardNature).map(l=>[l.id,l]));
     const classesById=new Map((classes.data||[]).filter(c=>levelsById.has(c.level_id)).map(c=>[c.id,c]));
     signupWizardCatalog=(subjects.data||[]).filter(s=>classesById.has(s.class_id)).map(s=>{const cls=classesById.get(s.class_id),level=levelsById.get(cls.level_id);return {...s,label:[s.name,level?.name,cls?.name].filter(Boolean).join(" · ")};});
     if(!signupWizardCatalog.length){cards.innerHTML='<p class="muted">No subjects or courses have been published for this institution type yet. Contact your institution.</p>';return;}
@@ -2165,7 +2165,7 @@ async function signup(event){
       return;
     }
 
-    if(!school || String(school.school_nature||"").toUpperCase()!==signupWizardNature){
+    if(!school || (signupWizardNature==="COLLEGE"? !["COLLEGE","UNIVERSITY"].includes(String(school.school_nature||"").toUpperCase()):String(school.school_nature||"").toUpperCase()!==signupWizardNature)){
       toast("That institution does not match the selected institution type. Start the registration again.", "err");
       return;
     }
