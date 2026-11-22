@@ -100,7 +100,7 @@
         '<option value="' + esc(s.id) + '" ' + (s.id === school.id ? "selected" : "") + '>' + esc(s.name) + '</option>'
       ).join("") : '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>';
       const rows = (pages || []).map(page => `
-        <article class="item" style="align-items:center;flex-wrap:wrap">
+        <article class="item" style="align-items:left;flex-wrap:wrap">
           <div style="min-width:180px;flex:1">
             <strong>${esc(page.title)}</strong>
             <small class="muted" style="display:block">${esc(page.slug)} · ${esc(page.page_type)} · Updated ${esc(new Date(page.updated_at).toLocaleString())}</small>
