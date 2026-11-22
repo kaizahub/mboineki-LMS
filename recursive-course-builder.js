@@ -89,12 +89,16 @@
    if(e.target.closest("[data-rcb-close]")){closeEditor();return;}
    const edit=e.target.closest("[data-rcb-edit]");if(edit){const {data,error}=await sb().from("course_content_nodes").select("*").eq("id",edit.dataset.rcbEdit).single();if(error)throw error;const nodes=(await sb().from("course_content_nodes").select("*").eq("school_id",panel.dataset.rschool).eq("subject_id",panel.dataset.rsubject)).data||[];openEditor(panel,nodes,data);return;}
    const progressButton=e.target.closest("[data-rcb-progress]");if(progressButton){
-    progressButton.disabled=true;const nodeId=progressButton.dataset.rcbProgress,learnerId=state().profile?.id;
-    if(!learnerId)throw new Error("Learner account is not available.");
-    const isCompleted=progressButton.textContent.includes("Completed");
-    if(isCompleted){const {error}=await sb().from("course_content_progress").delete().eq("node_id",nodeId).eq("learner_id",learnerId).eq("school_id",panel.dataset.rschool).eq("subject_id",panel.dataset.rsubject);if(error)throw error;}
-    else {const {error}=await sb().from("course_content_progress").insert({school_id:panel.dataset.rschool,subject_id:panel.dataset.rsubject,node_id:nodeId,learner_id:learnerId});if(error)throw error;}
-    await refresh(panel);return;
+    progressButton.disabled=true;
+    try{
+     const nodeId=progressButton.dataset.rcbProgress,learnerId=state().profile?.id;
+     if(!learnerId)throw new Error("Learner account is not available.");
+     const isCompleted=progressButton.textContent.includes("Completed");
+     if(isCompleted){const {error}=await sb().from("course_content_progress").delete().eq("node_id",nodeId).eq("learner_id",learnerId).eq("school_id",panel.dataset.rschool).eq("subject_id",panel.dataset.rsubject);if(error)throw error;}
+     else {const {error}=await sb().from("course_content_progress").insert({school_id:panel.dataset.rschool,subject_id:panel.dataset.rsubject,node_id:nodeId,learner_id:learnerId});if(error)throw error;}
+     await refresh(panel);
+    }catch(error){progressButton.disabled=false;throw error;}
+    return;
    }
    const del=e.target.closest("[data-rcb-delete]");if(del){if(!confirm("Delete this item and all nested children? This cannot be undone."))return;const {error}=await sb().from("course_content_nodes").delete().eq("id",del.dataset.rcbDelete);if(error)throw error;await refresh(panel);return;}
    const pub=e.target.closest("[data-rcb-publish]");if(pub){const {data,error}=await sb().from("course_content_nodes").select("is_published").eq("id",pub.dataset.rcbPublish).single();if(error)throw error;const {error:updateError}=await sb().from("course_content_nodes").update({is_published:!data.is_published,updated_by:state().profile.id}).eq("id",pub.dataset.rcbPublish);if(updateError)throw updateError;await refresh(panel);}
