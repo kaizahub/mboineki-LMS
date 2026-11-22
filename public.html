@@ -89,12 +89,12 @@
           const title = block.title ? "<h2>" + esc(block.title) + "</h2>" : "";
           const renderRich = raw => {
             const doc=new DOMParser().parseFromString(String(raw||""),"text/html");
-            const allowed=new Set(["P","BR","B","STRONG","I","EM","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","H4","SPAN","FONT"]);
+            const allowed=new Set(["P","BR","B","STRONG","I","EM","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","H4","SPAN","FONT","IMG"]);
             const styles=new Set(["font-family","font-size","color","text-align"]);
             const walk=node=>{
               if(node.nodeType===Node.TEXT_NODE)return esc(node.nodeValue||"");
               if(node.nodeType!==Node.ELEMENT_NODE)return "";
-              if(!allowed.has(node.tagName))return Array.from(node.childNodes).map(walk).join("");
+              if(!allowed.has(node.tagName))return Array.from(node.childNodes).map(walk).join("");\n              if(node.tagName==="IMG"){const src=safeUrl(node.getAttribute("src")||"");if(!src)return "";const alt=esc(String(node.getAttribute("alt")||school.name).slice(0,300));let css="max-width:100%;height:auto;";const raw=node.getAttribute("style")||"";const pos=raw.match(/float:\s*(left|right)\s*;/i);const width=raw.match(/width:\s*(auto|20%|30%|35%|40%|45%|50%|60%|75%|100%)\s*;/i);const display=raw.match(/display:\s*(block|inline-block)\s*;/i);const margin=raw.match(/margin:\s*(0 16px 12px 0|0 0 12px 16px|12px auto|12px 0|0 6px)\s*;/i);if(pos)css+="float:"+pos[1].toLowerCase()+";";if(width)css+="width:"+width[1]+";";if(display)css+="display:"+display[1].toLowerCase()+";";if(margin)css+="margin:"+margin[1]+";";return "<img src=\""+esc(src)+"\" alt=\""+alt+"\" style=\""+css+"\" loading=\"lazy\">";}
               let styleText="";
               let rawStyle=node.getAttribute("style")||"";
               if(node.tagName==="FONT"){
