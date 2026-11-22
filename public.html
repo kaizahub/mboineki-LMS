@@ -30,20 +30,20 @@
     .block a.action:hover{background:#173f70;transform:translateY(-1px)}
     .empty,.error{width:min(760px,calc(100% - 32px));margin:50px auto;background:white;border:1px solid #e0e7f0;border-radius:16px;padding:clamp(22px,4vw,34px);text-align:center;line-height:1.7}
     .footer{margin-top:auto;background:#10243d;color:#c5d3e4;padding:26px 18px;text-align:center;font-size:13px;line-height:1.8}.footer a{color:white;text-decoration:none}.footer a:hover{text-decoration:underline}
-    /* Global centered editorial layout for every institution page. */
-    .hero-inner{text-align:center;margin-left:auto;margin-right:auto}
+    /* Professional left-aligned editorial layout. Headings remain centered. */
+    .hero-inner{text-align:left;margin-left:auto;margin-right:auto}
     .hero h1{max-width:920px;margin:0 auto 16px;text-align:center}
-    .hero p{max-width:760px;margin:0 auto;text-align:center}
-    .main{display:flex;flex-direction:column;align-items:center}
-    .blocks{width:min(920px,100%);margin:0 auto;justify-items:stretch}
-    .block{display:flex;flex-direction:column;align-items:center;text-align:center}
-    .block h2{width:100%;text-align:center;margin-left:auto;margin-right:auto}
-    .block p{width:min(100%,78ch);margin-left:auto;margin-right:auto;text-align:center}
-    .block img{margin:12px auto}
-    .block audio{width:min(100%,860px);margin:14px auto}
-    .block video{margin:12px auto}
-    .block a.action{align-self:center}
-    .block-image,.block-audio,.block-video{align-items:center}
+    .hero p{max-width:760px;margin:0;text-align:left}
+    .main{display:block}
+    .blocks{width:min(100%,1120px);margin:0 auto;justify-items:stretch}
+    .block{display:block;text-align:left}
+    .block h2{width:100%;text-align:center;margin:0 0 14px}
+    .block p{width:100%;max-width:78ch;margin:0;text-align:left}
+    .block img{margin:12px 0}
+    .block audio{width:min(100%,860px);margin:14px 0}
+    .block video{margin:12px 0}
+    .block a.action{align-self:flex-start}
+    .block-image,.block-audio,.block-video{align-items:flex-start}
     .empty,.error{text-align:center}
     @media(min-width:900px){.blocks{gap:22px}.block{border-radius:18px}}
     @media(max-width:640px){.nav{padding:12px 16px;gap:12px}.brand img{width:40px;height:40px;flex-basis:40px}.navlinks{width:100%;gap:5px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px;scrollbar-width:thin}.navlinks a{flex:0 0 auto;padding:9px 11px}.hero{min-height:220px}.hero-inner,.main{padding-left:17px;padding-right:17px}.block{border-radius:13px;padding:19px}.block img{max-height:55vh}}
