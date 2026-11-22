@@ -800,6 +800,25 @@ body :where(.lx-hero,.cc-hero,.ac-hero,.ac-portfolio-card-head,.ac-portfolio-div
   color:#202020!important;
 }
 </style>
+
+<!-- Global neutral white-grey platform theme: backgrounds white/grey, text dark-grey/black. Keep photos and media unchanged. -->
+<style id="global-neutral-platform-theme">
+:root{--neutral-bg:#fff!important;--neutral-surface:#f5f5f5!important;--neutral-surface-2:#eeeeee!important;--neutral-border:#d8d8d8!important;--neutral-text:#222!important;--neutral-muted:#555!important;--neutral-accent:#444!important;--neutral-shadow:0 2px 10px rgba(0,0,0,.07)!important}
+html,body{background:#fff!important;color:#222!important}
+body,body *:not(img):not(video):not(canvas):not(svg):not(path):not(iframe){color:inherit}
+body{color:#222!important}
+:where(main,section,article,aside,nav,header,footer,.card,.panel,.box,.tile,.widget,.modal-content,.modal-box,.modal-card,.dashboard-card,.dashboard-panel,.pm-wrap,.pm-section,.pm-card,.pm-hero,.pm-dashboard-tools,.pm-school-select,.pm-dashboard-grid,.pm-grid,.pm-section-head,.master-data-row,.institution-card,.course-card,.subject-card,.lesson-card,.feature-card,.management-card,.admin-card,.workspace-card,.content-card,.portal-card,.menu-card,.subscription-card,.notice,.alert,.badge,.chip,.tag,.status,.toolbar,.tabs,.tab,.dropdown-menu,.popover,.drawer,.sidebar,.navbar,.topbar,.footer,.table-wrap,.table-container,.list-item){background-color:#fff!important;background-image:none!important;color:#222!important;border-color:#d8d8d8!important;box-shadow:none!important}
+:where(.card,.panel,.box,.tile,.widget,.dashboard-card,.dashboard-panel,.pm-card,.pm-hero,.pm-dashboard-tools,.pm-school-select,.institution-card,.course-card,.subject-card,.lesson-card,.feature-card,.management-card,.admin-card,.workspace-card,.content-card,.portal-card,.menu-card,.subscription-card,.notice,.alert,.badge,.chip,.tag,.status,.toolbar,.tabs,.tab,.dropdown-menu,.popover,.drawer,.sidebar,.navbar,.topbar,.footer){background:#f5f5f5!important}
+:where(h1,h2,h3,h4,h5,h6,p,label,span,strong,b,small,li,td,th,legend,.muted,.small,.description,.subtitle,.section-title,.card-title,.card-description){color:#222!important}
+:where(a,a:visited){color:#333!important;text-decoration-color:#999!important}
+:where(button,.btn,input[type=button],input[type=submit],input[type=reset],select){background:#eee!important;background-image:none!important;color:#222!important;border:1px solid #ccc!important;box-shadow:none!important}
+:where(button,.btn,input[type=button],input[type=submit],input[type=reset]):hover{background:#e5e5e5!important;color:#111!important}
+:where(input,textarea,select){background:#fff!important;color:#222!important;border-color:#ccc!important;box-shadow:none!important}
+:where(.primary,.success,.danger,.warning,.info,.secondary,.accent,.active,.selected,.highlight,.highlighted,.brand,.premium,.pro,.paid){background:#eee!important;background-image:none!important;color:#222!important;border-color:#ccc!important}
+:where(.badge,.chip,.tag,.status,.pm-chip){background:#ededed!important;color:#333!important;border:1px solid #d4d4d4!important}
+:where(hr,.divider,.border,.card-divider){border-color:#ddd!important}
+:where([style*="background: linear-gradient"],[style*="background-image:linear-gradient"],[style*="background:linear-gradient"]){background:#f5f5f5!important;background-image:none!important;color:#222!important}
+</style>
 </head>
 
 <body>
