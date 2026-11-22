@@ -103,6 +103,54 @@ Deno.serve(async (req: Request) => {
     return json({ accounts: data || [] });
   }
 
+  if (action === "set_platform_account_role") {
+    if (!isMaster) return json({ error: "Only the Master Super Admin may change platform account roles." }, 403);
+    const targetId = String(body.user_id || "").trim();
+    const requestedRole = String(body.role || "").trim().toUpperCase();
+    if (!targetId || !["STUDENT", "TUTOR", "SCHOOL_ADMIN"].includes(requestedRole)) {
+      return json({ error: "Choose Learner, Teacher / Tutor or School Administrator." }, 400);
+    }
+    const { data: target, error: lookupError } = await admin.from("profiles")
+      .select("id,name,email,role,platform_role,school_id,status,permissions")
+      .eq("id", targetId).maybeSingle();
+    if (lookupError || !target) return json({ error: "The selected account was not found." }, 404);
+    if (target.platform_role === "MASTER_SUPER_ADMIN") {
+      return json({ error: "The Master Super Admin account is protected and its role cannot be changed." }, 403);
+    }
+    if (!target.school_id) return json({ error: "Assign the account to an institution before changing its role." }, 400);
+    const { data: school, error: schoolError } = await admin.from("schools")
+      .select("id,status").eq("id", target.school_id).maybeSingle();
+    if (schoolError || !school || school.status !== "ACTIVE") {
+      return json({ error: "The account's institution must be active before its role can be changed." }, 400);
+    }
+    const nextRole = requestedRole === "SCHOOL_ADMIN" ? "ADMIN" : requestedRole;
+    const nextPlatformRole = requestedRole === "SCHOOL_ADMIN" ? "SCHOOL_ADMIN" : "MEMBER";
+    const previousRole = String(target.role || "").toUpperCase();
+    const previousPlatformRole = String(target.platform_role || "MEMBER").toUpperCase();
+    if (previousRole === nextRole && previousPlatformRole === nextPlatformRole) {
+      return json({ success: true, unchanged: true, role: nextRole, platform_role: nextPlatformRole, permissions: target.permissions || {} });
+    }
+    // A change away from School Administrator must not leave administrator powers behind.
+    // Promotion to School Administrator starts with no delegated powers; the Master may
+    // grant each permission explicitly in the adjacent permissions editor.
+    const permissions = requestedRole === "SCHOOL_ADMIN" && previousPlatformRole === "SCHOOL_ADMIN"
+      ? ((target.permissions && typeof target.permissions === "object" && !Array.isArray(target.permissions)) ? target.permissions : {})
+      : {};
+    const { data: updated, error: updateError } = await admin.from("profiles")
+      .update({ role: nextRole, platform_role: nextPlatformRole, permissions })
+      .eq("id", targetId)
+      .neq("platform_role", "MASTER_SUPER_ADMIN")
+      .select("id,role,platform_role,permissions")
+      .maybeSingle();
+    if (updateError) return json({ error: "Role update failed: " + updateError.message }, 400);
+    if (!updated) return json({ error: "The account was not updated. Refresh the account list and try again." }, 409);
+    await audit(target.school_id, "platform.account.role_changed", targetId, {
+      email: target.email, previous_role: previousRole, previous_platform_role: previousPlatformRole,
+      role: updated.role, platform_role: updated.platform_role
+    });
+    return json({ success: true, role: updated.role, platform_role: updated.platform_role, permissions: updated.permissions || {} });
+  }
+
   if (action === "set_platform_account_permissions") {
     if (!isMaster) return json({ error: "Only the Master Super Admin may grant global account permissions." }, 403);
     const targetId = String(body.user_id || "").trim();

@@ -146,11 +146,11 @@
     content.innerHTML='<p>Loading accounts using secure Master Super Admin service…</p>';
     try{
       const {accounts}=await invoke("list_platform_accounts");
-      content.innerHTML='<p class="muted">Secure account list. Selecting an account lets the Master Super Admin grant/revoke the available permission keys. The Master Super Admin role itself cannot be changed here.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><input id="gccSearch" placeholder="Search name, email, role, institution or status" style="flex:1;min-width:220px"><button class="btn" id="gccRefresh">Refresh list</button></div><div id="gccAccountList" style="max-height:68vh;overflow:auto"></div>';
+      content.innerHTML='<p class="muted">Manage account roles and individual permissions. Role changes are server-validated and audited. The Master Super Admin account is protected.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><input id="gccSearch" placeholder="Search name, email, role, institution or status" style="flex:1;min-width:220px"><button class="btn" id="gccRefresh">Refresh list</button></div><div id="gccAccountList" style="max-height:68vh;overflow:auto"></div>';
       const render=q=>{
         const list=content.querySelector("#gccAccountList"),search=String(q||"").trim().toLowerCase();
         const filtered=(accounts||[]).filter(a=>[a.name,a.email,a.role,a.platform_role,a.school_id,a.status].some(x=>String(x||"").toLowerCase().includes(search)));
-        list.innerHTML=filtered.map(a=>'<article style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line,#49345f);border-radius:9px;padding:10px;margin:6px 0"><div style="flex:1;min-width:200px"><strong>'+esc(a.name||"(Unnamed)")+'</strong><div class="muted small">'+esc(a.email||"No email")+' · '+esc(a.platform_role||a.role||"member")+' · '+esc(a.status||"")+'</div><small class="muted">Institution: '+esc(a.school_id||"None")+'</small></div><button class="btn primary" data-gcc-account="'+esc(a.id)+'">Edit permissions</button></article>').join("")||'<p class="muted">No matching accounts.</p>';
+        list.innerHTML=filtered.map(a=>'<article style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line,#49345f);border-radius:9px;padding:10px;margin:6px 0"><div style="flex:1;min-width:200px"><strong>'+esc(a.name||"(Unnamed)")+'</strong><div class="muted small">'+esc(a.email||"No email")+' · LMS role: '+esc(a.role||"—")+' · Platform role: '+esc(a.platform_role||"MEMBER")+' · '+esc(a.status||"")+'</div><small class="muted">Institution: '+esc(a.school_id||"None")+(a.platform_role==="MASTER_SUPER_ADMIN"?" · Protected platform owner":"")+"</small></div>"+(a.platform_role==="MASTER_SUPER_ADMIN"?"<span class=\"muted\">Protected account</span>":'<button class="btn primary" data-gcc-account="'+esc(a.id)+'">Manage role & permissions</button>')+"</article>").join("")||'<p class="muted">No matching accounts.</p>';
         list.querySelectorAll("[data-gcc-account]").forEach(btn=>btn.onclick=()=>accountEditor(filtered.find(a=>a.id===btn.dataset.gccAccount)));
       };
       content.querySelector("#gccSearch").oninput=e=>render(e.target.value);
@@ -243,8 +243,31 @@
   function accountEditor(account){
     if(!master()||!account)return;
     const content=document.getElementById("gccContent");
-    content.innerHTML='<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div><h3>'+esc(account.name||"Account")+'</h3><p class="muted">'+esc(account.email||"")+' · '+esc(account.role||"")+' · '+esc(account.platform_role||"")+'</p><small class="muted">Institution ID: '+esc(account.school_id||"None")+'</small></div><button class="btn" id="gccBackAccounts">Back to accounts</button></div><p class="muted">Grant permissions individually. Saving replaces this account’s permission map with the selected options; permissions not listed here are cleared.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn" id="gccCheckAll">Select all</button><button class="btn" id="gccClearAll">Clear all</button><button class="btn primary" id="gccSavePerms">Save grants</button></div><div id="gccPermissionGroups"></div>';
+    content.innerHTML='<div style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap"><div><h3>'+esc(account.name||"Account")+'</h3><p class="muted">'+esc(account.email||"")+' · '+esc(account.role||"")+' · '+esc(account.platform_role||"")+'</p><small class="muted">Institution ID: '+esc(account.school_id||"None")+'</small></div><button class="btn" id="gccBackAccounts">Back to accounts</button></div><section style="border:1px solid var(--line,#49345f);border-radius:10px;padding:12px;margin:12px 0"><h4 style="margin:0 0 8px">Account role</h4><p class="muted small">Choose the account’s LMS role. School Administrator is a privileged appointment and is granted only by the Master Super Admin. Changing to Learner or Tutor removes delegated permissions.</p><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select id="gccRoleSelect" style="min-width:220px;padding:9px;border-radius:7px"><option value="STUDENT" '+(["STUDENT","STUDENT_FREE"].includes(String(account.role||"").toUpperCase())?"selected":"")+'">Learner</option><option value="TUTOR" '+(String(account.role||"").toUpperCase()==="TUTOR"?"selected":"")+'">Teacher / Tutor</option><option value="SCHOOL_ADMIN" '+(account.platform_role==="SCHOOL_ADMIN"&&String(account.role||"").toUpperCase()==="ADMIN"?"selected":"")+'">School Administrator</option></select><button class="btn primary" id="gccSaveRole">Update role</button></div></section><p class="muted">Grant permissions individually. Saving updates only the selected permission keys and preserves other permission keys.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn" id="gccCheckAll">Select all</button><button class="btn" id="gccClearAll">Clear all</button><button class="btn primary" id="gccSavePerms">Save grants</button></div><div id="gccPermissionGroups"></div>';
     content.querySelector("#gccBackAccounts").onclick=accountsView;
+    content.querySelector("#gccSaveRole").onclick=async()=>{
+      const button=content.querySelector("#gccSaveRole");
+      const role=content.querySelector("#gccRoleSelect")?.value;
+      const currentRole=String(account.role||"").toUpperCase();
+      const currentPlatform=String(account.platform_role||"MEMBER").toUpperCase();
+      const nextRole=role==="SCHOOL_ADMIN"?"ADMIN":role;
+      const nextPlatform=role==="SCHOOL_ADMIN"?"SCHOOL_ADMIN":"MEMBER";
+      if(!role)return;
+      if(nextRole===currentRole&&nextPlatform===currentPlatform){status("This account already has the selected role.",true);return}
+      const label=role==="SCHOOL_ADMIN"?"School Administrator":role==="TUTOR"?"Teacher / Tutor":"Learner";
+      if(!window.confirm("Change "+(account.email||account.name)+" to "+label+"? Existing delegated permissions will be cleared when the role changes, and this action will be recorded."))return;
+      button.disabled=true;button.textContent="Updating…";
+      try{
+        const result=await invoke("set_platform_account_role",{user_id:account.id,role});
+        account.role=result.role;account.platform_role=result.platform_role;account.permissions=result.permissions||{};
+        status("Account role updated to "+label+".",true);
+        await accountsView();
+      }catch(e){
+        status("Role update failed: "+e.message);
+        alert("Role update failed: "+e.message);
+        button.disabled=false;button.textContent="Update role";
+      }
+    };
     const groups=content.querySelector("#gccPermissionGroups");
     groups.innerHTML=PERMISSION_GROUPS.map(([group,items])=>'<details open style="border:1px solid var(--line,#49345f);border-radius:10px;margin:8px 0"><summary style="padding:11px;cursor:pointer;font-weight:700">'+esc(group)+' ('+items.length+')</summary><div style="padding:6px 12px">'+items.map(([key,label])=>'<label style="display:flex;gap:8px;align-items:center;padding:6px;border-bottom:1px solid var(--line,#49345f)"><input type="checkbox" data-gcc-perm="'+key+'" '+((account.permissions||{})[key]===true?'checked':'')+'><span>'+esc(label)+'</span><code class="muted" style="margin-left:auto;font-size:11px">'+key+'</code></label>').join("")+'</div></details>').join("");
     content.querySelector("#gccCheckAll").onclick=()=>content.querySelectorAll("[data-gcc-perm]").forEach(x=>x.checked=true);
