@@ -14,7 +14,11 @@
     .nav{position:relative;z-index:2;background:#10243d;color:#fff;padding:13px max(22px,calc((100% - 1200px)/2));display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;box-shadow:0 3px 18px #08172b20}
     .brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:.01em;min-width:0}.brand span{overflow-wrap:anywhere}.brand img{width:46px;height:46px;flex:0 0 46px;object-fit:contain;background:#fff;border-radius:10px;padding:4px}
     .navlinks{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.navlinks a{padding:10px 14px;text-decoration:none;border-radius:9px;color:#dbeafe;font-size:13px;font-weight:650;transition:background .18s,color .18s}.navlinks a.active,.navlinks a:hover{background:#ffffff20;color:#fff}
-    .hero{min-height:clamp(230px,32vw,360px);display:flex;align-items:center;color:white;background:linear-gradient(110deg,#0d1d34ed,#173c62c9),linear-gradient(135deg,#173c62,#0d1d34);background-position:center;background-size:cover}
+    .hero{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(230px,32vw,360px);display:flex;align-items:center;color:white;background:linear-gradient(110deg,#0d1d34ed,#173c62c9),linear-gradient(135deg,#173c62,#0d1d34);background-position:center;background-size:cover}
+    .hero-background-video{position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover}
+    .hero:before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(110deg,#0d1d34ed,#173c62bb)}
+    .hero-badge,.site-badge{display:inline-flex;align-items:center;width:max-content;border:1px solid #ffffff55;background:#ffffff20;color:inherit;border-radius:999px;padding:6px 12px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+    .site-badge{display:block;margin-top:5px;padding:3px 8px;font-size:9px;letter-spacing:.05em}
     .hero-inner,.main{width:min(1120px,100%);margin:0 auto;padding:clamp(30px,5vw,58px) clamp(18px,3vw,30px)}
     .hero h1{font-size:clamp(32px,5vw,54px);line-height:1.08;letter-spacing:-.035em;max-width:900px;margin:0 0 16px;overflow-wrap:anywhere}
     .hero p{max-width:760px;color:#e2eaf5;font-size:clamp(15px,1.6vw,18px);line-height:1.75;margin:0}
@@ -72,8 +76,10 @@
         if (!config.SUPABASE_URL || !config.SUPABASE_ANON_KEY) throw new Error("The public website is not configured yet.");
         const client = window.supabase.createClient(config.SUPABASE_URL, config.SUPABASE_ANON_KEY, {auth:{persistSession:false,autoRefreshToken:false}});
         const params = new URLSearchParams(location.search);
-        const schoolSlug = String(params.get("school") || "").trim().toLowerCase();
-        const requestedPage = String(params.get("page") || "home").trim().toLowerCase();
+        const pathParts = location.pathname.split("/").filter(Boolean);
+        const isShortInstitutionUrl = pathParts[0] === "i" && !!pathParts[1];
+        const schoolSlug = String((isShortInstitutionUrl ? pathParts[1] : params.get("school")) || "").trim().toLowerCase();
+        const requestedPage = String((isShortInstitutionUrl ? pathParts[2] : params.get("page")) || "home").trim().toLowerCase();
         if (!schoolSlug) throw new Error("No institution was specified. Open the public website link provided by your school.");
         const {data:school,error:schoolError} = await client.from("schools").select("id,name,slug,logo_path,contact_email,status").eq("slug",schoolSlug).eq("status","ACTIVE").maybeSingle();
         if (schoolError) throw schoolError;
@@ -84,6 +90,7 @@
         const page = all.find(p => p.slug === requestedPage) || (requestedPage === "home" ? all[0] : null);
         if (!page) throw new Error("This page has not been published yet.");
         const logo = school.logo_path ? client.storage.from("school-logos").getPublicUrl(school.logo_path).data?.publicUrl : "";
+        const canonicalUrl = location.origin + "/i/" + encodeURIComponent(school.slug) + (page.slug && page.slug !== "home" ? "/" + encodeURIComponent(page.slug) : "");
         const blocks = Array.isArray(page.content) ? page.content : [];
         const blockHtml = blocks.map(block => {
           const type = ["heading","text","image","audio","video","link"].includes(block.type) ? block.type : "text";
@@ -132,20 +139,25 @@
         // Render Home exactly once; do not expose an institution switcher or
         // any other institution's pages on a public school website.
         const homeActive = page.slug === "home" ? "active" : "";
-        const homeHref = 'public.html?school=' + encodeURIComponent(school.slug);
+        const homeHref = '/i/' + encodeURIComponent(school.slug);
         const pageNav = all.filter(p => p.slug !== "home").map(p =>
           '<a class="' + (p.slug === page.slug ? "active" : "") +
-          '" href="public.html?school=' + encodeURIComponent(school.slug) +
-          '&page=' + encodeURIComponent(p.slug) + '">' + esc(p.title) + '</a>'
+          '" href="/i/' + encodeURIComponent(school.slug) + '/' + encodeURIComponent(p.slug) + '">' + esc(p.title) + '</a>'
         ).join("");
         const nav = '<a class="' + homeActive + '" href="' + homeHref + '">Home</a>' + pageNav;
-        const heroStyle = page.background_url && safeUrl(page.background_url)
-          ? ' style="background-image:linear-gradient(110deg,#0d1d34eF,#173c62bb),url(&quot;' + esc(safeUrl(page.background_url)) + '&quot;)"' : "";
+        const background = safeUrl(page.background_url || "");
+        const isVideoBackground = /\\.(mp4|webm|ogg)(?:[?#].*)?$/i.test(background);
+        const heroStyle = background && !isVideoBackground
+          ? ' style="background-image:linear-gradient(110deg,#0d1d34eF,#173c62bb),url(&quot;' + esc(background) + '&quot;)"' : "";
         document.title = (page.seo_title || page.title) + " | " + school.name;
         const description = page.seo_description || page.summary || school.name;
         const meta = document.createElement("meta"); meta.name = "description"; meta.content = description; document.head.appendChild(meta);
-        root.innerHTML = '<nav class="nav" aria-label="Institution navigation"><div class="brand">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : '') + '<span>' + esc(school.name) + '</span></div><div class="navlinks">' + nav + '</div></nav>' +
-          '<header class="hero"' + heroStyle + '><div class="hero-inner"><h1>' + esc(page.title) + '</h1><p>' + esc(page.summary || "") + '</p></div></header>' +
+        const canonical = document.createElement("link"); canonical.rel = "canonical"; canonical.href = canonicalUrl; document.head.appendChild(canonical);
+        [["og:type","website"],["og:title",document.title],["og:description",description],["og:url",canonicalUrl],["og:site_name",school.name],["og:image",logo || background]].forEach(([property,content])=>{if(!content)return;const tag=document.createElement("meta");tag.setAttribute("property",property);tag.content=content;document.head.appendChild(tag);});
+        const schema = document.createElement("script");schema.type="application/ld+json";schema.textContent=JSON.stringify({"@context":"https://schema.org","@type":"EducationalOrganization","name":school.name,"url":canonicalUrl,"logo":logo||undefined,"email":school.contact_email||undefined,"description":description});document.head.appendChild(schema);
+        const heroMedia = isVideoBackground ? '<video class="hero-background-video" autoplay muted loop playsinline preload="metadata" aria-hidden="true"><source src="' + esc(background) + '"></video>' : "";
+        root.innerHTML = '<nav class="nav" aria-label="Institution navigation"><div class="brand">' + (logo ? '<img src="' + esc(logo) + '" alt="' + esc(school.name) + ' logo">' : '') + '<span>' + esc(school.name) + '<small class="site-badge">Official institution website</small></span></div><div class="navlinks">' + nav + '</div></nav>' +
+          '<header class="hero"' + heroStyle + '>' + heroMedia + '<div class="hero-inner"><span class="hero-badge">' + esc(page.page_type || "INSTITUTION") + '</span><h1>' + esc(page.title) + '</h1><p>' + esc(page.summary || "") + '</p></div></header>' +
           '<main class="main"><div class="blocks">' + (blockHtml || '<div class="empty">More information will be published here soon.</div>') + '</div></main>' +
           '<footer class="footer">' + esc(school.name) + (school.contact_email ? ' · <a href="mailto:' + esc(school.contact_email) + '">' + esc(school.contact_email) + '</a>' : '') + '<br>Powered by Mboineki LMS</footer>';
       } catch (error) {

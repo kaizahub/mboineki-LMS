@@ -43,10 +43,9 @@
   }
 
   function publicUrl(school, page = "home") {
-    const url = new URL("public.html", window.location.href);
-    url.searchParams.set("school", school.slug);
-    if (page && page !== "home") url.searchParams.set("page", page);
-    return url.toString();
+    const base = new URL("/i/" + encodeURIComponent(school.slug), window.location.origin);
+    if (page && page !== "home") base.pathname += "/" + encodeURIComponent(page);
+    return base.toString();
   }
 
   async function uploadMedia(school, file) {
@@ -251,10 +250,10 @@
         </div>
         <label>Short page introduction</label><textarea id="ipSummary" rows="2" maxlength="500" placeholder="A short description for visitors">${esc(page?.summary || "")}</textarea>
         <section class="panel">
-          <h3>Page background image</h3>
-          <input id="ipBackgroundUrl" type="url" value="${esc(page?.background_url || "")}" placeholder="Background image URL (optional)">
-          <label>Upload background image</label><input id="ipBackgroundFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
-          <small class="muted">A background image is shown in the page hero with a readable overlay. Maximum upload size: 100 MB.</small>
+          <h3>Page hero background</h3>
+          <input id="ipBackgroundUrl" type="url" value="${esc(page?.background_url || "")}" placeholder="Background image or MP4/WebM video URL (optional)">
+          <label>Upload background image or video</label><input id="ipBackgroundFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/ogg">
+          <small class="muted">Use a high-quality image or a short muted video. The hero automatically adds a dark readability overlay. Maximum upload size: 100 MB.</small>
         </section>
         <div class="row wrap" style="justify-content:space-between"><h3>Page content blocks</h3><div class="row wrap"><button class="btn" type="button" onclick="addInstitutionPageBlock('text')">+ Text</button><button class="btn" type="button" onclick="addInstitutionPageBlock('image')">+ Image</button><button class="btn" type="button" onclick="addInstitutionPageBlock('audio')">+ MP3 / Audio</button><button class="btn" type="button" onclick="addInstitutionPageBlock('video')">+ Video</button><button class="btn" type="button" onclick="addInstitutionPageBlock('link')">+ Link</button></div></div>
         <div id="institutionPageBlocks">${blocks.map(blockCard).join("")}</div>
@@ -319,7 +318,11 @@
     try {
       let backgroundUrl = $("ipBackgroundUrl")?.value.trim() || null;
       const backgroundFile = $("ipBackgroundFile")?.files?.[0];
-      if (backgroundFile) { if (!String(backgroundFile.type || "").startsWith("image/")) throw new Error("The page background must be an image."); backgroundUrl = await uploadMedia(school, backgroundFile); }
+      if (backgroundFile) {
+        const kind = String(backgroundFile.type || "");
+        if (!kind.startsWith("image/") && !kind.startsWith("video/")) throw new Error("Choose an image or supported video for the page background.");
+        backgroundUrl = await uploadMedia(school, backgroundFile);
+      }
       const blocks = [];
       for (const card of document.querySelectorAll("#institutionPageBlocks .institution-page-block")) {
         const type = card.querySelector(".ip-block-type")?.value || "text";
