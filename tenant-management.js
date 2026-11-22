@@ -44,6 +44,7 @@
     ["manage_assessments", "Schedule assessments and manage assessment rubrics"],
     ["view_academic_results", "View learner assessment results"],
     ["manage_results", "Grade assessments and generate academic records"],
+    ["manage_enrolments", "Register learners for institution courses and subjects"],
     ["manage_signatures", "Manage official digital signatures"],
     ["manage_checklist_assessments", "Edit saved Checklist Studio assessment templates"],
     ["delete_checklist_assessments", "Delete saved Checklist Studio assessment templates"],
@@ -54,7 +55,7 @@
   const DEFAULT_ADMIN_PERMISSIONS = Object.fromEntries(
     PERMISSIONS.map(([key]) => [key, [
       "viewDashboard", "viewCurriculum", "viewLessons", "admit_learners",
-      "manage_learners", "grant_content_access", "manage_activity_logs", "changePassword", "viewNotifications"
+      "manage_learners", "manage_enrolments", "grant_content_access", "manage_activity_logs", "changePassword", "viewNotifications"
     ].includes(key)])
   );
 
