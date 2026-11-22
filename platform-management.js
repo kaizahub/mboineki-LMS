@@ -98,8 +98,8 @@
       card("🛡️","Global data control","Edit or permanently delete courses, subjects, curriculum structures, lessons, academic terms, assessments and other academic records across every school.","Open global data control","openExisting","'openMasterGlobalDataControl'")+
       '</div></section>'+
       '<section class="pm-section"><div class="pm-section-head"><h3>🎓 Academic calendar, teaching & examinations</h3><p>Create shared academic programmes and examinations, then allow each school to receive, schedule and deliver them independently.</p></div><div class="pm-grid">'+
-      card("🗓️","Global terms & academic weeks","Create and publish academic terms with structured weekly divisions and nested learning activities.","Open Academic Centre","window.openAcademicCentre","'terms'")+
-      card("📝","Global examinations & results","Create shared online assessments, assign schools, configure automatic grading and manage official reports, pass-slips, certificates and signatures.","Manage assessments","window.openAcademicCentre","'assessments'")+
+      card("🗓️","Global terms & academic weeks","Create and publish academic terms with structured weekly divisions and nested learning activities.","Open Academic Centre","window.openAcademicCentreInManagement","'terms'")+
+      card("📝","Global examinations & results","Create shared online assessments, assign schools, configure automatic grading and manage official reports, pass-slips, certificates and signatures.","Manage assessments","window.openAcademicCentreInManagement","'assessments'")+
       '</div></section>'+
       '<div class="pm-footer"><button class="btn" type="button" onclick="closeModal()">Close command centre</button></div>'+
       '</div>';
