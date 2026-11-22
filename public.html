@@ -30,23 +30,32 @@
     .block a.action:hover{background:#173f70;transform:translateY(-1px)}
     .empty,.error{width:min(760px,calc(100% - 32px));margin:50px auto;background:white;border:1px solid #e0e7f0;border-radius:16px;padding:clamp(22px,4vw,34px);text-align:center;line-height:1.7}
     .footer{margin-top:auto;background:#10243d;color:#c5d3e4;padding:26px 18px;text-align:center;font-size:13px;line-height:1.8}.footer a{color:white;text-decoration:none}.footer a:hover{text-decoration:underline}
-    /* Professional left-aligned editorial layout. Headings remain centered. */
-    .hero-inner{text-align:left;margin-left:auto;margin-right:auto}
-    .hero h1{max-width:920px;margin:0 auto 16px;text-align:center}
-    .hero p{max-width:760px;margin:0;text-align:left}
-    .main{display:block}
-    .blocks{width:min(100%,1120px);margin:0 auto;justify-items:stretch}
-    .block{display:block;text-align:left}
-    .block h2{width:100%;text-align:center;margin:0 0 14px}
-    .block p{width:100%;max-width:78ch;margin:0;text-align:left}
-    .block img{margin:12px 0}
-    .block audio{width:min(100%,860px);margin:14px 0}
-    .block video{margin:12px 0}
-    .block a.action{align-self:flex-start}
-    .block-image,.block-audio,.block-video{align-items:flex-start}
-    .empty,.error{text-align:center}
-    @media(min-width:900px){.blocks{gap:22px}.block{border-radius:18px}}
-    @media(max-width:640px){.nav{padding:12px 16px;gap:12px}.brand img{width:40px;height:40px;flex-basis:40px}.navlinks{width:100%;gap:5px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px;scrollbar-width:thin}.navlinks a{flex:0 0 auto;padding:9px 11px}.hero{min-height:220px}.hero-inner,.main{padding-left:17px;padding-right:17px}.block{border-radius:13px;padding:19px}.block img{max-height:55vh}}
+    /* Balanced, fluid public institution website layout */
+    :root{--page-max:1160px;--page-gutter:clamp(18px,3.5vw,40px);--surface:#fff;--ink:#162b43;--muted:#52657c;--line:#e5ebf2;--shadow:0 10px 30px rgba(16,36,61,.055)}
+    .nav{padding:14px var(--page-gutter);gap:clamp(12px,2vw,26px)}
+    .brand{flex:0 1 auto;max-width:55%}
+    .navlinks{justify-content:flex-end;flex:1 1 320px}
+    .hero{min-height:clamp(200px,24vw,310px)}
+    .hero-inner{width:min(var(--page-max),100%);margin:0 auto;padding:clamp(28px,4.2vw,52px) var(--page-gutter);display:flex;flex-direction:column;align-items:stretch;gap:14px}
+    .hero h1{width:100%;max-width:100%;text-align:center;margin:0 auto;line-height:1.12;letter-spacing:-.025em;font-size:clamp(30px,4.2vw,48px)}
+    .hero p{width:100%;max-width:72ch;margin:0;text-align:left;line-height:1.75}
+    .main{width:min(var(--page-max),100%);margin:0 auto;padding:clamp(24px,3.6vw,42px) var(--page-gutter) clamp(42px,5vw,64px);flex:1}
+    .blocks{width:100%;margin:0;display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(16px,2vw,22px)}
+    .block{width:100%;min-width:0;display:block;text-align:left;padding:clamp(20px,2.8vw,30px);border-radius:16px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow)}
+    .block h2{width:100%;text-align:center;margin:0 0 16px;line-height:1.25}
+    .block p{width:100%;max-width:78ch;margin:0;text-align:left;line-height:1.8}
+    .block img{display:block;width:auto;max-width:100%;height:auto;max-height:min(68vh,620px);object-fit:contain;border-radius:12px;margin:14px 0}
+    .block audio{width:min(100%,860px);display:block;margin:16px 0}
+    .block video{width:100%;max-width:960px;display:block;aspect-ratio:16/9;max-height:min(70vh,620px);object-fit:contain;background:#08172b;border-radius:12px;margin:16px 0}
+    .block a.action{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:16px;padding:12px 19px;background:#245b96;color:#fff;text-decoration:none;border-radius:9px;font-weight:700}
+    .block a.action:hover{background:#173f70}
+    .empty,.error{width:100%;max-width:100%;margin:0;padding:24px;border-radius:14px;text-align:center;line-height:1.7}
+    .footer{padding:26px var(--page-gutter);text-align:center}
+    .block :where(p,ul,ol,blockquote){text-align:left}
+    .block :where(h2,h3,h4){text-align:center}
+    @media(min-width:900px){.blocks{gap:22px}}
+    @media(max-width:760px){.nav{padding:12px var(--page-gutter)}.brand{max-width:100%;flex:1 1 100%}.navlinks{justify-content:flex-start;flex:1 1 100%;overflow-x:auto;flex-wrap:nowrap}.hero-inner,.main{padding-left:var(--page-gutter);padding-right:var(--page-gutter)}.block{padding:20px;border-radius:14px}.block img{max-height:55vh}}
+    @media(max-width:420px){.hero h1{font-size:30px}.block{padding:17px}}
     @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important}}
   </style>
 </head>
