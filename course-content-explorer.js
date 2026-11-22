@@ -72,7 +72,7 @@
         const body = node?.content || node?.text || node?.description || "";
         return '<details class="cc-nested-node" ' + (!depth && index === 0 ? 'open' : '') + '>' +
           '<summary><strong>' + esc(title) + '</strong><span class="cc-pill">' + children.length + ' subitem(s)</span></summary>' +
-          '<div class="cc-nested-body">' + (body ? '<div class="cc-text-content">' + body + '</div>' : '') +
+          '<div class="cc-nested-body">' + (body ? '<div class="cc-text-content">' + esc(body) + '</div>' : '') +
           (children.length ? renderNestedOutline(children, depth + 1) : '<span class="cc-muted">No nested items.</span>') +
           '</div></details>';
       }).join("") + '</div>';
