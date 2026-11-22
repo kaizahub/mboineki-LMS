@@ -6,13 +6,13 @@
  const master=()=>state().profile?.platform_role==="MASTER_SUPER_ADMIN";
  const staff=()=>master()||state().profile?.platform_role==="SCHOOL_ADMIN"||["ADMIN","TUTOR"].includes(String(state().profile?.role||"").toUpperCase());
  const school=()=>master()?(state().activeSchoolId||""):(state().profile?.school_id||"");
- const TYPES=["MODULE","TOPIC","SUBTOPIC","LESSON","NOTES","VIDEO","FILE","LINK","ASSIGNMENT","QUIZ","ASSESSMENT"];
- const label=t=>({MODULE:"Module",TOPIC:"Topic",SUBTOPIC:"Subtopic",LESSON:"Lesson",NOTES:"Notes",VIDEO:"Video",FILE:"File / PDF",LINK:"External link",ASSIGNMENT:"Assignment",QUIZ:"Quiz",ASSESSMENT:"Assessment"}[t]||t);
+ const TYPES=["SESSION","MODULE","TOPIC","SUBTOPIC","LESSON","NOTES","VIDEO","FILE","LINK","ASSIGNMENT","QUIZ","ASSESSMENT"];
+ const label=t=>({SESSION:"Session",MODULE:"Module",TOPIC:"Topic",SUBTOPIC:"Subtopic",LESSON:"Lesson",NOTES:"Notes",VIDEO:"Video",FILE:"File / PDF",LINK:"External link",ASSIGNMENT:"Assignment",QUIZ:"Quiz",ASSESSMENT:"Assessment"}[t]||t);
  const safeUrl=u=>{try{const x=new URL(String(u||""));return ["https:","http:"].includes(x.protocol)?x.href:"";}catch{return "";}};
  function style(){if($("rcbStyles"))return;const s=document.createElement("style");s.id="rcbStyles";s.textContent=`
  .rcb{display:grid;gap:12px;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--surface)}
  .rcb-head{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
- .rcb-tree{display:grid;gap:8px}.rcb-node{border:1px solid var(--line);border-radius:10px;background:var(--surface3);overflow:hidden}
+ .rcb-tree{display:grid;gap:8px}.rcb-tree-root{grid-template-columns:repeat(auto-fit,minmax(250px,1fr));align-items:start}.rcb-node{border:1px solid var(--line);border-radius:10px;background:var(--surface3);overflow:hidden}.rcb-node-root{height:fit-content}.rcb-node-root>summary{min-height:64px;background:var(--surface);font-size:15px}.rcb-node-root[open]>summary{border-bottom:1px solid var(--line}
  .rcb-node summary{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px;cursor:pointer}
  .rcb-children{margin-left:clamp(8px,2vw,24px);padding:8px 8px 8px 12px;border-left:2px solid var(--primary);display:grid;gap:8px}
  .rcb-body{padding:0 12px 12px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -26,18 +26,18 @@
  @media(max-width:600px){.rcb-row{grid-template-columns:1fr}}
  `;document.head.appendChild(s);}
  function nodeBody(n){const c=n.content||{};let out=esc(c.body||"");const u=safeUrl(c.url);if(u)out+='<p><a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">Open linked material ↗</a></p>';return out;}
- function tree(nodes,progressIds=new Set(),leafIds=new Set()){
+ function tree(nodes,progressIds=new Set(),leafIds=new Set(),depth=0){
   const visible=nodes.filter(n=>staff()||n.is_published).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||String(a.title).localeCompare(String(b.title)));
   if(!visible.length)return '<div class="rcb-muted">No course structure has been added yet.</div>';
-  return '<div class="rcb-tree">'+visible.map(n=>{
+  return '<div class="rcb-tree '+(depth===0?"rcb-tree-root":"rcb-tree-nested")+'">'+visible.map(n=>{
    const children=nodes.filter(x=>x.parent_id===n.id&&(staff()||x.is_published));
    const learnerCompletion=!staff()&&leafIds.has(n.id);
    const completionButton=learnerCompletion?'<div class="rcb-body rcb-actions"><button class="btn '+(progressIds.has(n.id)?'success':'primary')+'" data-rcb-progress="'+esc(n.id)+'">'+(progressIds.has(n.id)?'✓ Completed · Mark incomplete':'Mark as completed')+'</button></div>':'';
-   return '<details class="rcb-node" '+(n.parent_id===null?'open':'')+'><summary><strong>'+esc(n.title)+'</strong><span class="rcb-meta">'+esc(label(n.node_type))+(staff()&&!n.is_published?' · Draft':'')+'</span></summary>'+
+   return '<details class="rcb-node '+(depth===0?"rcb-node-root":"rcb-node-nested")+'" '+(n.parent_id===null?'open':'')+'><summary><strong>'+esc(n.title)+'</strong><span class="rcb-meta">'+esc(label(n.node_type))+(staff()&&!n.is_published?' · Draft':'')+'</span></summary>'+
     (n.description?'<div class="rcb-body rcb-muted">'+esc(n.description)+'</div>':'')+
     (nodeBody(n)?'<div class="rcb-body">'+nodeBody(n)+'</div>':'')+
     (staff()?'<div class="rcb-body rcb-actions"><button class="btn" data-rcb-edit="'+esc(n.id)+'">Edit</button><button class="btn" data-rcb-add="'+esc(n.id)+'">Add child</button><button class="btn warn" data-rcb-publish="'+esc(n.id)+'">'+(n.is_published?'Unpublish':'Publish')+'</button><button class="btn danger" data-rcb-delete="'+esc(n.id)+'">Delete</button></div>':'')+
-    completionButton+(children.length?'<div class="rcb-children">'+tree(children,progressIds,leafIds)+'</div>':'')+'</details>';
+    completionButton+(children.length?'<div class="rcb-children">'+tree(children,progressIds,leafIds,depth+1)+'</div>':'')+'</details>';
   }).join("")+'</div>';
  }
  async function load(panel,schoolId,subjectId,level,cls,subject){
