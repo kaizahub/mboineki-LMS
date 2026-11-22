@@ -3,19 +3,19 @@
 .classroom-board-card{padding:16px}
 .classroom-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .classroom-section-heading h3{margin-bottom:4px}
-.classroom-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:10px;margin:12px 0;background:#09111e;border:1px solid var(--line);border-radius:12px}
+.classroom-toolbar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:10px;margin:12px 0;background:#ffffff;border:1px solid var(--line);border-radius:12px}
 .classroom-toolbar .btn{padding:8px 10px;font-size:12px}
-.classroom-toolbar .btn.tool-active{outline:2px solid #60a5fa;background:#1e3a5f}
-.classroom-toolbar input[type=color]{width:38px;height:34px;padding:2px;border:1px solid var(--line);background:#09111e}
+.classroom-toolbar .btn.tool-active{outline:2px solid #888888;background:#eeeeee}
+.classroom-toolbar input[type=color]{width:38px;height:34px;padding:2px;border:1px solid var(--line);background:#ffffff}
 .classroom-toolbar input[type=range]{width:100px;padding:0}
 .classroom-toolbar select{width:auto;min-width:105px;padding:7px}
 .classroom-toolbar .tool-separator{height:28px;border-left:1px solid var(--line);margin:0 3px}
 .classroom-canvas-wrap{margin-top:0;background:#fff;touch-action:pan-x;overflow-x:auto;overflow-y:hidden;max-width:100%;min-width:0;scrollbar-gutter:stable}
 .classroom-canvas-wrap canvas{width:100%;height:auto;max-width:none;aspect-ratio:auto;display:block;flex:none;touch-action:pan-y;cursor:crosshair}
 .classroom-board-footer{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
-.classroom-resource-stage{background:#080f1b;border:1px solid var(--line);border-radius:12px;min-height:60px;margin:12px 0;overflow:hidden}
+.classroom-resource-stage{background:#ffffff;border:1px solid var(--line);border-radius:12px;min-height:60px;margin:12px 0;overflow:hidden}
 .classroom-empty-stage{padding:18px;text-align:center;color:var(--muted)}
-.classroom-resource-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;background:#111c2e;border-bottom:1px solid var(--line)}
+.classroom-resource-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;background:#f7f7f7;border-bottom:1px solid var(--line)}
 .classroom-resource-view{padding:12px;max-height:70vh;overflow:auto;text-align:center}
 .classroom-resource-view img{max-width:100%;max-height:65vh;object-fit:contain}
 .classroom-resource-view video,.classroom-resource-view audio{width:min(100%,1000px)}
@@ -25,11 +25,11 @@
 .classroom-resource-view th,.classroom-resource-view td{border:1px solid #cbd5e1;padding:6px;max-width:260px;overflow-wrap:anywhere}
 .classroom-resource-view th{background:#e2e8f0}
 .classroom-pdf-page{margin:0 auto 12px;box-shadow:0 2px 12px #0008}
-.classroom-map-panel{padding:12px;background:#09111e;border:1px solid var(--line);border-radius:12px;margin:12px 0}
+.classroom-map-panel{padding:12px;background:#ffffff;border:1px solid var(--line);border-radius:12px;margin:12px 0}
 .classroom-map{height:420px;max-height:60vh;border-radius:9px;margin:10px 0;z-index:1}
 .classroom-resource-list{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px;border-top:1px solid var(--line)}
-.classroom-resource-chip{border:1px solid var(--line);background:#17243a;color:#dbeafe;border-radius:18px;padding:5px 9px;font-size:11px;cursor:pointer}
-.classroom-resource-chip:hover{border-color:#60a5fa}
+.classroom-resource-chip{border:1px solid var(--line);background:#f1f1f1;color:#333333;border-radius:18px;padding:5px 9px;font-size:11px;cursor:pointer}
+.classroom-resource-chip:hover{border-color:#888888}
 @media(max-width:700px){.classroom-toolbar{gap:5px}.classroom-toolbar .btn{padding:7px;font-size:11px}.classroom-toolbar input[type=range]{width:72px}.classroom-map{height:320px}.classroom-resource-view iframe{height:55vh}}
 
 /* Full-screen classroom board: preserve every tool while giving the canvas the remaining viewport. */
@@ -38,7 +38,7 @@
  position:fixed!important;inset:0!important;z-index:2147483000!important;
  width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;
  margin:0!important;border:0!important;border-radius:0!important;
- padding:clamp(8px,1.5vw,20px)!important;background:#0b1220!important;
+ padding:clamp(8px,1.5vw,20px)!important;background:#ffffff!important;
  display:flex!important;flex-direction:column!important;overflow:auto!important;
 }
 .classroom-board-card:fullscreen .classroom-section-heading,
@@ -74,10 +74,10 @@
 .classroom-board-card.classroom-expanded .classroom-canvas-wrap{width:100%;flex:1 1 auto;min-height:0}
 
 /* Collaborative classroom controls, participant presence and accessible keyboard focus. */
-.classroom-participants{display:flex;flex-direction:column;gap:8px;padding:10px 12px;margin:10px 0;background:#09111e;border:1px solid var(--line);border-radius:10px}.classroom-participants-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.classroom-participant-list{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.classroom-participant-count,.classroom-participant{display:inline-flex;align-items:center;gap:3px;padding:5px 9px;border-radius:20px;background:#17243a;color:#dbeafe;font-size:12px}.classroom-participant small{color:#a5b4fc}.classroom-canvas-wrap canvas:focus{outline:3px solid #60a5fa;outline-offset:-3px}.classroom-toolbar [data-action=tool-select]{border:1px solid #60a5fa}
+.classroom-participants{display:flex;flex-direction:column;gap:8px;padding:10px 12px;margin:10px 0;background:#ffffff;border:1px solid var(--line);border-radius:10px}.classroom-participants-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.classroom-participant-list{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.classroom-participant-count,.classroom-participant{display:inline-flex;align-items:center;gap:3px;padding:5px 9px;border-radius:20px;background:#f1f1f1;color:#333333;font-size:12px}.classroom-participant small{color:#555555}.classroom-canvas-wrap canvas:focus{outline:3px solid #888888;outline-offset:-3px}.classroom-toolbar [data-action=tool-select]{border:1px solid #888888}
 
 /* Separate live classroom rooms with shareable invite codes. */
-.classroom-room-control{padding:10px;margin:12px 0;background:#09111e;border:1px solid var(--line);border-radius:10px}.classroom-room-control label{margin:0;min-width:min(260px,100%);flex:1}.classroom-room-control input{margin-top:5px}
+.classroom-room-control{padding:10px;margin:12px 0;background:#ffffff;border:1px solid var(--line);border-radius:10px}.classroom-room-control label{margin:0;min-width:min(260px,100%);flex:1}.classroom-room-control input{margin-top:5px}
 
 
 /* Rich document editing, full two-axis board navigation and graph controls. */
@@ -85,7 +85,7 @@
 .classroom-canvas-wrap canvas{touch-action:none;max-width:none!important}
 .classroom-board-card:fullscreen .classroom-canvas-wrap,
 .classroom-board-card.classroom-expanded .classroom-canvas-wrap{overflow:auto!important;max-height:none!important}
-.classroom-graph-panel{margin:12px 0;padding:14px;background:#0b1424;border:1px solid var(--line);border-radius:12px}
+.classroom-graph-panel{margin:12px 0;padding:14px;background:#ffffff;border:1px solid var(--line);border-radius:12px}
 .classroom-graph-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .classroom-graph-controls{display:grid;grid-template-columns:repeat(4,minmax(90px,1fr));gap:9px;align-items:end}
 .classroom-graph-controls label{margin:0}
@@ -97,14 +97,14 @@
 
 /* One unified writing-and-drawing whiteboard: the rich page is the board surface. */
 .classroom-document-workspace{display:flex;flex-direction:column;gap:10px;margin:12px 0 16px}
-.classroom-document-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;background:#09111e;border:1px solid var(--line);border-radius:10px}
+.classroom-document-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;background:#ffffff;border:1px solid var(--line);border-radius:10px}
 .classroom-document-heading>div{display:flex;flex-direction:column;gap:3px}
 .classroom-document-heading small{color:#aab7c9;font-size:12px}
-.classroom-document-status{font-size:12px;color:#93c5fd}
-.classroom-document-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:9px;background:#17243a;border:1px solid var(--line);border-radius:10px}
-.classroom-document-toolbar button,.classroom-document-toolbar select,.classroom-document-toolbar input{min-height:32px;border:1px solid #475569;border-radius:6px;background:#0b1424;color:#e5edf7;padding:5px 8px}
+.classroom-document-status{font-size:12px;color:#555555}
+.classroom-document-toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:9px;background:#f1f1f1;border:1px solid var(--line);border-radius:10px}
+.classroom-document-toolbar button,.classroom-document-toolbar select,.classroom-document-toolbar input{min-height:32px;border:1px solid #cccccc;border-radius:6px;background:#ffffff;color:#202020;padding:5px 8px}
 .classroom-document-toolbar button{cursor:pointer}
-.classroom-document-toolbar button:hover{background:#263b59}
+.classroom-document-toolbar button:hover{background:#eaeaea}
 .classroom-document-toolbar input[type=color]{width:38px;padding:2px}
 .classroom-unified-board{position:relative;width:100%;min-width:0;min-height:560px;overflow:auto;overscroll-behavior:contain;background:#fff;border:1px solid #cbd5e1;border-radius:10px;isolation:isolate}
 .classroom-document-page{position:absolute;z-index:1;top:0;left:0;box-sizing:border-box;min-height:560px;padding:42px 52px;background:#fff;color:#172033;font:16px/1.65 Arial,sans-serif;outline:none;overflow:visible;pointer-events:none;white-space:normal}
