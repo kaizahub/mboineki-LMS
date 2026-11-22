@@ -81,7 +81,7 @@
     report.innerHTML='<strong>Course progress report</strong><p class="rcb-muted">No published course learning items are available yet. Publish learning content before tracking completion.</p>';return;
    }
    const parentIds=new Set(nodes.map(n=>n.parent_id).filter(Boolean)),leafNodes=nodes.filter(n=>!parentIds.has(n.id));
-   const profilesResult=enrolledIds.length?await client.from("profiles").select("id,name,email,role,status").eq("school_id",schoolId).in("id",enrolledIds).limit(3000):{data:[],error:null};
+   const profilesResult=enrolledIds.length?await client.from("profiles").select("id,name,email,role,status").eq("school_id",schoolId).in("role",["STUDENT","STUDENT_FREE"]).in("id",enrolledIds).limit(3000):{data:[],error:null};
    if(profilesResult.error)throw profilesResult.error;
    const activeProfiles=(profilesResult.data||[]).filter(p=>!["INACTIVE","SUSPENDED","DISABLED"].includes(String(p.status||"").toUpperCase()));
    const progressResult=await client.from("course_content_progress").select("learner_id,node_id,completed_at").eq("school_id",schoolId).eq("subject_id",subjectId).limit(10000);
