@@ -47,7 +47,7 @@ Deno.serve(async(req)=>{
  if(body.action!=="send")return reply({error:"Unsupported action"},400);
  const channel=String(body.channel||"").toUpperCase();if(!["EMAIL","SMS"].includes(channel))return reply({error:"Choose EMAIL or SMS"},400);
  const ids=Array.isArray(body.recipient_ids)?[...new Set(body.recipient_ids.map(String))].slice(0,100):[];
- if(!ids.length)return reply({error:"Select at least one recipient"},400);
+ if(!ids.length)return reply({error:"Select at least one recipient"},400);\n if(Array.isArray(body.recipient_ids)&&body.recipient_ids.length>100)return reply({error:"Send to no more than 100 recipients at once."},400);
  const subject=clean(body.subject,180),message=clean(body.message,4000);
  if(!message||channel==="EMAIL"&&!subject)return reply({error:"Subject and message are required for email"},400);
  const {data:people,error:peopleError}=await admin.from("profiles").select("id,name,email,phone").in("id",ids);
@@ -57,7 +57,7 @@ Deno.serve(async(req)=>{
   const target=channel==="EMAIL"?person.email:person.phone;
   let status="FAILED",providerId=null,errorText=null;
   try{
-   if(!target)throw new Error(channel==="EMAIL"?"Recipient has no registered email":"Recipient has no registered phone number");
+   if(!target)throw new Error(channel==="EMAIL"?"Recipient has no registered email":"Recipient has no registered phone number");\n   if(channel==="SMS"&&!/^\\+[1-9]\\d{7,14}$/.test(String(target)))throw new Error("Phone number must use international E.164 format.");
    if(channel==="EMAIL"){
     const key=Deno.env.get("RESEND_API_KEY"),from=Deno.env.get("EMAIL_FROM");
     if(!key||!from)throw new Error("Email delivery is not configured");
