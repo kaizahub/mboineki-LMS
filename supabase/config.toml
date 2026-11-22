@@ -28,3 +28,6 @@ verify_jwt = false
 [functions.master-data-admin]
 # The function validates caller auth and Master Super Admin role itself.
 verify_jwt = false
+
+[functions.communications]
+verify_jwt = false
