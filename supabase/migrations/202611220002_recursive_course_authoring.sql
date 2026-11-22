@@ -73,3 +73,5 @@ create policy course_content_nodes_delete on public.course_content_nodes for del
   public.is_master_super_admin() or (school_id=public.current_user_school_id() and public.is_active_school_member()
     and exists(select 1 from public.profiles p where p.id=auth.uid() and (p.platform_role='SCHOOL_ADMIN' or p.role='ADMIN')))
 );
+
+NOTIFY pgrst, 'reload schema';
