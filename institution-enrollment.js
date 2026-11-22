@@ -70,7 +70,7 @@
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
         <div><h3 style="margin:0 0 6px">📚 Student course / subject enrolment</h3>
         <p class="muted" style="margin:0">Register learners to institution-approved ${academicUnits}. Enrolments are saved to academic records and remain institution-scoped.</p></div>
-        <button type="button" class="btn" id="ieRefresh">Refresh</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="ieByCourseBtn">👥 Enrolled learners by course</button><button type="button" class="btn" id="ieRefresh">Refresh</button></div>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:14px 0">
         <div class="stat"><small class="muted">Active learners</small><strong>${activeLearners.length}</strong></div>
@@ -78,7 +78,7 @@
         <div class="stat"><small class="muted">Registrations</small><strong>${registrationsForLearners.length}</strong></div>
         <div class="stat"><small class="muted">Learners enrolled</small><strong>${enrolledLearnerIds.size}</strong></div>
       </div>
-      <div style="border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px">
+      <section id="ieByCourseReport" style="display:none;border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 14px;background:var(--surface2)"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div><h4 style="margin:0 0 4px">Enrolled learners by course / subject</h4><p class="muted" style="margin:0">View course-by-course learner lists.</p></div><button type="button" class="btn" id="ieByCourseClose">Close report</button></div><div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0"><input id="ieByCourseSearch" type="search" placeholder="Search course, subject, learner…" style="flex:1;min-width:180px"><select id="ieByCourseTerm" style="min-width:180px"><option value="">All terms</option></select></div><div id="ieByCourseRows"></div></section><div style="border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px">
         <h4 style="margin:0 0 10px">Register a learner</h4>
         <form id="ieRegisterForm">
           <label for="ieLearner">Learner</label>
@@ -118,8 +118,37 @@
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">${g.items.map(x=>'<span style="display:inline-flex;border:1px solid var(--line);border-radius:18px;padding:5px 9px;background:var(--surface2);font-size:12px">'+esc(x.unit.name)+' · '+esc(x.term?.title||"General")+'</span>').join("")}</div>
         </article>`).join("")||'<p class="empty">No course/subject registrations match your search. Use the registration form above to enrol learners.</p>';
       };
-    renderRoster("");
+
+    const courseReport=panel.querySelector("#ieByCourseReport");
+    const courseRows=panel.querySelector("#ieByCourseRows");
+    const courseSearch=panel.querySelector("#ieByCourseSearch");
+    const courseTerm=panel.querySelector("#ieByCourseTerm");
+    terms.forEach(t=>{const o=document.createElement("option");o.value=t.id;o.textContent=(t.title||"Term")+" · "+(t.academic_year||"");courseTerm.appendChild(o);});
+    const renderByCourse=()=>{
+      const search=String(courseSearch.value||"").trim().toLowerCase(),selectedTerm=courseTerm.value||"";
+      const grouped=new Map();
+      registrationsForLearners.forEach(r=>{
+        const learner=learnerMap.get(r.learner_id),unit=unitMap.get(r.subject_id),term=termMap.get(r.school_academic_term_id);
+        if(!learner||!unit||(selectedTerm&&r.school_academic_term_id!==selectedTerm))return;
+        if(search&&! [unit.name,unit.label,learner.name,learner.email,term?.title,term?.academic_year].join(" ").toLowerCase().includes(search))return;
+        if(!grouped.has(unit.id))grouped.set(unit.id,{unit,learners:new Map()});
+        const g=grouped.get(unit.id);
+        if(!g.learners.has(learner.id))g.learners.set(learner.id,{learner,terms:new Set()});
+        g.learners.get(learner.id).terms.add(term?.title?(term.title+" · "+term.academic_year):"General / no term");
+      });
+      const cards=[...grouped.values()].sort((a,b)=>String(a.unit.name).localeCompare(String(b.unit.name)));
+      courseRows.innerHTML=cards.map(card=>{
+        const list=[...card.learners.values()].sort((a,b)=>String(a.learner.name||a.learner.email).localeCompare(String(b.learner.name||b.learner.email)));
+        const studentHtml=list.map(item=>'<div style="border:1px solid var(--line);border-radius:10px;padding:9px"><strong>'+esc(item.learner.name||"Learner")+'</strong><small class="muted" style="display:block">'+esc(item.learner.email||"")+'</small><small class="muted" style="display:block;margin-top:4px">'+esc([...item.terms].join("; "))+'</small></div>').join("");
+        return '<article class="item" style="display:block;margin:0 0 10px;padding:14px"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><strong>'+esc(card.unit.name)+'</strong><small class="muted" style="display:block">'+esc(card.unit.label||"")+'</small></div><span class="status">'+list.length+' learner'+(list.length===1?"":"s")+'</span></div><div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px">'+studentHtml+'</div></article>';
+      }).join("")||'<p class="empty">No enrolled learners found for this filter.</p>';
+    };
+    panel.querySelector("#ieByCourseBtn").onclick=()=>{courseReport.style.display=courseReport.style.display==="none"?"block":"none";if(courseReport.style.display==="block")renderByCourse();};
+    panel.querySelector("#ieByCourseClose").onclick=()=>courseReport.style.display="none";
+    courseSearch.addEventListener("input",renderByCourse);
+    courseTerm.addEventListener("change",renderByCourse);
     panel.querySelector("#ieSearch").addEventListener("input",e=>renderRoster(e.target.value));
+
     panel.querySelector("#ieRefresh").onclick=()=>window.openTenantManagementPortal("overview");
     panel.querySelector("#ieRegisterForm").onsubmit=async e=>{
       e.preventDefault();
