@@ -15,8 +15,8 @@
     .brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:.01em;min-width:0}.brand span{overflow-wrap:anywhere}.brand img{width:46px;height:46px;flex:0 0 46px;object-fit:contain;background:#fff;border-radius:10px;padding:4px}
     .navlinks{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.navlinks a{padding:10px 14px;text-decoration:none;border-radius:9px;color:#dbeafe;font-size:13px;font-weight:650;transition:background .18s,color .18s}.navlinks a.active,.navlinks a:hover{background:#ffffff20;color:#fff}
     .hero{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(230px,32vw,360px);display:flex;align-items:center;color:white;background:linear-gradient(110deg,#0d1d34ed,#173c62c9),linear-gradient(135deg,#173c62,#0d1d34);background-position:center;background-size:cover}
-    .hero-background-video{position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover}
-    .hero:before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(110deg,#0d1d34ed,#173c62bb)}
+    .hero-background-video{position:absolute;z-index:0;inset:0;width:100%;height:100%;object-fit:cover}
+    .hero:before{content:"";position:absolute;z-index:1;inset:0;background:linear-gradient(110deg,#0d1d34ed,#173c62bb)}
     .hero-badge,.site-badge{display:inline-flex;align-items:center;width:max-content;border:1px solid #ffffff55;background:#ffffff20;color:inherit;border-radius:999px;padding:6px 12px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
     .site-badge{display:block;margin-top:5px;padding:3px 8px;font-size:9px;letter-spacing:.05em}
     .hero-inner,.main{width:min(1120px,100%);margin:0 auto;padding:clamp(30px,5vw,58px) clamp(18px,3vw,30px)}
@@ -40,7 +40,7 @@
     .brand{flex:0 1 auto;max-width:55%}
     .navlinks{justify-content:flex-end;flex:1 1 320px}
     .hero{min-height:clamp(200px,24vw,310px)}
-    .hero-inner{width:min(var(--page-max),100%);margin:0 auto;padding:clamp(28px,4.2vw,52px) var(--page-gutter);display:flex;flex-direction:column;align-items:stretch;gap:14px}
+    .hero-inner{position:relative;z-index:2;width:min(var(--page-max),100%);margin:0 auto;padding:clamp(28px,4.2vw,52px) var(--page-gutter);display:flex;flex-direction:column;align-items:stretch;gap:14px}
     .hero h1{width:100%;max-width:100%;text-align:center;margin:0 auto;line-height:1.12;letter-spacing:-.025em;font-size:clamp(30px,4.2vw,48px)}
     .hero p{width:100%;max-width:72ch;margin:0;text-align:left;line-height:1.75}
     .main{width:min(var(--page-max),100%);margin:0 auto;padding:clamp(24px,3.6vw,42px) var(--page-gutter) clamp(42px,5vw,64px);flex:1}
