@@ -7,8 +7,10 @@ BEGIN
   UPDATE public.profiles SET phone = nullif(trim(coalesce(NEW.raw_user_meta_data->>'phone','')),'') WHERE id=NEW.id;
   RETURN NEW;
 END $;
-DROP TRIGGER IF EXISTS mboineki_profile_phone_sync ON auth.users;
-CREATE TRIGGER mboineki_profile_phone_sync AFTER INSERT OR UPDATE OF raw_user_meta_data ON auth.users FOR EACH ROW EXECUTE FUNCTION public.sync_mboineki_profile_phone();
+DROP TRIGGER IF EXISTS zzzz_mboineki_profile_phone_sync_insert ON auth.users;
+DROP TRIGGER IF EXISTS zzzz_mboineki_profile_phone_sync_update ON auth.users;
+CREATE TRIGGER zzzz_mboineki_profile_phone_sync_insert AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.sync_mboineki_profile_phone();
+CREATE TRIGGER zzzz_mboineki_profile_phone_sync_update AFTER UPDATE OF raw_user_meta_data ON auth.users FOR EACH ROW EXECUTE FUNCTION public.sync_mboineki_profile_phone();
 REVOKE ALL ON FUNCTION public.sync_mboineki_profile_phone() FROM PUBLIC,anon,authenticated;
 CREATE TABLE IF NOT EXISTS public.lms_communication_log (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
