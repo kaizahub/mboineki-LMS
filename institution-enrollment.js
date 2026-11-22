@@ -83,13 +83,12 @@
         <form id="ieRegisterForm">
           <label for="ieLearner">Learner</label>
           <select id="ieLearner" required><option value="">Select a learner</option>${activeLearners.map(l=>'<option value="'+esc(l.id)+'">'+esc(l.name||l.email)+' · '+esc(l.email||"")+'</option>').join("")}</select>
-          <label for="ieUnits">Select ${academicUnits} (multi-select)</label>
-          <select id="ieUnits" multiple size="7" required>${catalog.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.label)+'</option>').join("")}</select>
-          <small class="muted">On a computer, hold Ctrl to select more than one. Already registered ${academicUnits} for the selected term are automatically skipped.</small>
+          <div style="margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface2)">\n<strong>Step 1 · Confirm institution type</strong>\n<p class="muted" style="margin:5px 0 10px">The institution category controls the academic catalogue shown below.</p>\n<label for="ieInstitutionType">Institution type</label>\n<select id="ieInstitutionType" required><option value="${esc(nature)}">${esc(nature.replace(/_/g," "))}</option></select>\n<small class="muted">Locked to the institution profile to prevent registering against the wrong catalogue.</small>\n</div>\n<div style="margin:14px 0"><strong>Step 2 · Select ${academicUnits}</strong>\n<p class="muted" style="margin:5px 0 10px">Click cards to select or deselect. Selected items are highlighted.</p>\n<div id="ieSubjectCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:9px">${catalog.map(s=>'<button type="button" class="ie-unit-card" data-unit="'+esc(s.id)+'" aria-pressed="false" style="text-align:left;border:1px solid var(--line);border-radius:11px;padding:12px;background:var(--surface2);color:var(--text);cursor:pointer"><span style="display:flex;gap:8px;align-items:flex-start"><span class="ie-unit-check" style="width:20px;height:20px;border:1px solid var(--line);border-radius:5px;display:grid;place-items:center;flex:none"></span><span><strong>'+esc(s.name)+'</strong><small class="muted" style="display:block;margin-top:4px">'+esc(s.label)+'</small></span></button>').join("")}</div>\n<p id="ieSelectionSummary" class="muted" style="margin:9px 0">0 ${academicUnits} selected</p>\n</div>\n<div style="margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:10px"><strong>Step 3 · Review and register</strong>\n<p class="muted" style="margin:5px 0 10px">Choose the academic term, then register the selected catalogue items.</p>
           <label for="ieTerm">Academic term (optional)</label>
           <select id="ieTerm"><option value="">General / no term</option>${terms.map(t=>'<option value="'+esc(t.id)+'">'+esc(t.title)+' · '+esc(t.academic_year)+' · '+esc(t.status)+'</option>').join("")}</select>
-          <button class="btn primary" type="submit" style="margin-top:12px" ${!catalog.length||!activeLearners.length?"disabled":""}>Register selected ${academicUnits}</button>
+          <button class="btn primary" type="submit" id="ieSubmitRegistration" style="margin-top:12px" disabled>Register selected ${academicUnits}</button>
         </form>
+        </div>
       </div>
       <div style="border:1px solid var(--line);border-radius:12px;padding:14px">
         <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><h4 style="margin:0">Institution enrolment register</h4>
@@ -143,6 +142,31 @@
         return '<article class="item" style="display:block;margin:0 0 10px;padding:14px"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><strong>'+esc(card.unit.name)+'</strong><small class="muted" style="display:block">'+esc(card.unit.label||"")+'</small></div><span class="status">'+list.length+' learner'+(list.length===1?"":"s")+'</span></div><div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px">'+studentHtml+'</div></article>';
       }).join("")||'<p class="empty">No enrolled learners found for this filter.</p>';
     };
+    const selectedUnits=new Set();
+    const subjectCards=panel.querySelector("#ieSubjectCards");
+    const submitRegistration=panel.querySelector("#ieSubmitRegistration");
+    const selectionSummary=panel.querySelector("#ieSelectionSummary");
+    const updateSelection=()=>{
+      const cards=[...subjectCards.querySelectorAll(".ie-unit-card")];
+      cards.forEach(card=>{
+        const selected=selectedUnits.has(card.dataset.unit);
+        card.setAttribute("aria-pressed",String(selected));
+        card.style.borderColor=selected?"var(--primary)":"var(--line)";
+        card.style.background=selected?"#8b5cf622":"var(--surface2)";
+        card.style.boxShadow=selected?"0 0 0 2px #8b5cf633":"none";
+        const mark=card.querySelector(".ie-unit-check");
+        mark.textContent=selected?"✓":"";
+        mark.style.background=selected?"var(--primary)":"transparent";
+      });
+      selectionSummary.textContent=selectedUnits.size+" "+academicUnits+" selected";
+      submitRegistration.disabled=!$("ieLearner").value||!selectedUnits.size;
+    };
+    subjectCards.addEventListener("click",event=>{
+      const card=event.target.closest(".ie-unit-card");if(!card)return;
+      const id=card.dataset.unit;selectedUnits.has(id)?selectedUnits.delete(id):selectedUnits.add(id);updateSelection();
+    });
+    $("ieLearner").addEventListener("change",updateSelection);
+    updateSelection();
     panel.querySelector("#ieByCourseBtn").onclick=()=>{courseReport.style.display=courseReport.style.display==="none"?"block":"none";if(courseReport.style.display==="block")renderByCourse();};
     panel.querySelector("#ieByCourseClose").onclick=()=>courseReport.style.display="none";
     courseSearch.addEventListener("input",renderByCourse);
@@ -154,7 +178,7 @@
       e.preventDefault();
       if(!permitted())return toast("You need the Manage Learner Enrolments permission to enrol learners.","err");
       const learnerId=$("ieLearner").value,termId=$("ieTerm").value||null;
-      const ids=[...$("ieUnits").selectedOptions].map(o=>o.value).filter(Boolean);
+      const ids=[...selectedUnits].filter(Boolean);
       if(!learnerId||!ids.length)return toast("Select a learner and at least one "+academicUnit+".","err");
       if(!learnerMap.has(learnerId))return toast("This learner does not belong to this institution.","err");
       const existing=registrations.filter(r=>r.learner_id===learnerId&&(termId?r.school_academic_term_id===termId:!r.school_academic_term_id));
