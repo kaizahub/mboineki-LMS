@@ -69,6 +69,7 @@
  async function refresh(panel){await load(panel,panel.dataset.rschool,panel.dataset.rsubject,panel.dataset.rlevel,panel.dataset.rclass,panel.dataset.rname);}
  function showError(err){window.toast?.(err?.message||"Course structure update failed.","err");}
  document.addEventListener("click",async e=>{
+  if(e.target.closest?.("[data-rcb-close]")){closeEditor();return;}
   const panel=e.target.closest?.("#rcb-course-panel");if(!panel)return;
   try{
    const add=e.target.closest("[data-rcb-add]");if(add){const nodes=(await sb().from("course_content_nodes").select("*").eq("school_id",panel.dataset.rschool).eq("subject_id",panel.dataset.rsubject)).data||[];openEditor(panel,nodes,null,add.dataset.rcbAdd);return;}
