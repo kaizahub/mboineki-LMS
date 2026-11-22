@@ -191,7 +191,7 @@
         if(k==="font-size"&&!/^\d{1,2}(px|pt|rem|em)$/.test(v))return;
         if(k==="color"&&!/^(#[0-9a-f]{3,8}|[a-z]{3,20}|rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\))$/i.test(v))return;
         if(k==="font-family"&&!/^[a-z0-9 ,"'_-]+$/i.test(v))return;
-        if(k==="text-align"&&!/^(left|center|right|justify)$/.test(v))return;\n        if(k==="float"&&!/^(left|right|none)$/.test(v))return;\n        if((k==="width"||k==="max-width")&&!/^(auto|\d{1,3}%|\d{1,3}px|\d{1,3}rem)$/.test(v))return;\n        if(k==="display"&&!/^(inline|inline-block|block)$/.test(v))return;\n        if(k.startsWith("margin")&&!/^(auto|0|\d{1,3}px|\d{1,3}%|\d{1,3}px\s+\d{1,3}px\s+\d{1,3}px\s+\d{1,3}px)$/.test(v))return;
+        if(k==="text-align"&&!/^(left|center|right|justify)$/.test(v))return;\n        if(k==="float"&&!/^(left|right|none)$/.test(v))return;\n        if((k==="width"||k==="max-width")&&!/^(auto|\d{1,3}%|\d{1,3}px|\d{1,3}rem)$/.test(v))return;\n        if(k==="display"&&!/^(inline|inline-block|block)$/.test(v))return;\n        if(k==="margin"&&!/^(0 16px 12px 0|0 0 12px 16px|12px auto|12px 0|0 6px|0 12px 12px 0)$/.test(v))return; if(k.startsWith("margin-")&&!/^(0|6px|12px|16px|auto)$/.test(v))return;
         el.style.setProperty(k,v);
       });
       if(node.tagName!=="IMG")Array.from(node.childNodes).forEach(n=>el.appendChild(walk(n)));
