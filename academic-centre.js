@@ -26,6 +26,7 @@
   const fmt=d=>d?new Date(d+"T00:00:00").toLocaleDateString():"";
   const call=async(table,query)=>{const r=await query;if(r.error)throw r.error;return r.data;};
   let questionDrafts=[];
+  let academicCentreModalMode=false;
   const textToHtml=value=>String(value||"").split(/\r?\n/).map(line=>"<p>"+esc(line)+"</p>").join("");
   const validGoogleFormUrl=value=>{
     const url=String(value||"").trim();
@@ -52,6 +53,11 @@
     if($("academicCentreStyles"))return;
     const st=document.createElement("style");st.id="academicCentreStyles";
     st.textContent=`
+      #modalBox #academicCentreModalArea{max-height:80vh;overflow:auto;padding:8px;background:#fff;color:#222}
+      #modalBox #academicCentreModalArea .ac-wrap,#modalBox #academicCentreModalArea .ac-panel,#modalBox #academicCentreModalArea .ac-item{background:#f5f5f5!important;color:#222!important;border-color:#d8d8d8!important}
+      #modalBox #academicCentreModalArea .ac-muted,#modalBox #academicCentreModalArea label{color:#444!important}
+      #modalBox #academicCentreModalArea button{background:#eee!important;color:#222!important;border:1px solid #ccc!important}
+      #modalBox #academicCentreModalArea button:hover{background:#e5e5e5!important}
       .ac-wrap{display:grid;gap:14px;color:var(--text,#202020)}
       .ac-hero{padding:20px;border-radius:15px;background:var(--surface2,#f1f1f1);border:1px solid var(--line,#dddddd);color:var(--text,#202020)}
       .ac-hero h2{margin:0 0 6px;color:var(--text,#202020)}.ac-hero p{margin:0;color:var(--text,#404040);line-height:1.5}
@@ -120,7 +126,7 @@
     clean(doc.body);return doc.body.innerHTML;
   }
   function setArea(html,title="Academic Centre"){
-    const area=$("lessonArea");
+    const area=academicCentreModalMode?$("academicCentreModalArea"):$("lessonArea");
     if(area)area.innerHTML=html;
     const h=$("heading"),sub=$("subheading");if(h)h.textContent=title;if(sub)sub.textContent="Academic calendar · Weekly learning · Assessment · Results";
   }
@@ -942,6 +948,19 @@
     if(!schoolId()&&!master())return toast("Your account is not assigned to an active school.","err");
     const target=tab||(master()?"terms":learner()?"weekly":manageWeeks()?"weekly":manageAssessments()?"assessments":manageResults()?"results":"overview");
     await window.academicOpenTab(target);
+  };
+  // Launch Academic Centre in a foreground modal, replacing the Platform Management modal.
+  window.openAcademicCentreInManagement=async tab=>{
+    if(typeof window.closeModal==="function")window.closeModal();
+    if(typeof window.openModalContent!=="function")return toast("The LMS modal interface is not available.","err");
+    if(!window.__academicCentreCloseWrapped&&typeof window.closeModal==="function"){
+      const originalClose=window.closeModal;
+      window.closeModal=function(...args){academicCentreModalMode=false;return originalClose.apply(this,args);};
+      window.__academicCentreCloseWrapped=true;
+    }
+    academicCentreModalMode=true;
+    window.openModalContent('<div id="academicCentreModalArea"><section class="ac-panel"><h3>Opening Academic Centre...</h3><p class="ac-muted">Loading the selected academic workspace.</p></section></div>');
+    await window.openAcademicCentre(tab);
   };
   async function installButton(){
     const badge=$("roleBadge"),allowed=!!profile().id&&(master()||await schoolCentreEnabled()&&(manageTerms()||manageWeeks()||manageAssessments()||manageResults()||manageSignatures()||learner()));
