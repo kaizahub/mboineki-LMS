@@ -21,4 +21,4 @@ jobs:
         with:
           node-version: 22
       - name: Validate course content explorer syntax
-        run: node --check course-content-explorer.js && node --check master-global-data.js
+        run: node --check course-content-explorer.js && node --check recursive-course-builder.js && node --check master-global-data.js
