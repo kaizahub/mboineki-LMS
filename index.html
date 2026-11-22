@@ -787,6 +787,19 @@ body :where(.primary,.success,.warn,.danger,.purple,.status,.active,.tree-sort-l
 }
 body :where(svg){color:#444!important}
 </style>
+
+<style id="course-division-neutral-headers">
+/* Course and programme division headers must stay neutral even when a component supplies a gradient image. */
+body :where(.lx-hero,.cc-hero,.ac-hero,.ac-portfolio-card-head,.ac-portfolio-division,.course-division-header,[class*="division"][class*="header"]) {
+  background-color:#f1f1f1!important;
+  background-image:none!important;
+  color:#202020!important;
+  border-color:#d9d9d9!important;
+}
+body :where(.lx-hero,.cc-hero,.ac-hero,.ac-portfolio-card-head,.ac-portfolio-division,.course-division-header,[class*="division"][class*="header"]) :where(h1,h2,h3,h4,h5,h6,p,span,small,strong,em,b) {
+  color:#202020!important;
+}
+</style>
 </head>
 
 <body>
