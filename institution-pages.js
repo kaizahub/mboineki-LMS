@@ -160,6 +160,15 @@
     editor.focus();
     document.execCommand(command,false,null);
   };
+  function bindRichEditorControls(card) {
+    const editor=card.querySelector(".ip-rich-editor"),toolbar=card.querySelector(".ip-rich-toolbar");
+    const font=toolbar?.querySelector(".ip-font-family"),size=toolbar?.querySelector(".ip-font-size");
+    const color=toolbar?.querySelector(".ip-text-color"),highlight=toolbar?.querySelector(".ip-highlight-color");
+    font?.addEventListener("change",()=>{editor?.focus();document.execCommand("fontName",false,font.value)});
+    size?.addEventListener("change",()=>{editor?.focus();document.execCommand("fontSize",false,"7");editor?.querySelectorAll("font[size='7']").forEach(n=>{n.removeAttribute("size");n.style.fontSize=size.value})});
+    color?.addEventListener("input",()=>{editor?.focus();document.execCommand("foreColor",false,color.value)});
+    highlight?.addEventListener("input",()=>{editor?.focus();document.execCommand("hiliteColor",false,highlight.value)});
+  }
   function sanitizeRichHtml(html) {
     const doc=new DOMParser().parseFromString(String(html||""),"text/html");
     const allowed=new Set(["P","BR","B","STRONG","I","EM","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","H4","SPAN","FONT"]);
@@ -253,15 +262,7 @@
     });
     $("ipSlug")?.addEventListener("input", e => { e.target.dataset.touched = "1"; });
     installRichEditorStyles();
-    document.querySelectorAll("#institutionPageBlocks .institution-page-block").forEach(card => {
-      const editor=card.querySelector(".ip-rich-editor"), toolbar=card.querySelector(".ip-rich-toolbar");
-      const font=toolbar?.querySelector(".ip-font-family"), size=toolbar?.querySelector(".ip-font-size");
-      const color=toolbar?.querySelector(".ip-text-color"), highlight=toolbar?.querySelector(".ip-highlight-color");
-      font?.addEventListener("change",()=>{editor?.focus();document.execCommand("fontName",false,font.value)});
-      size?.addEventListener("change",()=>{editor?.focus();document.execCommand("fontSize",false,"7");editor?.querySelectorAll("font[size='7']").forEach(n=>{n.removeAttribute("size");n.style.fontSize=size.value})});
-      color?.addEventListener("input",()=>{editor?.focus();document.execCommand("foreColor",false,color.value)});
-      highlight?.addEventListener("input",()=>{editor?.focus();document.execCommand("hiliteColor",false,highlight.value)});
-    });
+    document.querySelectorAll("#institutionPageBlocks .institution-page-block").forEach(bindRichEditorControls);
   }
 
   window.newInstitutionPage = async () => {
@@ -291,6 +292,8 @@
     const container = $("institutionPageBlocks");
     if (!container) return;
     container.insertAdjacentHTML("beforeend", blockCard({ type }));
+    const card=container.lastElementChild;
+    if(card) bindRichEditorControls(card);
   };
 
   window.saveInstitutionPage = async (event, id, pageId) => {
