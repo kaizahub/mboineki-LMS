@@ -166,6 +166,9 @@
     const font=toolbar?.querySelector(".ip-font-family"),size=toolbar?.querySelector(".ip-font-size");
     const color=toolbar?.querySelector(".ip-text-color"),highlight=toolbar?.querySelector(".ip-highlight-color");
     font?.addEventListener("change",()=>{editor?.focus();document.execCommand("fontName",false,font.value)});
+    editor?.addEventListener("click",e=>{const img=e.target?.closest("img");card._selectedRichImage=img||null;editor.querySelectorAll("img.selected-image").forEach(n=>n.classList.remove("selected-image"));if(img)img.classList.add("selected-image");});
+    toolbar?.querySelector(".ip-image-position")?.addEventListener("change",e=>{const img=card._selectedRichImage;if(!img){toast("Click an image inside the text first.","err");e.target.value="";return;}const v=e.target.value;img.style.float="";img.style.display="";img.style.margin="";img.style.width="";img.style.maxWidth="100%";if(v==="left"){img.style.float="left";img.style.width="35%";img.style.margin="0 16px 12px 0"}else if(v==="right"){img.style.float="right";img.style.width="35%";img.style.margin="0 0 12px 16px"}else if(v==="center"){img.style.display="block";img.style.float="none";img.style.width="45%";img.style.margin="12px auto"}else if(v==="inline"){img.style.display="inline-block";img.style.float="none";img.style.width="auto";img.style.margin="0 6px"}else if(v==="full"){img.style.display="block";img.style.float="none";img.style.width="100%";img.style.margin="12px 0"}e.target.value="";});
+    toolbar?.querySelector(".ip-image-width")?.addEventListener("change",e=>{const img=card._selectedRichImage;if(!img){toast("Click an image inside the text first.","err");e.target.value="";return;}if(e.target.value)img.style.width=e.target.value;img.style.maxWidth="100%";e.target.value="";});
     size?.addEventListener("change",()=>{editor?.focus();document.execCommand("fontSize",false,"7");editor?.querySelectorAll("font[size='7']").forEach(n=>{n.removeAttribute("size");n.style.fontSize=size.value})});
     color?.addEventListener("input",()=>{editor?.focus();document.execCommand("foreColor",false,color.value)});
     highlight?.addEventListener("input",()=>{editor?.focus();document.execCommand("hiliteColor",false,highlight.value)});
@@ -188,7 +191,7 @@
         if(k==="font-size"&&!/^\d{1,2}(px|pt|rem|em)$/.test(v))return;
         if(k==="color"&&!/^(#[0-9a-f]{3,8}|[a-z]{3,20}|rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\))$/i.test(v))return;
         if(k==="font-family"&&!/^[a-z0-9 ,"'_-]+$/i.test(v))return;
-        if(k==="text-align"&&!/^(left|center|right|justify)$/.test(v))return;
+        if(k==="text-align"&&!/^(left|center|right|justify)$/.test(v))return;\n        if(k==="float"&&!/^(left|right|none)$/.test(v))return;\n        if((k==="width"||k==="max-width")&&!/^(auto|\d{1,3}%|\d{1,3}px|\d{1,3}rem)$/.test(v))return;\n        if(k==="display"&&!/^(inline|inline-block|block)$/.test(v))return;\n        if(k.startsWith("margin")&&!/^(auto|0|\d{1,3}px|\d{1,3}%|\d{1,3}px\s+\d{1,3}px\s+\d{1,3}px\s+\d{1,3}px)$/.test(v))return;
         el.style.setProperty(k,v);
       });
       if(node.tagName!=="IMG")Array.from(node.childNodes).forEach(n=>el.appendChild(walk(n)));
