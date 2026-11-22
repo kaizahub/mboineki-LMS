@@ -239,8 +239,9 @@
             statCard("📂","Learning resources",resourceCount,"Uploaded school resources")
           ].join("");
 
-      area.innerHTML = `
+      const institutionMenu = !previewProfile && (isMaster() || window.isSchoolAdmin?.() || can("manage_learners") || can("admit_learners") || can("manage_enrolments") || can("view_reports")) ? '<section class="sd-panel" style="display:grid;gap:8px;margin-bottom:16px"><h3 style="margin:0">🏫 Institution Management Navigation</h3><p class="sd-panel-sub">Your school’s dedicated management menu. Master Super Admin can use these tools for the selected institution.</p><div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn primary" onclick="window.openTenantManagementPortal(\'overview\')">⚙️ Management Portal</button><button class="btn" onclick="window.openTenantManagementPortal(\'users\')">👥 Accounts & Learners</button><button class="btn" onclick="window.openTenantManagementPortal(\'overview\')">📝 Course Enrolment</button><button class="btn" onclick="window.openTenantManagementPortal(\'overview\');setTimeout(()=>document.getElementById(\'ieByCourseBtn\')?.click(),250)">📊 Enrolled Learners by Course</button><button class="btn" onclick="window.openSchoolContentLibrary?.()">📁 Learning Resources</button><button class="btn" onclick="window.openTenantManagementPortal(\'overview\')">📈 Reports & Activity</button></div></section>' : "";\n      area.innerHTML = `
         <div class="school-dashboard">
+          ${institutionMenu}
           <section class="sd-hero">
             <div class="sd-identity">
               ${logoUrl ? `<img class="sd-logo" src="${esc(logoUrl)}" alt="${esc(school.name)} logo">` : '<div class="sd-logo sd-logo-placeholder">🏫</div>'}
