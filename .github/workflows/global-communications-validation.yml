@@ -1,0 +1,26 @@
+name: Global communications validation
+on:
+  pull_request:
+    paths:
+      - "communications-center.js"
+      - "supabase/functions/communications/**"
+      - "supabase/migrations/202611220005_global_communications.sql"
+      - "index.html"
+      - "supabase/config.toml"
+  push:
+    branches: [main]
+    paths:
+      - "communications-center.js"
+      - "supabase/functions/communications/**"
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check browser JavaScript syntax
+        run: node --check communications-center.js
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check Edge Function TypeScript
+        run: deno check supabase/functions/communications/index.ts
