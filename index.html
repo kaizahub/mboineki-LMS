@@ -571,7 +571,7 @@ main{overflow:auto}
   .banner{padding:14px}
 }
 @media print{.sidebar,.toolbar,.btn,.notification,.modal{display:none!important}main,.content{overflow:visible!important;width:100%!important;padding:0!important}.card,.panel,.banner{background:#fff!important;color:#111!important;border-color:#ddd!important;break-inside:avoid}}
-</style>
+\n.signup-wizard-step{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface2);margin:10px 0}.signup-step-pill{display:inline-flex;padding:6px 9px;border:1px solid var(--line);border-radius:20px;font-size:11px;color:var(--muted)}.signup-step-pill.active{border-color:var(--primary);background:#8b5cf622;color:var(--text)}.signup-select-card{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:11px;padding:12px;text-align:left;cursor:pointer}.signup-select-card[aria-pressed="true"]{border-color:var(--primary);box-shadow:0 0 0 2px #8b5cf633;background:#8b5cf622}.signup-select-card strong{display:block}.signup-select-card small{display:block;color:var(--muted);margin-top:5px}\n</style>
 <link rel="stylesheet" href="classroom-suite.css">
 </head>
 
@@ -656,63 +656,17 @@ Resend email confirmation
 <!-- SIGNUP -->
 
 <div id="signupView" class="hidden">
-
-<h2>Create account</h2>
-
+<h2>Create learner account</h2>
+<p class="muted small">Follow each step in order. Your choices determine the institution and catalogue for your registration.</p>
 <form id="signupForm" onsubmit="signup(event)">
-
-<label>Full name</label>
-
-<input
-  id="signupName"
-  required
-  autocomplete="name"
->
-
-<label>Email</label>
-
-<input
-  id="signupEmail"
-  type="email"
-  required
-  autocomplete="email"
->
-
-<label>School</label>
-<select id="signupSchool" required>
-  <option value="">Loading active schools...</option>
-</select>
-
-<label>Password</label>
-
-<input
-  id="signupPassword"
-  type="password"
-  minlength="8"
-  required
-  autocomplete="new-password"
->
-
-<p class="small muted">
-Self-registration is for learners only. Your school administrator must approve your account before you can access learning materials. Teacher and administrator accounts are created by authorised management.
-</p>
-
-<button
-  class="btn success"
-  style="width:100%;margin-top:15px"
->
-Create account
-</button>
-
+<div id="signupWizardSteps" style="display:flex;gap:7px;flex-wrap:wrap;margin:12px 0"><span class="signup-step-pill" data-step="1">1 · Institution type</span><span class="signup-step-pill" data-step="2">2 · Institution</span><span class="signup-step-pill" data-step="3">3 · Subjects / courses</span><span class="signup-step-pill" data-step="4">4 · Account details</span></div>
+<div id="signupStep1" class="signup-wizard-step"><h3>Step 1 · Choose institution type</h3><p class="muted small">Select your education level to show relevant institutions and subjects.</p><div id="signupNatureCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px"></div><input id="signupNature" type="hidden" required></div>
+<div id="signupStep2" class="signup-wizard-step hidden"><h3>Step 2 · Select institution</h3><label for="signupSchool">Institution</label><select id="signupSchool" required><option value="">Choose institution type first</option></select><p id="signupSchoolHint" class="muted small"></p></div>
+<div id="signupStep3" class="signup-wizard-step hidden"><h3>Step 3 · Choose subjects or courses</h3><p class="muted small">Click each subject/course to select or deselect it.</p><div id="signupAcademicCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px"></div><p id="signupAcademicSummary" class="muted small">0 selected</p><input id="signupAcademicSelection" type="hidden"></div>
+<div id="signupStep4" class="signup-wizard-step hidden"><h3>Step 4 · Your account details</h3><label>Full name</label><input id="signupName" required autocomplete="name"><label>Email</label><input id="signupEmail" type="email" required autocomplete="email"><label>Password</label><input id="signupPassword" type="password" minlength="8" required autocomplete="new-password"><p class="small muted">Self-registration is for learners only. Your school administrator must approve your account before access to learning materials. Teacher and administrator accounts are created by authorised management.</p><button class="btn success" id="signupSubmit" type="submit" style="width:100%;margin-top:15px">Create learner account</button></div>
+<div id="signupWizardNav" style="display:flex;gap:8px;margin-top:14px"><button class="btn" id="signupPrev" type="button" disabled>Back</button><button class="btn primary" id="signupNext" type="button">Continue</button></div>
 </form>
-
-<p class="muted">
-Already registered?
-<span class="link" onclick="showAuth('login')">
-Sign in
-</span>
-</p>
-
+<p class="muted">Already registered? <span class="link" onclick="showAuth('login')">Sign in</span></p>
 </div>
 
 <!-- RESET -->
