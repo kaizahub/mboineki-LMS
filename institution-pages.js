@@ -169,7 +169,9 @@
       if(node.nodeType!==Node.ELEMENT_NODE) return document.createDocumentFragment();
       if(!allowed.has(node.tagName)){const frag=document.createDocumentFragment();Array.from(node.childNodes).forEach(n=>frag.appendChild(walk(n)));return frag;}
       const el=document.createElement(node.tagName==="FONT"?"span":node.tagName.toLowerCase());
-      const rawStyle=node.getAttribute("style")||"";\n      if(node.tagName==="FONT"){if(node.getAttribute("face"))rawStyle+=";font-family:"+node.getAttribute("face");if(node.getAttribute("color"))rawStyle+=";color:"+node.getAttribute("color");if(node.getAttribute("size"))rawStyle+=";font-size:"+({"1":"10px","2":"12px","3":"14px","4":"16px","5":"18px","6":"24px","7":"32px"}[node.getAttribute("size")]||"");}\n      if(rawStyle) rawStyle.split(";").forEach(pair=>{
+      let rawStyle=node.getAttribute("style")||"";
+      if(node.tagName==="FONT"){if(node.getAttribute("face"))rawStyle+=";font-family:"+node.getAttribute("face");if(node.getAttribute("color"))rawStyle+=";color:"+node.getAttribute("color");if(node.getAttribute("size"))rawStyle+=";font-size:"+({"1":"10px","2":"12px","3":"14px","4":"16px","5":"18px","6":"24px","7":"32px"}[node.getAttribute("size")]||"");}
+      if(rawStyle) rawStyle.split(";").forEach(pair=>{
         const i=pair.indexOf(":");if(i<1)return;
         const k=pair.slice(0,i).trim().toLowerCase(),v=pair.slice(i+1).trim();
         if(!safeStyles.has(k)||/url\s*\(|expression|[<>]/i.test(v))return;
