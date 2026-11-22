@@ -146,7 +146,7 @@
         ).join("");
         const nav = '<a class="' + homeActive + '" href="' + homeHref + '">Home</a>' + pageNav;
         const background = safeUrl(page.background_url || "");
-        const isVideoBackground = /\\.(mp4|webm|ogg)(?:[?#].*)?$/i.test(background);
+        const isVideoBackground = /\.(mp4|webm|ogg)(?:[?#].*)?$/i.test(background);
         const heroStyle = background && !isVideoBackground
           ? ' style="background-image:linear-gradient(110deg,#0d1d34eF,#173c62bb),url(&quot;' + esc(background) + '&quot;)"' : "";
         document.title = (page.seo_title || page.title) + " | " + school.name;
