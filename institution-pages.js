@@ -151,9 +151,10 @@
       ".ip-rich-editor:empty:before{content:attr(data-placeholder);color:#94a3b8;pointer-events:none}" +
       ".ip-rich-editor p,.ip-rich-editor div{text-align:left;margin:0 0 .65em}" +
       ".ip-rich-editor h2,.ip-rich-editor h3,.ip-rich-editor h4{text-align:center;margin:.65em 0}" +
-      ".ip-rich-editor ul,.ip-rich-editor ol{padding-left:2em}";
+      ".ip-rich-editor ul,.ip-rich-editor ol{padding-left:2em}" + ".ip-rich-editor img{max-width:100%;height:auto;cursor:pointer;border-radius:6px}" + ".ip-rich-editor img.selected-image{outline:2px solid var(--primary);outline-offset:2}";
     document.head.appendChild(style);
   }
+  window.insertInstitutionImage = button => {const card=button.closest(".institution-page-block"),editor=card?.querySelector(".ip-rich-editor");if(!editor)return;const sel=window.getSelection(),saved=sel&&sel.rangeCount?sel.getRangeAt(0).cloneRange():null;const url=prompt("Paste a public image URL (http or https):");if(!url)return;try{const u=new URL(url);if(!["http:","https:"].includes(u.protocol))throw new Error();editor.focus();const img=document.createElement("img");img.src=u.href;img.alt="Institution image";img.style.display="inline-block";img.style.width="35%";img.style.maxWidth="100%";img.style.height="auto";img.style.margin="0 6px";if(saved&&editor.contains(saved.commonAncestorContainer)){saved.insertNode(img);saved.setStartAfter(img);saved.collapse(true);const selection=window.getSelection();selection.removeAllRanges();selection.addRange(saved);}else editor.appendChild(img);card._selectedRichImage=img;}catch{toast("Please enter a valid image URL.","err");}};
   window.formatInstitutionText = (button, command) => {
     const editor=button.closest(".institution-page-block")?.querySelector(".ip-rich-editor");
     if(!editor) return;
@@ -165,19 +166,23 @@
     const font=toolbar?.querySelector(".ip-font-family"),size=toolbar?.querySelector(".ip-font-size");
     const color=toolbar?.querySelector(".ip-text-color"),highlight=toolbar?.querySelector(".ip-highlight-color");
     font?.addEventListener("change",()=>{editor?.focus();document.execCommand("fontName",false,font.value)});
+    editor?.addEventListener("click",e=>{const img=e.target?.closest("img");card._selectedRichImage=img||null;editor.querySelectorAll("img.selected-image").forEach(n=>n.classList.remove("selected-image"));if(img)img.classList.add("selected-image");});
+    toolbar?.querySelector(".ip-image-position")?.addEventListener("change",e=>{const img=card._selectedRichImage;if(!img){toast("Click an image inside the text first.","err");e.target.value="";return;}const v=e.target.value;img.style.float="";img.style.display="";img.style.margin="";img.style.width="";img.style.maxWidth="100%";if(v==="left"){img.style.float="left";img.style.width="35%";img.style.margin="0 16px 12px 0"}else if(v==="right"){img.style.float="right";img.style.width="35%";img.style.margin="0 0 12px 16px"}else if(v==="center"){img.style.display="block";img.style.float="none";img.style.width="45%";img.style.margin="12px auto"}else if(v==="inline"){img.style.display="inline-block";img.style.float="none";img.style.width="auto";img.style.margin="0 6px"}else if(v==="full"){img.style.display="block";img.style.float="none";img.style.width="100%";img.style.margin="12px 0"}e.target.value="";});
+    toolbar?.querySelector(".ip-image-width")?.addEventListener("change",e=>{const img=card._selectedRichImage;if(!img){toast("Click an image inside the text first.","err");e.target.value="";return;}if(e.target.value)img.style.width=e.target.value;img.style.maxWidth="100%";e.target.value="";});
     size?.addEventListener("change",()=>{editor?.focus();document.execCommand("fontSize",false,"7");editor?.querySelectorAll("font[size='7']").forEach(n=>{n.removeAttribute("size");n.style.fontSize=size.value})});
     color?.addEventListener("input",()=>{editor?.focus();document.execCommand("foreColor",false,color.value)});
     highlight?.addEventListener("input",()=>{editor?.focus();document.execCommand("hiliteColor",false,highlight.value)});
   }
   function sanitizeRichHtml(html) {
     const doc=new DOMParser().parseFromString(String(html||""),"text/html");
-    const allowed=new Set(["P","BR","B","STRONG","I","EM","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","H4","SPAN","FONT"]);
-    const safeStyles=new Set(["font-family","font-size","color","text-align"]);
+    const allowed=new Set(["P","BR","B","STRONG","I","EM","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","H4","SPAN","FONT","IMG"]);
+    const safeStyles=new Set(["font-family","font-size","color","text-align","float","width","max-width","display","margin","margin-left","margin-right","vertical-align"]);
     const walk=node=>{
       if(node.nodeType===Node.TEXT_NODE) return document.createTextNode(node.nodeValue||"");
       if(node.nodeType!==Node.ELEMENT_NODE) return document.createDocumentFragment();
       if(!allowed.has(node.tagName)){const frag=document.createDocumentFragment();Array.from(node.childNodes).forEach(n=>frag.appendChild(walk(n)));return frag;}
       const el=document.createElement(node.tagName==="FONT"?"span":node.tagName.toLowerCase());
+      if(node.tagName==="IMG"){const src=node.getAttribute("src")||"";try{const u=new URL(src,location.href);if(!["http:","https:"].includes(u.protocol))return document.createDocumentFragment();el.setAttribute("src",u.href);el.setAttribute("alt",String(node.getAttribute("alt")||"").slice(0,300));}catch{return document.createDocumentFragment();}}
       let rawStyle=node.getAttribute("style")||"";
       if(node.tagName==="FONT"){if(node.getAttribute("face"))rawStyle+=";font-family:"+node.getAttribute("face");if(node.getAttribute("color"))rawStyle+=";color:"+node.getAttribute("color");if(node.getAttribute("size"))rawStyle+=";font-size:"+({"1":"10px","2":"12px","3":"14px","4":"16px","5":"18px","6":"24px","7":"32px"}[node.getAttribute("size")]||"");}
       if(rawStyle) rawStyle.split(";").forEach(pair=>{
@@ -188,9 +193,14 @@
         if(k==="color"&&!/^(#[0-9a-f]{3,8}|[a-z]{3,20}|rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\))$/i.test(v))return;
         if(k==="font-family"&&!/^[a-z0-9 ,"'_-]+$/i.test(v))return;
         if(k==="text-align"&&!/^(left|center|right|justify)$/.test(v))return;
+        if(k==="float"&&!/^(left|right|none)$/.test(v))return;
+        if((k==="width"||k==="max-width")&&!/^(auto|\d{1,3}%|\d{1,3}px|\d{1,3}rem)$/.test(v))return;
+        if(k==="display"&&!/^(inline|inline-block|block)$/.test(v))return;
+        if(k==="margin"&&!/^(0 16px 12px 0|0 0 12px 16px|12px auto|12px 0|0 6px)$/.test(v))return;
+        if(k.startsWith("margin-")&&!/^(0|6px|12px|16px|auto)$/.test(v))return;
         el.style.setProperty(k,v);
       });
-      Array.from(node.childNodes).forEach(n=>el.appendChild(walk(n)));
+      if(node.tagName!=="IMG")Array.from(node.childNodes).forEach(n=>el.appendChild(walk(n)));
       return el;
     };
     const out=document.createElement("div");Array.from(doc.body.childNodes).forEach(n=>out.appendChild(walk(n)));return out.innerHTML;
@@ -213,11 +223,11 @@
           <select class="ip-font-family" title="Font family"><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="Verdana">Verdana</option><option value="Tahoma">Tahoma</option><option value="Trebuchet MS">Trebuchet MS</option><option value="Times New Roman">Times New Roman</option><option value="Courier New">Courier New</option><option value="Inter">Inter</option></select>
           <select class="ip-font-size" title="Font size"><option value="12px">12</option><option value="14px">14</option><option value="16px" selected>16</option><option value="18px">18</option><option value="20px">20</option><option value="24px">24</option><option value="28px">28</option><option value="32px">32</option><option value="40px">40</option></select>
           <button class="btn" type="button" onclick="formatInstitutionText(this,'bold')" title="Bold"><strong>B</strong></button><button class="btn" type="button" onclick="formatInstitutionText(this,'italic')" title="Italic"><em>I</em></button><button class="btn" type="button" onclick="formatInstitutionText(this,'underline')" title="Underline"><u>U</u></button>
-          <button class="btn" type="button" onclick="formatInstitutionText(this,'justifyLeft')" title="Align left">↤</button><button class="btn" type="button" onclick="formatInstitutionText(this,'justifyCenter')" title="Center">↔</button><button class="btn" type="button" onclick="formatInstitutionText(this,'justifyRight')" title="Align right">↦</button><button class="btn" type="button" onclick="formatInstitutionText(this,'insertUnorderedList')" title="Bulleted list">• List</button>
+          <button class="btn" type="button" onclick="formatInstitutionText(this,'justifyLeft')" title="Align left">↤</button><button class="btn" type="button" onclick="formatInstitutionText(this,'justifyCenter')" title="Center">↔</button><button class="btn" type="button" onclick="formatInstitutionText(this,'justifyRight')" title="Align right">↦</button><button class="btn" type="button" onclick="formatInstitutionText(this,'insertUnorderedList')" title="Bulleted list">• List</button><button class="btn" type="button" onclick="insertInstitutionImage(this)" title="Insert image at cursor">Insert image</button><select class="ip-image-position" title="Position selected image"><option value="">Image position</option><option value="left">Float left (wrap text)</option><option value="right">Float right (wrap text)</option><option value="center">Centered</option><option value="inline">Inline</option><option value="full">Full width</option></select><select class="ip-image-width" title="Image width"><option value="">Image width</option><option value="20%">20%</option><option value="30%">30%</option><option value="40%">40%</option><option value="50%">50%</option><option value="60%">60%</option><option value="75%">75%</option><option value="100%">100%</option></select>
           <label class="ip-color-picker">Text <input class="ip-text-color" type="color" value="#334155" title="Text color"></label><label class="ip-color-picker">Highlight <input class="ip-highlight-color" type="color" value="#fff3b0" title="Highlight color"></label>
         </div>
         <div class="ip-rich-editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="Write your content here…">\${esc(block.body_html || block.body || "")}</div>
-        <small class="muted">Select text and use the toolbar to format. Formatting is previewed before publishing.</small>
+        <small class="muted">Click an image to select it, then choose image position and width. Float left/right wraps text around images.</small>
         <label>Media URL (filled automatically after upload; can also paste a public URL)</label><input class="ip-block-url" type="url" value="${esc(block.url || "")}" placeholder="https://…">
         <label>Upload image, MP3 or video</label><input class="ip-block-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/mp4,video/mp4,video/webm,video/quicktime">
         <small class="muted">Image blocks display images; Audio blocks play MP3/audio; Video blocks play supported video formats. Link blocks use the URL above.</small>
