@@ -162,19 +162,24 @@
   }
 
   function ensurePortalButton() {
-    const tools = document.getElementById("adminTools");
-    if (!tools) return;
-    if (document.getElementById("tenantPortalButton")) {
-      document.getElementById("tenantPortalButton").textContent = master() ? "🏫 Master Management Portal" : "🏫 School Management Portal";
-      return;
+    // Keep the school-management entry point in the always-visible dashboard header,
+    // not inside the role-dependent Admin/Tutor Tools section.
+    const headerTools = document.querySelector(".banner .row.wrap");
+    if (!headerTools) return;
+    let button = document.getElementById("tenantPortalButton");
+    if (!button) {
+      button = document.createElement("button");
+      button.id = "tenantPortalButton";
+      button.type = "button";
+      button.className = "btn primary";
+      button.addEventListener("click", () => openTenantManagementPortal("overview"));
     }
-    const button = document.createElement("button");
-    button.id = "tenantPortalButton";
-    button.type = "button";
-    button.className = "btn primary";
     button.textContent = master() ? "🏫 Master Management Portal" : "🏫 School Management Portal";
-    button.addEventListener("click", () => openTenantManagementPortal("overview"));
-    tools.prepend(button);
+    button.title = master()
+      ? "Open platform-wide school management"
+      : "Open your school's management workspace";
+    // If it existed in the old toolbar, move it rather than create a duplicate.
+    if (button.parentElement !== headerTools) headerTools.prepend(button);
   }
 
   const originalBootUI = window.bootUI;
