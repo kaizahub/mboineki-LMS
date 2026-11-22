@@ -43,7 +43,7 @@
   const {data,error}=await client.from("course_content_nodes").select("*").eq("school_id",schoolId).eq("subject_id",subjectId).order("sort_order").limit(1000);
   if(error){panel.innerHTML='<div class="rcb-muted">Recursive Course Builder needs its database migration applied. Details: '+esc(error.message)+'</div>';return;}
   const nodes=data||[];
-  panel.innerHTML='<div class="rcb"><div class="rcb-head"><div><strong>Course Structure Studio</strong><div class="rcb-muted">Create modules, topics, lessons, notes, links and assessments at any depth.</div></div>'+(staff()?'<button class="btn primary" data-rcb-add="">+ Add first item</button>':'')+'</div>'+tree(nodes)+'<div class="rcb-muted">Published items are visible to enrolled learners. Draft items remain staff-only. All changes are saved in the database.</div></div>';
+  panel.innerHTML='<div class="rcb"><div class="rcb-head"><div><strong>Course Structure Studio</strong><div class="rcb-muted">Create modules, topics, lessons, notes, links and assessments at any depth.</div></div>'+(staff()?'<button class="btn primary" data-rcb-add="">+ Add first item</button>':'')+'</div>'+tree(nodes.filter(n=>!n.parent_id))+'<div class="rcb-muted">Published items are visible to enrolled learners. Draft items remain staff-only. All changes are saved in the database.</div></div>';
   panel.dataset.rschool=schoolId;panel.dataset.rsubject=subjectId;panel.dataset.rlevel=level;panel.dataset.rclass=cls;panel.dataset.rname=subject;
  }
  function openEditor(panel,nodes,node=null,parentId=""){
