@@ -63,6 +63,21 @@
     return text.replace(/\s+/g, " ").trim();
   }
 
+  function renderNestedOutline(nodes, depth = 0) {
+    if (!Array.isArray(nodes) || !nodes.length) return "";
+    return '<div class="cc-nested-outline ' + (depth ? 'cc-nested-child' : '') + '">' +
+      nodes.map((node, index) => {
+        const title = node?.title || node?.name || node?.label || ("Section " + (index + 1));
+        const children = Array.isArray(node?.children) ? node.children : [];
+        const body = node?.content || node?.text || node?.description || "";
+        return '<details class="cc-nested-node" ' + (!depth && index === 0 ? 'open' : '') + '>' +
+          '<summary><strong>' + esc(title) + '</strong><span class="cc-pill">' + children.length + ' subitem(s)</span></summary>' +
+          '<div class="cc-nested-body">' + (body ? '<div class="cc-text-content">' + esc(body) + '</div>' : '') +
+          (children.length ? renderNestedOutline(children, depth + 1) : '<span class="cc-muted">No nested items.</span>') +
+          '</div></details>';
+      }).join("") + '</div>';
+  }
+
   function lessonOutline(lesson) {
     try {
       const parsed = typeof window.parseLessonStructure === "function"
@@ -96,6 +111,13 @@
       ".cc-card{min-width:0;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface3)}",
       ".cc-card h3{font-size:15px;margin:0 0 7px}.cc-card p{font-size:12px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}",
       ".cc-meta{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.cc-pill{font-size:10px;padding:4px 8px;border-radius:20px;background:#8b5cf622;color:#d8c8ff}",
+      ".cc-nested-outline{display:grid;gap:7px;margin-top:7px}",
+      ".cc-nested-child{margin-left:clamp(8px,2vw,22px);padding-left:10px;border-left:2px solid #8b5cf633}",
+      ".cc-nested-node{border:1px solid var(--line);border-radius:9px;background:var(--surface);overflow:hidden}",
+      ".cc-nested-node>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px;cursor:pointer}",
+      ".cc-nested-node>summary:hover{background:#8b5cf611}",
+      ".cc-nested-body{display:grid;gap:8px;padding:10px;border-top:1px solid var(--line)}",
+      ".cc-text-content{line-height:1.6;overflow-wrap:anywhere}",
       ".cc-outline{margin:8px 0 0;padding:9px 10px;border-left:2px solid #8b5cf6;background:#ffffff08;border-radius:0 8px 8px 0;font-size:12px;display:grid;gap:5px}",
       ".cc-resource{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--surface3)}",
       ".cc-resource>div:first-child{min-width:0}.cc-resource strong{font-size:13px}.cc-resource p{margin:4px 0 0}",
@@ -191,9 +213,7 @@
         (outline.length ? '<span class="cc-pill">' + outline.length + ' topic item(s)</span>' : '') + '</div>' +
         '<h3>' + esc(lesson.title) + '</h3>' +
         (preview ? '<p>' + esc(preview) + (preview.length >= 420 ? "…" : "") + '</p>' : '<p>No text introduction has been added. Open the lesson to view its media and structured content.</p>') +
-        (outline.length ? '<div class="cc-outline"><strong>Inside this lesson</strong>' + outline.map(node =>
-          '<span style="padding-left:' + Math.min(node.depth,5)*12 + 'px">' + (node.depth ? "↳ " : "• ") + esc(node.title) + '</span>'
-        ).join("") + '</div>' : '') +
+        (outline.length ? '<div class="cc-outline"><strong>Nested lesson structure</strong>' + renderNestedOutline((() => { try { const parsed = typeof window.parseLessonStructure === "function" ? window.parseLessonStructure(lesson.content) : JSON.parse(lesson.content || "null"); return Array.isArray(parsed) ? parsed : (parsed?.children || []); } catch (_) { return []; } })()) + '</div>' : '') +
         (video && /^https?:\/\//i.test(video) ? '<p><a href="' + esc(video) + '" target="_blank" rel="noopener noreferrer">Open lesson video ↗</a></p>' : '') +
         '<div class="cc-tools" style="margin-top:10px"><button type="button" class="btn primary" data-open-lesson="' + esc(lesson.id) + '">Open full lesson and content</button></div>' +
         globalActions("lessons",lesson.id,level,cls,subject) + '</article>';
