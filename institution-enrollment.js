@@ -3,14 +3,14 @@
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
-  const sb = () => window.sb;
+  const getClient = () => sb;
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({
     "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
   }[c]));
-  const state = () => window.state || {};
-  const master = () => state().profile?.platform_role === "MASTER_SUPER_ADMIN";
-  const permitted = () => master() || (typeof window.hasPermission === "function" && window.hasPermission("manage_results"));
-  const schoolId = () => master() ? String(state().activeSchoolId || "") : String(state().profile?.school_id || "");
+  const getState = () => state;
+  const master = () => getState().profile?.platform_role === "MASTER_SUPER_ADMIN";
+  const permitted = () => master() || (typeof window.hasPermission === "function" && (window.hasPermission("manage_enrolments") || window.hasPermission("manage_results")));
+  const schoolId = () => master() ? String(getState().activeSchoolId || "") : String(getState().profile?.school_id || "");
   const toast = (msg, type="ok") => typeof window.toast === "function" ? window.toast(msg,type) : alert(msg);
   const apiCall = async (label, query) => {
     const {data,error}=await query;
@@ -21,14 +21,14 @@
   async function getInstitution(){
     const sid=schoolId();
     if(!sid)throw new Error("Select an institution workspace first.");
-    const rows=await apiCall("Institution",sb().from("schools").select("id,name,school_nature,status").eq("id",sid).single());
+    const rows=await apiCall("Institution",getClient().from("schools").select("id,name,school_nature,status").eq("id",sid).single());
     return rows;
   }
   async function loadCatalog(nature){
     const [subjects,classes,levels]=await Promise.all([
-      apiCall("Courses/subjects",sb().from("subjects").select("id,name,class_id").order("name")),
-      apiCall("Classes",sb().from("classes").select("id,name,level_id").order("name")),
-      apiCall("Academic levels",sb().from("education_levels").select("id,name,school_nature").order("name"))
+      apiCall("Courses/subjects",getClient().from("subjects").select("id,name,class_id").order("name")),
+      apiCall("Classes",getClient().from("classes").select("id,name,level_id").order("name")),
+      apiCall("Academic levels",getClient().from("education_levels").select("id,name,school_nature").order("name"))
     ]);
     const levelsForNature=levels.filter(l=>String(l.school_nature||"SECONDARY").toUpperCase()===String(nature||"UNCLASSIFIED").toUpperCase());
     const levelMap=new Map(levelsForNature.map(l=>[l.id,l]));
@@ -39,13 +39,13 @@
     });
   }
   async function loadTerms(sid){
-    return apiCall("Academic terms",sb().from("school_academic_terms").select("id,title,academic_year,status,starts_on,ends_on").eq("school_id",sid).order("starts_on",{ascending:false}));
+    return apiCall("Academic terms",getClient().from("school_academic_terms").select("id,title,academic_year,status,starts_on,ends_on").eq("school_id",sid).order("starts_on",{ascending:false}));
   }
   async function loadLearners(sid){
-    return apiCall("Learners",sb().from("profiles").select("id,name,email,role,status,school_id").eq("school_id",sid).in("role",["STUDENT","STUDENT_FREE"]).order("name"));
+    return apiCall("Learners",getClient().from("profiles").select("id,name,email,role,status,school_id").eq("school_id",sid).in("role",["STUDENT","STUDENT_FREE"]).order("name"));
   }
   async function loadRegistrations(sid){
-    return apiCall("Course registrations",sb().from("academic_learner_subjects").select("id,school_id,learner_id,subject_id,school_academic_term_id,registration_type,programme_name,registered_by,registered_at").eq("school_id",sid).order("registered_at",{ascending:false}).limit(1500));
+    return apiCall("Course registrations",getClient().from("academic_learner_subjects").select("id,school_id,learner_id,subject_id,school_academic_term_id,registration_type,programme_name,registered_by,registered_at").eq("school_id",sid).order("registered_at",{ascending:false}).limit(1500));
   }
   function workspaceOptions(schools,selected){
     return (schools||[]).filter(s=>s.status==="ACTIVE").map(s=>'<option value="'+esc(s.id)+'" '+(s.id===selected?"selected":"")+'>'+esc(s.name)+'</option>').join("");
@@ -131,8 +131,8 @@
       const existing=registrations.filter(r=>r.learner_id===learnerId&&(termId?r.school_academic_term_id===termId:!r.school_academic_term_id));
       const already=new Set(existing.map(r=>r.subject_id)),fresh=ids.filter(id=>!already.has(id));
       if(!fresh.length)return toast("All selected "+academicUnits+" are already registered for this term.","err");
-      const payload=fresh.map(subject_id=>({school_id:institution.id,learner_id:learnerId,subject_id,school_academic_term_id:termId,registration_type:"NORMAL",programme_name:null,registered_by:state().profile.id}));
-      const {error}=await sb().from("academic_learner_subjects").insert(payload);
+      const payload=fresh.map(subject_id=>({school_id:institution.id,learner_id:learnerId,subject_id,school_academic_term_id:termId,registration_type:"NORMAL",programme_name:null,registered_by:getState().profile.id}));
+      const {error}=await getClient().from("academic_learner_subjects").insert(payload);
       if(error){
         if(error.code==="23505")return toast("One or more registrations already exist. Refresh the register and try again.","err");
         return toast("Registration failed: "+error.message,"err");
