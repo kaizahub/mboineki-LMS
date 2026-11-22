@@ -2,11 +2,11 @@
 ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS phone text;
 
 CREATE OR REPLACE FUNCTION public.sync_mboineki_profile_phone()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,auth,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,auth,pg_temp AS $$
 BEGIN
   UPDATE public.profiles SET phone = nullif(trim(coalesce(NEW.raw_user_meta_data->>'phone','')),'') WHERE id=NEW.id;
   RETURN NEW;
-END $;
+END $$;
 DROP TRIGGER IF EXISTS zzzz_mboineki_profile_phone_sync_insert ON auth.users;
 DROP TRIGGER IF EXISTS zzzz_mboineki_profile_phone_sync_update ON auth.users;
 CREATE TRIGGER zzzz_mboineki_profile_phone_sync_insert AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.sync_mboineki_profile_phone();
@@ -46,7 +46,7 @@ CREATE INDEX IF NOT EXISTS lms_welcome_queue_pending_idx ON public.lms_welcome_q
 ALTER TABLE public.lms_welcome_queue ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.lms_welcome_queue FROM anon, authenticated;
 CREATE OR REPLACE FUNCTION public.queue_mboineki_welcome_email()
-RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,auth,pg_temp AS $$
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,auth,pg_temp AS $$$
 DECLARE v_school text;
 BEGIN
   IF coalesce(NEW.raw_user_meta_data->>'registration_source','')='self' AND coalesce(NEW.email,'')<>'' THEN
@@ -57,7 +57,7 @@ BEGIN
     ON CONFLICT(user_id) DO NOTHING;
   END IF;
   RETURN NEW;
-END $$;
+END $$$;
 DROP TRIGGER IF EXISTS mboineki_welcome_queue_after_auth_signup ON auth.users;
 CREATE TRIGGER mboineki_welcome_queue_after_auth_signup AFTER INSERT ON auth.users
 FOR EACH ROW EXECUTE FUNCTION public.queue_mboineki_welcome_email();
