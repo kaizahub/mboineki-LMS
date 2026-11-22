@@ -758,6 +758,35 @@ body :where(svg [fill]:not([fill="none"])) { fill:#444!important; }
 body :where(svg [stroke]:not([stroke="none"])) { stroke:#444!important; }
 </style>
 
+
+<style id="strict-neutral-ui-pass">
+/* Keep every LMS surface neutral, including dynamically injected components. */
+html,body{background:#f7f7f7!important;color:#202020!important}
+body :where(*):not(canvas):not(img):not(video):not(audio):not(iframe):not(svg):not(path):not(.leaflet-tile):not(.leaflet-marker-icon):not(.leaflet-marker-shadow){
+  color:#202020!important;
+  border-color:#dedede!important;
+  box-shadow:none!important;
+}
+body :where(div,section,article,aside,header,footer,nav,main,form,fieldset,details,summary,
+.card,.panel,.banner,.tile,.stat,.modal-box,.notification,.sd-hero,.sd-stat,.sd-panel,
+.sd-shortcut,.sd-pill,.sd-refresh,.classroom-toolbar,.classroom-resource-stage,
+.classroom-resource-head,.classroom-map-panel,.classroom-participants,
+.classroom-document-heading,.classroom-document-toolbar,.classroom-graph-panel,
+.classroom-room-control,.classroom-resource-chip){
+  background-color:#fff!important;
+}
+body :where(button,.btn,[role=button],.sd-shortcut,.sd-refresh,.classroom-resource-chip){
+  background:#f1f1f1!important;color:#202020!important;border:1px solid #d0d0d0!important;
+}
+body :where(button:hover,.btn:hover,.sd-shortcut:hover){background:#eaeaea!important;color:#111!important}
+body :where(input,select,textarea,option){background:#fff!important;color:#202020!important;border-color:#ccc!important;accent-color:#555!important}
+body :where(a,.brand,.link){color:#303030!important}
+body :where(.muted,.small,label,small,.sd-eyebrow,.sd-panel-sub,.sd-bar-label,.sd-bar-value){color:#555!important}
+body :where(.primary,.success,.warn,.danger,.purple,.status,.active,.tree-sort-label){
+  background:#ededed!important;color:#202020!important;border-color:#d3d3d3!important;
+}
+body :where(svg){color:#444!important}
+</style>
 </head>
 
 <body>
