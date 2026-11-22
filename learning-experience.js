@@ -68,9 +68,13 @@
         if(q.type==="SHORT_ANSWER")return '<label>'+prompt+' ('+points+' points)<input name="answer_'+id+'" required></label>';
         return "";
       }).join("")+'</div>':'';
-      const learnerPanel=learner()?(submission
-        ?'<section class="lx-post"><strong>Submission recorded</strong><p class="lx-muted">'+esc(new Date(submission.submitted_at).toLocaleString())+' · '+esc(submission.status)+'</p>'+(submission.grade!==null?'<p><strong>Grade: '+esc(submission.grade)+' / '+esc(a.max_grade)+'</strong></p>':'<p class="lx-muted">Your work is awaiting teacher review.</p>')+(submission.auto_graded?'<p class="lx-muted">Objective questions were automatically marked. Any written or rubric-based work may still require educator review.</p>':'')+(submission.feedback?'<p>'+esc(submission.feedback)+'</p>':'')+'</section>'
-        :'<form class="lx-form lx-post" id="lxSubmissionForm"><input type="hidden" name="activity_id" value="'+esc(a.id)+'">'+(googleFormUrl?'<section class="lx-post"><strong>Google Forms assessment</strong>'+(googleFormEmbedUrl?'<iframe title="Google Forms assessment" src="'+esc(googleFormEmbedUrl)+'" width="100%" height="650" frameborder="0" marginheight="0" marginwidth="0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin">Loading…</iframe>':'<p class="lx-muted">This shortened Google Forms link opens in a new tab.</p>')+'<p><a href="'+esc(googleFormUrl)+'" target="_blank" rel="noopener noreferrer">Open Google Form in a new tab ↗</a></p><label><input type="checkbox" name="google_form_completed" value="yes" style="width:auto"> I have completed the Google Form (self-confirmation)</label><p class="lx-muted">The LMS records your confirmation only. Your answers are submitted and stored by Google Forms.</p></section>':'')+questionForm+'<label>Your written response / pasted work<textarea name="response_text" maxlength="100000" rows="7" placeholder="Write or paste your answer or work here…"></textarea></label><label>Attach your work (optional)<input name="submission_files" type="file" multiple></label><button class="btn primary" type="submit">Submit activity</button></form>')
+      const editable=submission&&["DRAFT","RETURNED"].includes(submission.status);
+      const canWithdraw=submission&&submission.status==="SUBMITTED"&&(!a.due_at||Date.now()<new Date(a.due_at).getTime());
+      const learnerPanel=learner()?(submission&&!editable
+        ?'<section class="lx-post"><strong>'+esc(submission.status==="GRADED"?"Graded":submission.status==="RETURNED"?"Returned for revision":"Submission recorded")+'</strong><p class="lx-muted">'+esc(new Date(submission.submitted_at).toLocaleString())+' · '+esc(submission.status)+'</p>'+(submission.grade!==null?'<p><strong>Grade: '+esc(submission.grade)+' / '+esc(a.max_grade)+'</strong></p>':'<p class="lx-muted">Your work is awaiting teacher review.</p>')+(submission.auto_graded?'<p class="lx-muted">Objective questions were automatically marked. Written or rubric-based work may still require educator review.</p>':'')+(submission.feedback?'<p>'+esc(submission.feedback)+'</p>':'')+(canWithdraw?'<button class="btn" type="button" onclick="window.learningExperienceWithdraw(\''+submission.id+'\')">Withdraw to edit</button>':'')+'</section>'
+        :'<form class="lx-form lx-post" id="lxSubmissionForm"><input type="hidden" name="activity_id" value="'+esc(a.id)+'"><input type="hidden" name="submission_id" value="'+esc(submission?.id||"")+'">'+(editable?'<p class="lx-pill">Draft saved · Edit and submit when ready</p>':'')+(googleFormUrl?'<section class="lx-post"><strong>Google Forms assessment</strong>'+(googleFormEmbedUrl?'<iframe title="Google Forms assessment" src="'+esc(googleFormEmbedUrl)+'" width="100%" height="650" frameborder="0" marginheight="0" marginwidth="0" loading="lazy" referrerpolicy="strict-origin-when-cross-origin">Loading…</iframe>':'<p class="lx-muted">This Google Forms link may not support embedding.</p>')+'<p><a href="'+esc(googleFormUrl)+'" target="_blank" rel="noopener noreferrer">Open Google Form ↗</a></p><label><input type="checkbox" name="google_form_completed" value="yes" style="width:auto" '+(submission?.response_data?._google_form_completed?"checked":"")+'> I have completed the Google Form</label><p class="lx-muted">The LMS records your confirmation only. Google Forms stores the actual responses.</p></section>':'')+questionForm+'<label>Your written response<textarea name="response_text" maxlength="100000" rows="7" placeholder="Write or paste your work here…">'+esc(submission?.response_text||"")+'</textarea></label><label>Attach work (optional)<input name="submission_files" type="file" multiple></label>'+(editable&&learningFiles.some(f=>f.submission_id===submission.id)?'<section class="lx-post"><strong>Attached draft files</strong>'+learningFiles.filter(f=>f.submission_id===submission.id).map(file=>'<p>'+esc(file.file_name)+' <button class="btn" type="button" onclick="window.learningExperienceRemoveFile(\''+file.id+'\')">Remove</button></p>').join("")+'</section>':'')+'<div class="lx-row"><button class="btn" type="submit" name="submission_action" value="draft">Save draft</button><button class="btn primary" type="submit" name="submission_action" value="submit">Submit assignment</button>'+(editable?'<button class="btn" type="button" onclick="window.learningExperienceDiscard(\''+submission.id+'\')">Discard draft</button>':'')+'</div><p class="lx-muted">Drafts can be edited or discarded. Submitted work may be withdrawn for editing before the deadline.</p></form>')
+        :'';
+
         +'<button class="btn" type="button" '+(completed?'disabled':'')+' onclick="window.learningExperienceComplete(\''+a.id+'\')">'+(completed?'✓ Completed':'Mark complete')+'</button>':'';
       return '<article class="lx-card"><div class="lx-row" style="justify-content:space-between"><span class="lx-pill">'+esc(type)+'</span><span class="lx-pill">'+esc(a.status)+'</span></div><h3>'+esc(a.title)+'</h3><p class="lx-muted">'+esc(a.description||"No additional instructions.")+'</p><div class="lx-meta"><span>Due: '+esc(due)+'</span><span>Maximum grade: '+esc(a.max_grade)+'</span><span>'+questions.length+' auto-mark question(s)</span><span>'+(Array.isArray(a.settings?.rubric)?a.settings.rubric.length:0)+' rubric criterion/criteria</span></div>'+(googleFormUrl?'<section class="lx-post"><strong>Google Form attached</strong><p><a href="'+esc(googleFormUrl)+'" target="_blank" rel="noopener noreferrer">Open Google Form ↗</a></p>'+(staff()?'<p class="lx-muted">Responses are managed in Google Forms and are not automatically synced into LMS grades.</p>':'')+'</section>':'')+(a.resource_url && /^https?:\/\//i.test(a.resource_url)?'<p><a href="'+esc(a.resource_url)+'" target="_blank" rel="noopener noreferrer">Open learning resource ↗</a></p>':'')+(attachments.length?'<section class="lx-post"><strong>Attached learning resources</strong>'+attachments.map(f=>'<p><button class="btn" type="button" onclick="window.learningExperienceDownload(\''+f.id+'\')">📎 '+esc(f.file_name)+' ('+Math.ceil(Number(f.size_bytes||0)/1024)+' KB) · Open/download</button></p>').join("")+'</section>':'')+(learner()?learnerPanel:staff()?'<div class="lx-row"><button class="btn" type="button" onclick="window.learningExperienceSubmissions(\''+a.id+'\')">View submissions</button><button class="btn" type="button" onclick="window.learningExperiencePublish(\''+a.id+'\',\''+(a.status==="PUBLISHED"?"DRAFT":"PUBLISHED")+'\')">'+(a.status==="PUBLISHED"?"Unpublish":"Publish")+'</button></div>':'')+'</article>';
     }).join("")||'<div class="lx-empty">No learning activities are available yet.</div>')+'</div></section>';
@@ -185,19 +189,42 @@
     toast("Learning activity saved with "+questions.length+" auto-mark question(s), "+rubric.length+" rubric criterion/criteria and attached resources.");
     await refresh();
   }
-  async function submit(form){
-    const d=new FormData(form),activityId=String(d.get("activity_id")||""),responseText=String(d.get("response_text")||"").trim(),activity=activities.find(a=>a.id===activityId);
+  async function submit(form,action="submit"){
+    const d=new FormData(form),activityId=String(d.get("activity_id")||""),submissionId=String(d.get("submission_id")||""),responseText=String(d.get("response_text")||"").trim(),activity=activities.find(a=>a.id===activityId),existing=submissionId?learnerSubmissions.find(s=>s.id===submissionId):null;
     if(!activity||activity.status!=="PUBLISHED")throw new Error("This activity is no longer accepting submissions.");
-    if(learnerSubmissions.some(x=>x.activity_id===activityId))throw new Error("You have already submitted this activity.");
-    const answers={};(activity.settings?.questions||[]).forEach((q,i)=>{const value=d.get("answer_"+q.id);if(value!==null&&String(value).trim())answers[q.id]=String(value).trim();});
-    if(activity.settings?.peer_review_enabled&&responseText.length<20)throw new Error("This activity requires written work of at least 20 characters so classmates can review your submission.");
-    if(!responseText&&!Object.keys(answers).length&&!(d.getAll("submission_files")||[]).some(f=>f.size)&&d.get("google_form_completed")!=="yes")throw new Error("Complete the Google Form, write an answer, complete the questions or attach a file before submitting.");
+    if(activity.due_at&&Date.now()>new Date(activity.due_at).getTime())throw new Error("The deadline has passed. Contact your teacher if you need an extension.");
+    if(existing&&!["DRAFT","RETURNED"].includes(existing.status))throw new Error("This submission is locked. Withdraw it before editing if permitted.");
+    const answers={};(activity.settings?.questions||[]).forEach(q=>{const value=d.get("answer_"+q.id);if(value!==null&&String(value).trim())answers[q.id]=String(value).trim();});
+    if(activity.settings?.peer_review_enabled&&action!=="draft"&&responseText.length<20)throw new Error("This activity requires written work of at least 20 characters so classmates can review your submission.");
+    if(action!=="draft"&&!responseText&&!Object.keys(answers).length&&!(d.getAll("submission_files")||[]).some(f=>f.size)&&d.get("google_form_completed")!=="yes")throw new Error("Write your response, answer the questions, complete the Google Form or attach work before submitting.");
     if(d.get("google_form_completed")==="yes")answers._google_form_completed=true;
-    const {data:submission,error}=await sb().from("learning_activity_submissions").insert({activity_id:activityId,school_id:schoolId(),learner_id:profile().id,response_text:responseText,response_data:answers,status:"SUBMITTED",submitted_at:new Date().toISOString()}).select("id").single();
-    if(error)throw error;
-    await uploadActivityFiles(activityId,d.getAll("submission_files"),submission.id);
-    toast("Your submission and attached files have been recorded. Objective questions are automatically marked where configured.");
-    await refresh();
+    const status=action==="draft"?"DRAFT":"SUBMITTED";
+    let rowId=submissionId;
+    if(existing){const {error}=await sb().from("learning_activity_submissions").update({response_text:responseText,response_data:answers,status,submitted_at:new Date().toISOString()}).eq("id",submissionId).eq("learner_id",profile().id);if(error)throw error;}
+    else{const {data:row,error}=await sb().from("learning_activity_submissions").insert({activity_id:activityId,school_id:schoolId(),learner_id:profile().id,response_text:responseText,response_data:answers,status,submitted_at:new Date().toISOString()}).select("id").single();if(error)throw error;rowId=row.id;}
+    await uploadActivityFiles(activityId,d.getAll("submission_files"),rowId);
+    toast(action==="draft"?"Draft saved. Return to continue editing.":"Assignment submitted successfully.");await refresh();
+  }
+  async function withdrawSubmission(id){
+    const row=learnerSubmissions.find(s=>s.id===id),activity=activities.find(a=>a.id===row?.activity_id);
+    if(!row||row.status!=="SUBMITTED")throw new Error("Only submitted work can be withdrawn.");
+    if(activity?.due_at&&Date.now()>=new Date(activity.due_at).getTime())throw new Error("The deadline has passed.");
+    if(!window.confirm("Withdraw this assignment to edit it? It will become a draft and will no longer be marked submitted."))return;
+    const {error}=await sb().from("learning_activity_submissions").update({status:"DRAFT"}).eq("id",id).eq("learner_id",profile().id);if(error)throw error;toast("Withdrawn. You can now edit and resubmit.");await refresh();
+  }
+  async function discardDraft(id){
+    const row=learnerSubmissions.find(s=>s.id===id);if(!row||!["DRAFT","RETURNED"].includes(row.status))throw new Error("Only drafts can be discarded.");
+    if(!window.confirm("Discard this draft and remove its attachments?"))return;
+    const files=learningFiles.filter(f=>f.submission_id===id);
+    if(files.length){const {error:storageError}=await sb().storage.from("learning-experience-files").remove(files.map(f=>f.object_path));if(storageError)throw storageError;const {error:metaError}=await sb().from("learning_activity_files").delete().in("id",files.map(f=>f.id)).eq("uploader_id",profile().id);if(metaError)throw metaError;}
+    const {error}=await sb().from("learning_activity_submissions").delete().eq("id",id).eq("learner_id",profile().id);if(error)throw error;toast("Draft discarded.");await refresh();
+  }
+  async function removeSubmissionFile(id){
+    const file=learningFiles.find(f=>f.id===id),submission=file&&learnerSubmissions.find(s=>s.id===file.submission_id);
+    if(!file||!submission||!["DRAFT","RETURNED"].includes(submission.status)||file.uploader_id!==profile().id)throw new Error("This file cannot be removed.");
+    if(!window.confirm("Remove this file from the draft?"))return;
+    const {error:storageError}=await sb().storage.from("learning-experience-files").remove([file.object_path]);if(storageError)throw storageError;
+    const {error}=await sb().from("learning_activity_files").delete().eq("id",id).eq("uploader_id",profile().id);if(error)throw error;toast("Attachment removed.");await refresh();
   }
   async function complete(activityId){
     const {error}=await sb().from("learning_activity_completions").insert({activity_id:activityId,school_id:schoolId(),learner_id:profile().id});
@@ -277,7 +304,7 @@ Enter a file ID to open/download it, or leave blank to continue grading.");if(fi
   function bind(){
     document.addEventListener("submit",e=>{
       if(e.target.id==="lxActivityForm"){e.preventDefault();saveActivity(e.target).catch(x=>toast(x.message,"err"));}
-      if(e.target.id==="lxSubmissionForm"){e.preventDefault();submit(e.target).catch(x=>toast(x.message,"err"));}
+      if(e.target.id==="lxSubmissionForm"){e.preventDefault();submit(e.target,e.submitter?.value||"submit").catch(x=>toast(x.message,"err"));}
       if(e.target.id==="lxPostForm"){e.preventDefault();post(e.target).catch(x=>toast(x.message,"err"));}
       if(e.target.matches("[data-peer-feedback]")){e.preventDefault();submitPeerFeedback(e.target).catch(x=>toast(x.message,"err"));}
       if(e.target.id==="lxEventForm"){e.preventDefault();saveEvent(e.target).catch(x=>toast(x.message,"err"));}
@@ -332,5 +359,8 @@ Enter a file ID to open/download it, or leave blank to continue grading.");if(fi
   window.learningExperiencePublish=(id,status)=>publish(id,status).catch(e=>toast(e.message,"err"));
   window.learningExperienceReply=id=>reply(id).catch(e=>toast(e.message,"err"));
   window.learningExperienceDownload=id=>downloadFile(id).catch(e=>toast(e.message,"err"));
+  window.learningExperienceWithdraw=id=>withdrawSubmission(id).catch(e=>toast(e.message,"err"));
+  window.learningExperienceDiscard=id=>discardDraft(id).catch(e=>toast(e.message,"err"));
+  window.learningExperienceRemoveFile=id=>removeSubmissionFile(id).catch(e=>toast(e.message,"err"));
   bind();
 })();
