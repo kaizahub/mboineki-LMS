@@ -571,7 +571,7 @@ main{overflow:auto}
   .banner{padding:14px}
 }
 @media print{.sidebar,.toolbar,.btn,.notification,.modal{display:none!important}main,.content{overflow:visible!important;width:100%!important;padding:0!important}.card,.panel,.banner{background:#fff!important;color:#111!important;border-color:#ddd!important;break-inside:avoid}}
-</style>
+\n.signup-wizard-step{padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface2);margin:10px 0}.signup-step-pill{display:inline-flex;padding:6px 9px;border:1px solid var(--line);border-radius:20px;font-size:11px;color:var(--muted)}.signup-step-pill.active{border-color:var(--primary);background:#8b5cf622;color:var(--text)}.signup-select-card{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:11px;padding:12px;text-align:left;cursor:pointer}.signup-select-card[aria-pressed="true"]{border-color:var(--primary);box-shadow:0 0 0 2px #8b5cf633;background:#8b5cf622}.signup-select-card strong{display:block}.signup-select-card small{display:block;color:var(--muted);margin-top:5px}\n</style>
 <link rel="stylesheet" href="classroom-suite.css">
 </head>
 
@@ -656,63 +656,17 @@ Resend email confirmation
 <!-- SIGNUP -->
 
 <div id="signupView" class="hidden">
-
-<h2>Create account</h2>
-
+<h2>Create learner account</h2>
+<p class="muted small">Follow each step in order. Your choices determine the institution and catalogue for your registration.</p>
 <form id="signupForm" onsubmit="signup(event)">
-
-<label>Full name</label>
-
-<input
-  id="signupName"
-  required
-  autocomplete="name"
->
-
-<label>Email</label>
-
-<input
-  id="signupEmail"
-  type="email"
-  required
-  autocomplete="email"
->
-
-<label>School</label>
-<select id="signupSchool" required>
-  <option value="">Loading active schools...</option>
-</select>
-
-<label>Password</label>
-
-<input
-  id="signupPassword"
-  type="password"
-  minlength="8"
-  required
-  autocomplete="new-password"
->
-
-<p class="small muted">
-Self-registration is for learners only. Your school administrator must approve your account before you can access learning materials. Teacher and administrator accounts are created by authorised management.
-</p>
-
-<button
-  class="btn success"
-  style="width:100%;margin-top:15px"
->
-Create account
-</button>
-
+<div id="signupWizardSteps" style="display:flex;gap:7px;flex-wrap:wrap;margin:12px 0"><span class="signup-step-pill" data-step="1">1 · Institution type</span><span class="signup-step-pill" data-step="2">2 · Institution</span><span class="signup-step-pill" data-step="3">3 · Subjects / courses</span><span class="signup-step-pill" data-step="4">4 · Account details</span></div>
+<div id="signupStep1" class="signup-wizard-step"><h3>Step 1 · Choose institution type</h3><p class="muted small">Select your education level to show relevant institutions and subjects.</p><div id="signupNatureCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px"></div><input id="signupNature" type="hidden" required></div>
+<div id="signupStep2" class="signup-wizard-step hidden"><h3>Step 2 · Select institution</h3><label for="signupSchool">Institution</label><select id="signupSchool" required><option value="">Choose institution type first</option></select><p id="signupSchoolHint" class="muted small"></p></div>
+<div id="signupStep3" class="signup-wizard-step hidden"><h3>Step 3 · Choose subjects or courses</h3><p class="muted small">Click each subject/course to select or deselect it.</p><div id="signupAcademicCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px"></div><p id="signupAcademicSummary" class="muted small">0 selected</p><input id="signupAcademicSelection" type="hidden"></div>
+<div id="signupStep4" class="signup-wizard-step hidden"><h3>Step 4 · Your account details</h3><label>Full name</label><input id="signupName" required autocomplete="name"><label>Email</label><input id="signupEmail" type="email" required autocomplete="email"><label>Password</label><input id="signupPassword" type="password" minlength="8" required autocomplete="new-password"><p class="small muted">Self-registration is for learners only. Your school administrator must approve your account before access to learning materials. Teacher and administrator accounts are created by authorised management.</p><button class="btn success" id="signupSubmit" type="submit" style="width:100%;margin-top:15px">Create learner account</button></div>
+<div id="signupWizardNav" style="display:flex;gap:8px;margin-top:14px"><button class="btn" id="signupPrev" type="button" disabled>Back</button><button class="btn primary" id="signupNext" type="button">Continue</button></div>
 </form>
-
-<p class="muted">
-Already registered?
-<span class="link" onclick="showAuth('login')">
-Sign in
-</span>
-</p>
-
+<p class="muted">Already registered? <span class="link" onclick="showAuth('login')">Sign in</span></p>
 </div>
 
 <!-- RESET -->
@@ -1853,24 +1807,64 @@ window.addEventListener(
    PUBLIC CONFIGURATION
 ========================================================= */
 
-async function loadSignupSchools(){
-  const select = $("signupSchool");
-  if(!select) return;
-  select.innerHTML = '<option value="">Loading active schools...</option>';
+let signupWizardStep=1;
+let signupWizardSchools=[];
+let signupWizardSelectedUnits=new Set();
+let signupWizardNature="";
+let signupWizardCatalog=[];
+function signupWizardRender(){
+  [1,2,3,4].forEach(n=>{const el=$("signupStep"+n);if(el)el.classList.toggle("hidden",n!==signupWizardStep);});
+  $("signupPrev").disabled=signupWizardStep===1;
+  $("signupNext").classList.toggle("hidden",signupWizardStep===4);
+  document.querySelectorAll(".signup-step-pill").forEach(p=>p.classList.toggle("active",Number(p.dataset.step)===signupWizardStep));
+}
+function signupWizardGo(step){
+  if(step===2&&!signupWizardNature)return toast("Choose an institution type first.","err");
+  if(step===3&&!$("signupSchool").value)return toast("Select your institution first.","err");
+  if(step===4&&(!signupWizardCatalog.length||!signupWizardSelectedUnits.size))return toast("Select at least one subject or course first.","err");
+  signupWizardStep=step;signupWizardRender();
+}
+function signupWizardNatureCards(){
+  const options=[["PRIMARY","Primary School","📚"],["SECONDARY","Secondary School","🎓"],["COLLEGE","College / University","🏛️"],["VOCATIONAL","Vocational / Technical","🛠️"]];
+  const container=$("signupNatureCards");container.innerHTML=options.map(([value,label,icon])=>'<button type="button" class="signup-select-card" data-nature="'+value+'" aria-pressed="'+(signupWizardNature===value)+'"><strong>'+icon+' '+label+'</strong><small>Tap to choose this education category</small></button>').join("");
+  container.onclick=e=>{const card=e.target.closest("[data-nature]");if(!card)return;signupWizardNature=card.dataset.nature;$("signupNature").value=signupWizardNature;container.querySelectorAll("[data-nature]").forEach(c=>c.setAttribute("aria-pressed",String(c.dataset.nature===signupWizardNature)));populateSignupSchools();signupWizardCatalog=[];signupWizardSelectedUnits.clear();$("signupAcademicCards").innerHTML="";$("signupAcademicSummary").textContent="0 selected";signupWizardGo(2);};
+}
+async function populateSignupSchools(){
+  const select=$("signupSchool");
+  const filtered=signupWizardSchools.filter(s=>signupWizardNature==="COLLEGE"?["COLLEGE","UNIVERSITY"].includes(String(s.school_nature||"").toUpperCase()):String(s.school_nature||"").toUpperCase()===signupWizardNature);
+  select.innerHTML='<option value="">Select your institution</option>'+filtered.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("");
+  $("signupSchoolHint").textContent=filtered.length?filtered.length+" institution(s) available in this category.":"No active institutions are listed for this category yet.";
+}
+async function loadSignupAcademicCatalog(){
+  const cards=$("signupAcademicCards");cards.innerHTML='<p class="muted">Loading catalogue…</p>';
+  signupWizardSelectedUnits.clear();
   try{
-    const {data, error} = await sb.from("schools")
-      .select("id,name,status").eq("status","ACTIVE").order("name");
-    if(error) throw error;
-    const schools = data || [];
-    select.innerHTML = '<option value="">Choose your school</option>' +
-      schools.map(s => '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>').join("");
-    if(!schools.length){
-      select.innerHTML = '<option value="">No schools are accepting registrations</option>';
-    }
-  }catch(error){
-    console.warn("Could not load registration schools:", error);
-    select.innerHTML = '<option value="">School list unavailable. Please try again.</option>';
-  }
+    const [subjects,classes,levels]=await Promise.all([
+      sb.from("subjects").select("id,name,class_id").order("name"),
+      sb.from("classes").select("id,name,level_id").order("name"),
+      sb.from("education_levels").select("id,name,school_nature").order("name")
+    ]);
+    if(subjects.error)throw subjects.error;if(classes.error)throw classes.error;if(levels.error)throw levels.error;
+    const levelsById=new Map((levels.data||[]).filter(l=>signupWizardNature==="COLLEGE"?["COLLEGE","UNIVERSITY"].includes(String(l.school_nature||"").toUpperCase()):String(l.school_nature||"").toUpperCase()===signupWizardNature).map(l=>[l.id,l]));
+    const classesById=new Map((classes.data||[]).filter(c=>levelsById.has(c.level_id)).map(c=>[c.id,c]));
+    signupWizardCatalog=(subjects.data||[]).filter(s=>classesById.has(s.class_id)).map(s=>{const cls=classesById.get(s.class_id),level=levelsById.get(cls.level_id);return {...s,label:[s.name,level?.name,cls?.name].filter(Boolean).join(" · ")};});
+    if(!signupWizardCatalog.length){cards.innerHTML='<p class="muted">No subjects or courses have been published for this institution type yet. Contact your institution.</p>';return;}
+    cards.innerHTML=signupWizardCatalog.map(s=>'<button type="button" class="signup-select-card" data-unit="'+esc(s.id)+'" aria-pressed="false"><strong>'+esc(s.name)+'</strong><small>'+esc(s.label)+'</small></button>').join("");
+    cards.onclick=e=>{const card=e.target.closest("[data-unit]");if(!card)return;const id=card.dataset.unit;signupWizardSelectedUnits.has(id)?signupWizardSelectedUnits.delete(id):signupWizardSelectedUnits.add(id);cards.querySelectorAll("[data-unit]").forEach(c=>c.setAttribute("aria-pressed",String(signupWizardSelectedUnits.has(c.dataset.unit))));$("signupAcademicSummary").textContent=signupWizardSelectedUnits.size+" selected";$("signupAcademicSelection").value=[...signupWizardSelectedUnits].join(",");};
+    $("signupAcademicSummary").textContent="0 selected";
+  }catch(err){console.error("Self-registration catalogue:",err);cards.innerHTML='<p class="danger-text">Catalogue unavailable. Please try again later.</p>';signupWizardCatalog=[];}
+}
+async function loadSignupSchools(){
+  const select=$("signupSchool");if(!select)return;
+  select.innerHTML='<option value="">Loading active institutions...</option>';
+  try{
+    const {data,error}=await sb.from("schools").select("id,name,status,school_nature").eq("status","ACTIVE").order("name");
+    if(error)throw error;
+    signupWizardSchools=data||[];
+    signupWizardNatureCards();
+    select.innerHTML='<option value="">Choose institution type first</option>';
+    signupWizardRender();
+  }catch(error){console.warn("Could not load registration institutions:",error);select.innerHTML='<option value="">Institution list unavailable. Please try again.</option>';}
 }
 
 async function loadPublicConfiguration(){
@@ -2144,9 +2138,10 @@ async function signup(event){
   const email = $("signupEmail").value.trim().toLowerCase();
   const password = $("signupPassword").value;
   const schoolId = $("signupSchool")?.value || "";
+  const selectedAcademicUnits=[...signupWizardSelectedUnits];
 
-  if(name.length < 2 || !schoolId){
-    toast("Enter your full name and select an active school.", "err");
+  if(name.length < 2 || !schoolId || !signupWizardNature || !selectedAcademicUnits.length){
+    toast("Complete all registration steps and select at least one subject/course.", "err");
     return;
   }
 
@@ -2162,7 +2157,7 @@ async function signup(event){
     }
 
     const {data:school,error:schoolError} = await sb.from("schools")
-      .select("id,name,status").eq("id",schoolId).eq("status","ACTIVE").maybeSingle();
+      .select("id,name,status,school_nature").eq("id",schoolId).eq("status","ACTIVE").maybeSingle();
 
     if(schoolError){
       console.error("Learner registration school lookup failed:",schoolError);
@@ -2170,8 +2165,8 @@ async function signup(event){
       return;
     }
 
-    if(!school){
-      toast("That school is not currently accepting learner registrations. Select an active school.", "err");
+    if(!school || (signupWizardNature==="COLLEGE"? !["COLLEGE","UNIVERSITY"].includes(String(school.school_nature||"").toUpperCase()):String(school.school_nature||"").toUpperCase()!==signupWizardNature)){
+      toast("That institution does not match the selected institution type. Start the registration again.", "err");
       return;
     }
 
@@ -2183,7 +2178,9 @@ async function signup(event){
           name,
           role:"STUDENT",
           school_id:schoolId,
-          registration_source:"self"
+          registration_source:"self",
+          institution_nature:signupWizardNature,
+          selected_subjects:selectedAcademicUnits
         },
         emailRedirectTo:window.location.origin + window.location.pathname
       }
@@ -2218,6 +2215,7 @@ async function signup(event){
     }
 
     $("signupForm")?.reset();
+    signupWizardNature="";signupWizardSelectedUnits.clear();signupWizardStep=1;signupWizardRender();
     showAuth("login");
     $("loginEmail").value = email;
 
@@ -2239,6 +2237,9 @@ async function signup(event){
 
 }
 
+$("signupNext").onclick=()=>signupWizardGo(signupWizardStep+1);
+$("signupPrev").onclick=()=>signupWizardGo(signupWizardStep-1);
+$("signupSchool").addEventListener("change",()=>{signupWizardSelectedUnits.clear();$("signupAcademicCards").innerHTML="";$("signupAcademicSummary").textContent="0 selected";if($("signupSchool").value)loadSignupAcademicCatalog();});
 async function resetPassword(event){
 
   event.preventDefault();
