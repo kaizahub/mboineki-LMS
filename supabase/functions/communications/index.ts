@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 const cors={ "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods":"POST, OPTIONS" };
 const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json"}});
+const escapeHtml=(v:unknown)=>String(v??"").replace(/[&<>"\']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","\'":"&#39;"}[c]));
 const clean=(s:string,max=4000)=>String(s??"").trim().slice(0,max);
 Deno.serve(async(req)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
@@ -17,7 +18,7 @@ Deno.serve(async(req)=>{
   if(error)return reply({error:error.message},500);
   const results=[];
   for(const item of queue||[]){
-   const html=`<div style="font-family:Arial,sans-serif;color:#222;max-width:620px;margin:auto;padding:24px;background:#fff"><h1>Welcome to Mboineki LMS, ${item.recipient_name||"Learner"}!</h1><p>Thank you for creating your account and joining our learning community.</p><p>Your registration has been received. ${item.school_name?("Your selected institution: <strong>"+item.school_name+"</strong>."):""} Your school may need to approve your account before you can access learning materials.</p><p>We wish you an inspiring, successful learning journey.</p><p><a href="${Deno.env.get("LMS_PUBLIC_URL")||url}" style="color:#333">Open Mboineki LMS</a></p><p style="color:#777">Mboineki LMS · Learning without boundaries</p></div>`;
+   const html=`<div style="font-family:Arial,sans-serif;color:#222;max-width:620px;margin:auto;padding:24px;background:#fff"><h1>Welcome to Mboineki LMS, ${escapeHtml(item.recipient_name||"Learner")}!</h1><p>Thank you for creating your account and joining our learning community.</p><p>Your registration has been received. ${item.school_name?("Your selected institution: <strong>"+escapeHtml(item.school_name)+"</strong>."):""} Your school may need to approve your account before you can access learning materials.</p><p>We wish you an inspiring, successful learning journey.</p><p><a href="${Deno.env.get("LMS_PUBLIC_URL")||url}" style="color:#333">Open Mboineki LMS</a></p><p style="color:#777">Mboineki LMS · Learning without boundaries</p></div>`;
    try{
     const key=Deno.env.get("RESEND_API_KEY"),from=Deno.env.get("EMAIL_FROM");
     if(!key||!from)throw new Error("Email provider configuration is missing.");
