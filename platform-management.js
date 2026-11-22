@@ -28,8 +28,8 @@
       ".pm-hero .pm-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}",
       ".pm-chip{font-size:11px;padding:6px 10px;border-radius:30px;background:#ffffff18;border:1px solid #ffffff30}",
       ".pm-section{display:grid;gap:10px}.pm-section-head h3{margin:0;font-size:16px}.pm-section-head p{margin:4px 0 0;color:var(--muted,#9aabc1);font-size:12px}",
-      ".pm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(235px,1fr));gap:12px}",
-      ".pm-card{border:1px solid var(--border,#2b3c55);background:var(--panel,#101d30);border-radius:13px;padding:15px;display:flex;flex-direction:column;gap:9px;min-height:150px}",
+      ".pm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px}",
+      ".pm-card{border:1px solid #dedede;background:#fff;border-radius:13px;padding:15px;display:flex;flex-direction:column;gap:9px;min-height:150px;color:#202020}",
       ".pm-card .pm-icon{font-size:25px}.pm-card h4{margin:0;font-size:14px}.pm-card p{margin:0;color:var(--muted,#9aabc1);font-size:12px;line-height:1.5;flex:1}",
       ".pm-card .btn{align-self:flex-start}.pm-school-select{display:grid;grid-template-columns:minmax(220px,1fr) auto;gap:10px;align-items:end;padding:14px;border:1px solid var(--border,#2b3c55);border-radius:12px;background:var(--panel,#101d30)}",
       ".pm-school-select label{display:block;font-size:12px;margin-bottom:6px;color:var(--muted,#9aabc1)}.pm-school-select select{width:100%;min-height:40px}",
@@ -38,7 +38,7 @@
       ".pm-dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}",
       ".pm-dashboard-actions{display:flex;gap:8px;flex-wrap:wrap}",
       ".pm-dashboard-tools label{display:block;font-size:12px;color:var(--muted,#9aabc1);margin-bottom:6px}",
-      "@media(max-width:600px){.pm-school-select{grid-template-columns:1fr}.pm-hero h2{font-size:20px}}"
+      "@media(max-width:700px){.pm-school-select{grid-template-columns:1fr}.pm-grid,.pm-dashboard-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}.pm-hero{padding:18px}.pm-hero h2{font-size:20px}.pm-card{min-height:0;padding:13px}.pm-card .btn{width:100%;align-self:stretch}.pm-dashboard-actions .btn{flex:1 1 100%}}\n      /* Neutral, responsive Platform Management cards and controls */\n      #modalBox .pm-wrap{color:#202020!important;max-width:100%;overflow-wrap:anywhere}\n      #modalBox .pm-card,#modalBox .pm-dashboard-tools,#modalBox .pm-school-select{background:#fff!important;color:#202020!important;border-color:#dedede!important}\n      #modalBox .pm-card h4,#modalBox .pm-card p,#modalBox .pm-section-head h3,#modalBox .pm-section-head p{color:#202020!important}\n      #modalBox .pm-card .btn,#modalBox .pm-dashboard-actions .btn{background:#f1f1f1!important;color:#202020!important;border:1px solid #d0d0d0!important}\n      #modalBox .pm-card .btn:hover,#modalBox .pm-dashboard-actions .btn:hover{background:#e6e6e6!important}\n      #modalBox .pm-hero{background:#f4f4f4!important;color:#202020!important;border:1px solid #dedede!important}\n      #modalBox .pm-hero h2,#modalBox .pm-hero p,#modalBox .pm-chip{color:#202020!important}\n      #modalBox .pm-chip{background:#ededed!important;border-color:#d3d3d3!important}\n      @media(max-width:480px){#modalBox .pm-wrap{gap:12px}#modalBox .pm-hero h2{font-size:18px}#modalBox .pm-card{padding:12px}}"
     ].join("");
     document.head.appendChild(style);
   }
