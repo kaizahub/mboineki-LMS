@@ -49,7 +49,7 @@
  function openEditor(panel,nodes,node=null,parentId=""){
   if(!staff())return;
   const modal=document.createElement("div");modal.className="rcb-modal";modal.id="rcbEditorModal";
-  const exclude=new Set([node?.id]);const parentChoices=nodes.filter(x=>!exclude.has(x.id));
+  const exclude=new Set();if(node){exclude.add(node.id);let frontier=[node.id];while(frontier.length){const next=nodes.filter(x=>frontier.includes(x.parent_id)).map(x=>x.id);next.forEach(id=>exclude.add(id));frontier=next;}}const parentChoices=nodes.filter(x=>!exclude.has(x.id));
   const opts='<option value="">— Top-level item —</option>'+parentChoices.map(x=>'<option value="'+esc(x.id)+'">'+esc(label(x.node_type)+": "+x.title)+'</option>').join("");
   const c=node?.content||{};
   modal.innerHTML='<div class="rcb-box"><h3>'+(node?"Edit course item":"Add course item")+'</h3><form class="rcb-form" id="rcbEditorForm">'+
@@ -62,7 +62,7 @@
    '<label>Resource URL (optional)<input name="url" type="url" value="'+esc(c.url||"")+'" placeholder="https://…"></label>'+
    '<div class="rcb-muted">Use the resource URL for videos, PDFs, files, external materials or learning tools. Upload integration is handled through the LMS resource library.</div>'+
    '<div class="rcb-actions"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-rcb-close>Cancel</button></div></form></div>';
-  const select=modal.querySelector('[name="parent_id"]');if(parentId)select.value=parentId;else if(node?.parent_id)select.value=node.parent_id;
+  modal.dataset.editId=node?.id||"";const select=modal.querySelector('[name="parent_id"]');if(parentId)select.value=parentId;else if(node?.parent_id)select.value=node.parent_id;
   document.body.appendChild(modal);
  }
  function closeEditor(){document.getElementById("rcbEditorModal")?.remove();}
