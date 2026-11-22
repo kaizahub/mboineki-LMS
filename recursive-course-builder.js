@@ -22,7 +22,7 @@
  .rcb-box{width:min(760px,100%);max-height:92vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:18px;box-shadow:0 20px 70px #0008}
  .rcb-form{display:grid;gap:9px}.rcb-form label{margin:0}.rcb-form input,.rcb-form select,.rcb-form textarea{margin-top:5px}
  .rcb-form textarea{min-height:120px}.rcb-row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
- .rcb-progress{display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface3)}.rcb-progress-head{display:flex;justify-content:space-between;gap:10px;align-items:center}.rcb-progress-track{height:9px;background:var(--line);border-radius:99px;overflow:hidden}.rcb-progress-fill{height:100%;background:var(--primary);border-radius:99px;transition:width .25s ease}
+ .rcb-progress{display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface3)}.rcb-progress-head{display:flex;justify-content:space-between;gap:10px;align-items:center}.rcb-progress-track{height:9px;background:var(--line);border-radius:99px;overflow:hidden}.rcb-progress-fill{height:100%;background:var(--primary);border-radius:99px;transition:width .25s ease}.rcb-analytics-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.rcb-analytics-card{border:1px solid var(--line);border-radius:10px;background:var(--surface3);padding:12px;display:grid;gap:5px}.rcb-analytics-card small{color:var(--muted)}.rcb-analytics-card strong{font-size:24px}.rcb-analytics-card p{font-size:11px;color:var(--muted);margin:0}.rcb-analytics-section{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--surface3);display:grid;gap:8px}.rcb-analytics-section h4{margin:0}.rcb-trend-chart{display:flex;align-items:stretch;gap:3px;height:145px;border-bottom:1px solid var(--line);overflow-x:auto;padding:6px 0}.rcb-trend-day{min-width:15px;flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%}.rcb-trend-bar{width:100%;max-width:18px;background:var(--primary);border-radius:4px 4px 0 0;min-height:3px}.rcb-trend-day small{font-size:8px;color:var(--muted);writing-mode:vertical-rl;transform:rotate(180deg)}.rcb-risk-tag{font-size:10px;font-weight:700;padding:3px 7px;border-radius:20px;display:inline-block}.rcb-risk-high{background:#ef444422;color:#ff9696}.rcb-risk-mid{background:#f59e0b22;color:#ffd166}.rcb-risk-low{background:#10b98122;color:#6ee7b7}.rcb-report-meter{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin-top:4px}.rcb-report-meter span{display:block;height:100%;background:var(--primary);border-radius:9px}.rcb-report-table{width:100%;border-collapse:collapse;font-size:12px}.rcb-report-table th,.rcb-report-table td{padding:9px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}.rcb-report-table th{color:var(--muted);font-weight:650}.rcb-report-table tr[hidden]{display:none!important}
  @media(max-width:600px){.rcb-row{grid-template-columns:1fr}}
  `;document.head.appendChild(s);}
  function nodeBody(n){const c=n.content||{};let out=esc(c.body||"");const u=safeUrl(c.url);if(u)out+='<p><a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">Open linked material ↗</a></p>';return out;}
@@ -57,7 +57,7 @@
    const total=leafIds.size,completed=[...leafIds].filter(id=>progressIds.has(id)).length,percent=total?Math.round(completed/total*100):0;
    progressHTML='<section class="rcb-progress"><div class="rcb-progress-head"><strong>My course progress</strong><span>'+percent+'% complete</span></div><div class="rcb-progress-track"><div class="rcb-progress-fill" style="width:'+percent+'%"></div></div><div class="rcb-muted">'+completed+' of '+total+' learning item(s) completed · '+Math.max(0,total-completed)+' remaining</div></section>';
   }
-  panel.innerHTML='<div class="rcb">'+progressHTML+'<div class="rcb-head"><div><strong>Course Structure Studio</strong><div class="rcb-muted">Create modules, topics, lessons, notes, links and assessments at any depth.</div></div>'+(staff()?'<div class="rcb-actions"><button class="btn primary" data-rcb-add="">+ Add first item</button><button class="btn" data-rcb-report>Course progress report</button></div>':'')+'</div>'+tree(nodes.filter(n=>!n.parent_id),progressIds,leafIds)+'<div id="rcb-staff-report" class="rcb-report" hidden></div><div class="rcb-muted">Published items are visible to enrolled learners. Draft items remain staff-only. All changes are saved in the database.</div></div>';
+  panel.innerHTML='<div class="rcb">'+progressHTML+'<div class="rcb-head"><div><strong>Course Structure Studio</strong><div class="rcb-muted">Create modules, topics, lessons, notes, links and assessments at any depth.</div></div>'+(staff()?'<div class="rcb-actions"><button class="btn primary" data-rcb-add="">+ Add first item</button><button class="btn" data-rcb-report>Course progress report</button><button class="btn" data-rcb-analytics>Performance analytics</button></div>':'')+'</div>'+tree(nodes.filter(n=>!n.parent_id),progressIds,leafIds)+'<div id="rcb-staff-report" class="rcb-report" hidden></div><div class="rcb-muted">Published items are visible to enrolled learners. Draft items remain staff-only. All changes are saved in the database.</div></div>';
   panel.dataset.rschool=schoolId;panel.dataset.rsubject=subjectId;panel.dataset.rlevel=level;panel.dataset.rclass=cls;panel.dataset.rname=subject;
  }
  async function renderStaffProgressReport(panel){
@@ -107,6 +107,60 @@
    report.innerHTML='<strong>Course progress report</strong><p class="rcb-muted">Unable to load report: '+esc(error.message||error)+' — verify this staff account has course-report access and the learner progress migration has been applied.</p><button class="btn" data-rcb-report-refresh>Try again</button>';
   }
  }
+ async function renderPerformanceAnalytics(panel){
+  if(!staff())return;
+  const report=$("rcb-staff-report");if(!report)return;
+  report.hidden=false;report.innerHTML='<div class="rcb-muted">Loading learner performance analytics…</div>';
+  const schoolId=panel.dataset.rschool,subjectId=panel.dataset.rsubject,client=sb();
+  if(!schoolId||!subjectId||!client){report.innerHTML='<p class="rcb-muted">Choose a valid institution and course first.</p>';return;}
+  try{
+   const [enrolResult,nodeResult]=await Promise.all([
+    client.from("academic_learner_subjects").select("learner_id,school_id,subject_id").eq("school_id",schoolId).eq("subject_id",subjectId).limit(3000),
+    client.from("course_content_nodes").select("id,parent_id,title,node_type,is_published").eq("school_id",schoolId).eq("subject_id",subjectId).eq("is_published",true).limit(1000)
+   ]);
+   if(enrolResult.error)throw enrolResult.error;if(nodeResult.error)throw nodeResult.error;
+   const enrolments=enrolResult.data||[],nodes=nodeResult.data||[],learnerIds=[...new Set(enrolments.map(x=>x.learner_id).filter(Boolean))];
+   const parentIds=new Set(nodes.map(n=>n.parent_id).filter(Boolean)),leaf=nodes.filter(n=>!parentIds.has(n.id));
+   if(!leaf.length){report.innerHTML='<strong>Performance analytics</strong><p class="rcb-muted">Publish course learning items before performance tracking can be calculated.</p>';return;}
+   const profilesResult=learnerIds.length?await client.from("profiles").select("id,name,email,role,status").eq("school_id",schoolId).in("role",["STUDENT","STUDENT_FREE"]).in("id",learnerIds).limit(3000):{data:[],error:null};
+   if(profilesResult.error)throw profilesResult.error;
+   const progressResult=await client.from("course_content_progress").select("learner_id,node_id,completed_at").eq("school_id",schoolId).eq("subject_id",subjectId).limit(10000);
+   if(progressResult.error)throw progressResult.error;
+   const valid=(profilesResult.data||[]).filter(p=>learnerIds.includes(p.id)&&!["INACTIVE","SUSPENDED","DISABLED"].includes(String(p.status||"").toUpperCase()));
+   const leafIds=new Set(leaf.map(n=>n.id)),progressByLearner=new Map(),events=[];
+   (progressResult.data||[]).forEach(p=>{
+    if(!learnerIds.includes(p.learner_id)||!leafIds.has(p.node_id))return;
+    if(!progressByLearner.has(p.learner_id))progressByLearner.set(p.learner_id,new Map());
+    progressByLearner.get(p.learner_id).set(p.node_id,p.completed_at);
+    if(p.completed_at)events.push(p.completed_at);
+   });
+   const learnerRows=valid.map(p=>{
+    const map=progressByLearner.get(p.id)||new Map(),completed=leaf.filter(n=>map.has(n.id)).length,percent=Math.round(completed/leaf.length*100);
+    const timestamps=[...map.values()].filter(Boolean).map(t=>new Date(t)).filter(d=>!Number.isNaN(d.getTime())).sort((a,b)=>b-a);
+    const latest=timestamps[0]||null,days=latest?Math.floor((Date.now()-latest.getTime())/86400000):null;
+    let risk="On track",reason="Progress is above the low-completion threshold";
+    if(percent<=20){risk="At risk";reason=completed===0?"No completion records yet":"Very low course completion";}
+    else if(percent<50){risk="Needs attention";reason="Course completion is below 50%";}
+    let recency="No completion recorded";
+    if(latest){recency=days<=14?"Recent completion":days<=30?"No completion in 15–30 days":"No completion in over 30 days";}
+    return {id:p.id,name:p.name||p.email||"Learner",email:p.email||"",percent,completed,remaining:leaf.length-completed,latest,days,risk,reason,recency};
+   }).sort((a,b)=>a.percent-b.percent||a.name.localeCompare(b.name));
+   const totalCompleted=learnerRows.reduce((sum,r)=>sum+r.completed,0),overall=learnerRows.length&&leaf.length?Math.round(totalCompleted/(learnerRows.length*leaf.length)*100):0;
+   const atRisk=learnerRows.filter(r=>r.risk==="At risk"),attention=learnerRows.filter(r=>r.risk==="Needs attention");
+   const now=new Date(),cutoff=new Date(now);cutoff.setDate(cutoff.getDate()-29);
+   const daily=new Map();for(let i=0;i<30;i++){const d=new Date(cutoff);d.setDate(d.getDate()+i);daily.set(d.toISOString().slice(0,10),0);}
+   events.forEach(t=>{const d=new Date(t);if(!Number.isNaN(d.getTime())){const key=d.toISOString().slice(0,10);if(daily.has(key))daily.set(key,daily.get(key)+1);}});
+   const maxDay=Math.max(1,...daily.values()),bars=[...daily.entries()].map(([date,count])=>{const pct=Math.round(count/maxDay*100),label=new Date(date+"T00:00:00Z").toLocaleDateString(undefined,{month:"short",day:"numeric"});return '<div class="rcb-trend-day" title="'+esc(label)+': '+count+' completion(s)"><span class="rcb-trend-bar" style="height:'+Math.max(3,pct)+'%"></span><small>'+esc(label)+'</small></div>';}).join("");
+   const fmtDate=d=>d?d.toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}):"—";
+   const table=learnerRows.map(r=>'<tr><td><strong>'+esc(r.name)+'</strong><div class="rcb-muted">'+esc(r.email)+'</div></td><td>'+r.percent+'% <div class="rcb-report-meter"><span style="width:'+r.percent+'%"></span></div></td><td>'+r.completed+' / '+leaf.length+'</td><td>'+r.remaining+'</td><td><span class="rcb-risk-tag '+(r.risk==="At risk"?"rcb-risk-high":r.risk==="Needs attention"?"rcb-risk-mid":"rcb-risk-low")+'">'+esc(r.risk)+'</span><div class="rcb-muted">'+esc(r.reason)+'</div></td><td>'+esc(fmtDate(r.latest))+'<div class="rcb-muted">'+esc(r.recency)+'</div></td></tr>').join("");
+   report.innerHTML='<div class="rcb-report-toolbar"><strong>Performance analytics</strong><span class="rcb-meta">'+learnerRows.length+' learner(s) · '+leaf.length+' learning item(s)</span><button class="btn" data-rcb-analytics-refresh>Refresh</button><button class="btn" data-rcb-report-close>Hide</button></div>'+
+    '<div class="rcb-analytics-grid"><div class="rcb-analytics-card"><small>Overall completion</small><strong>'+overall+'%</strong><div class="rcb-report-meter"><span style="width:'+overall+'%"></span></div><p>'+totalCompleted+' completion(s) recorded of '+(learnerRows.length*leaf.length)+' possible</p></div><div class="rcb-analytics-card"><small>At risk · ≤20%</small><strong>'+atRisk.length+'</strong><p>Learners with no or very low completion</p></div><div class="rcb-analytics-card"><small>Needs attention · 21–49%</small><strong>'+attention.length+'</strong><p>Learners below half course completion</p></div><div class="rcb-analytics-card"><small>On track · ≥50%</small><strong>'+learnerRows.filter(r=>r.percent>=50).length+'</strong><p>Learners at or above half completion</p></div></div>'+
+    '<section class="rcb-analytics-section"><h4>Course completion trend · last 30 days</h4><div class="rcb-trend-chart">'+bars+'</div><p class="rcb-muted">Daily count of completion events from available completed_at records. Days with no recorded completions show zero.</p></section>'+
+    '<section class="rcb-analytics-section"><h4>Learner risk and completion details</h4><div class="rcb-report-toolbar"><input type="search" id="rcb-analytics-search" placeholder="Filter by learner or risk status" aria-label="Search learner analytics"></div><div style="overflow-x:auto"><table class="rcb-report-table"><thead><tr><th>Learner</th><th>Progress</th><th>Completed</th><th>Remaining</th><th>Risk indicator</th><th>Latest completion</th></tr></thead><tbody>'+table+'</tbody></table></div></section>'+
+    '<p class="rcb-muted">Risk labels are rule-based course-progress indicators, not diagnoses. “Inactivity” is only a proxy based on the latest recorded completion; the LMS does not currently record all logins or learning activity, so absence of completion data does not prove inactivity. Reports include enrolled, active learner accounts only and are scoped to this institution/course.</p>';
+   const search=$("rcb-analytics-search");if(search)search.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();report.querySelectorAll("tbody tr").forEach(row=>row.hidden=!!q&&!row.textContent.toLowerCase().includes(q));});
+  }catch(error){report.innerHTML='<strong>Performance analytics</strong><p class="rcb-muted">Unable to load analytics: '+esc(error.message||error)+' — check staff access and whether the course progress migration is applied.</p><button class="btn" data-rcb-analytics-refresh>Try again</button>';}
+ }
  function openEditor(panel,nodes,node=null,parentId=""){
   if(!staff())return;
   const modal=document.createElement("div");modal.className="rcb-modal";modal.id="rcbEditorModal";
@@ -134,6 +188,8 @@
   const panel=e.target.closest?.("#rcb-course-panel");if(!panel)return;
   try{
    const reportButton=e.target.closest("[data-rcb-report]");if(reportButton){await renderStaffProgressReport(panel);return;}
+   const analyticsButton=e.target.closest("[data-rcb-analytics]");if(analyticsButton){await renderPerformanceAnalytics(panel);return;}
+   const analyticsRefresh=e.target.closest("[data-rcb-analytics-refresh]");if(analyticsRefresh){await renderPerformanceAnalytics(panel);return;}
    const reportRefresh=e.target.closest("[data-rcb-report-refresh]");if(reportRefresh){await renderStaffProgressReport(panel);return;}
    const reportClose=e.target.closest("[data-rcb-report-close]");if(reportClose){const report=$("rcb-staff-report");if(report)report.hidden=true;return;}
    const add=e.target.closest("[data-rcb-add]");if(add){const nodes=(await sb().from("course_content_nodes").select("*").eq("school_id",panel.dataset.rschool).eq("subject_id",panel.dataset.rsubject)).data||[];openEditor(panel,nodes,null,add.dataset.rcbAdd);return;}
