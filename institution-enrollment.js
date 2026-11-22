@@ -123,7 +123,7 @@
     panel.querySelector("#ieRefresh").onclick=()=>window.openTenantManagementPortal("overview");
     panel.querySelector("#ieRegisterForm").onsubmit=async e=>{
       e.preventDefault();
-      if(!permitted())return toast("You need the Manage Academic Results permission to enrol learners.","err");
+      if(!permitted())return toast("You need the Manage Learner Enrolments permission to enrol learners.","err");
       const learnerId=$("ieLearner").value,termId=$("ieTerm").value||null;
       const ids=[...$("ieUnits").selectedOptions].map(o=>o.value).filter(Boolean);
       if(!learnerId||!ids.length)return toast("Select a learner and at least one "+academicUnit+".","err");
