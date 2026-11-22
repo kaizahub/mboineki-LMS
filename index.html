@@ -877,7 +877,7 @@ Resend email confirmation
 <div id="signupStep1" class="signup-wizard-step"><h3>Step 1 · Choose institution type</h3><p class="muted small">Select your education level to show relevant institutions and subjects.</p><div id="signupNatureCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px"></div><input id="signupNature" type="hidden" required></div>
 <div id="signupStep2" class="signup-wizard-step hidden"><h3>Step 2 · Select institution</h3><label for="signupSchool">Institution</label><select id="signupSchool" required><option value="">Choose institution type first</option></select><p id="signupSchoolHint" class="muted small"></p></div>
 <div id="signupStep3" class="signup-wizard-step hidden"><h3>Step 3 · Choose subjects or courses</h3><p class="muted small">Click each subject/course to select or deselect it.</p><div id="signupAcademicCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px"></div><p id="signupAcademicSummary" class="muted small">0 selected</p><input id="signupAcademicSelection" type="hidden"></div>
-<div id="signupStep4" class="signup-wizard-step hidden"><h3>Step 4 · Your account details</h3><label>Full name</label><input id="signupName" required autocomplete="name"><label>Email</label><input id="signupEmail" type="email" required autocomplete="email"><label>Password</label><input id="signupPassword" type="password" minlength="8" required autocomplete="new-password"><p class="small muted">Self-registration is for learners only. Your school administrator must approve your account before access to learning materials. Teacher and administrator accounts are created by authorised management.</p><button class="btn success" id="signupSubmit" type="submit" style="width:100%;margin-top:15px">Create learner account</button></div>
+<div id="signupStep4" class="signup-wizard-step hidden"><h3>Step 4 · Your account details</h3><label>Full name</label><input id="signupName" required autocomplete="name"><label>Email</label><input id="signupEmail" type="email" required autocomplete="email"><label>Mobile phone (international format, e.g. +256…)</label><input id="signupPhone" type="tel" autocomplete="tel" placeholder="+256700000000"><label>Password</label><input id="signupPassword" type="password" minlength="8" required autocomplete="new-password"><p class="small muted">Self-registration is for learners only. Your school administrator must approve your account before access to learning materials. Teacher and administrator accounts are created by authorised management.</p><button class="btn success" id="signupSubmit" type="submit" style="width:100%;margin-top:15px">Create learner account</button></div>
 <div id="signupWizardNav" style="display:flex;gap:8px;margin-top:14px"><button class="btn" id="signupPrev" type="button" disabled>Back</button><button class="btn primary" id="signupNext" type="button">Continue</button></div>
 </form>
 <p class="muted">Already registered? <span class="link" onclick="showAuth('login')">Sign in</span></p>
@@ -2351,6 +2351,7 @@ async function signup(event){
   const name = $("signupName").value.trim();
   const email = $("signupEmail").value.trim().toLowerCase();
   const password = $("signupPassword").value;
+  const phone = $("signupPhone")?.value.trim() || "";
   const schoolId = $("signupSchool")?.value || "";
   const selectedAcademicUnits=[...signupWizardSelectedUnits];
 
@@ -2390,6 +2391,7 @@ async function signup(event){
       options:{
         data:{
           name,
+          phone,
           role:"STUDENT",
           school_id:schoolId,
           registration_source:"self",
