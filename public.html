@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="index,follow">
+  <meta name="theme-color" content="#10243d">
+  <title>Institution Website</title>
+  <script src="/runtime-config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#17243a;background:#f5f7fb;font-synthesis:none;text-rendering:optimizeLegibility}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-width:320px}a{color:inherit}.site{min-height:100vh;display:flex;flex-direction:column}
+    .nav{position:relative;z-index:2;background:#10243d;color:#fff;padding:13px max(22px,calc((100% - 1200px)/2));display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;box-shadow:0 3px 18px #08172b20}
+    .brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:.01em;min-width:0}.brand span{overflow-wrap:anywhere}.brand img{width:46px;height:46px;flex:0 0 46px;object-fit:contain;background:#fff;border-radius:10px;padding:4px}
+    .navlinks{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.navlinks a{padding:10px 14px;text-decoration:none;border-radius:9px;color:#dbeafe;font-size:13px;font-weight:650;transition:background .18s,color .18s}.navlinks a.active,.navlinks a:hover{background:#ffffff20;color:#fff}
+    .hero{min-height:clamp(230px,32vw,360px);display:flex;align-items:center;color:white;background:linear-gradient(110deg,#0d1d34ed,#173c62c9),linear-gradient(135deg,#173c62,#0d1d34);background-position:center;background-size:cover}
+    .hero-inner,.main{width:min(1120px,100%);margin:0 auto;padding:clamp(30px,5vw,58px) clamp(18px,3vw,30px)}
+    .hero h1{font-size:clamp(32px,5vw,54px);line-height:1.08;letter-spacing:-.035em;max-width:900px;margin:0 0 16px;overflow-wrap:anywhere}
+    .hero p{max-width:760px;color:#e2eaf5;font-size:clamp(15px,1.6vw,18px);line-height:1.75;margin:0}
+    .main{flex:1;padding-top:clamp(26px,4vw,46px);padding-bottom:clamp(42px,6vw,76px)}
+    .blocks{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(16px,2.2vw,24px);align-items:start}
+    .block{min-width:0;overflow:hidden;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:clamp(19px,3vw,32px);box-shadow:0 8px 28px #19385b0a}
+    .block h2{margin:0 0 14px;font-size:clamp(20px,2.5vw,28px);line-height:1.25;letter-spacing:-.02em;color:#142b47;overflow-wrap:anywhere}
+    .block p{max-width:78ch;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;color:#41536b;margin:0;font-size:clamp(14px,1.25vw,16px)}
+    .block img{display:block;width:auto;max-width:100%;height:auto;max-height:min(68vh,620px);object-fit:contain;border-radius:12px;margin:8px auto}
+    .block audio{width:100%;max-width:860px;display:block;margin:14px 0}
+    .block video{display:block;width:100%;max-width:960px;max-height: min(70vh,620px);aspect-ratio:16/9;object-fit:contain;background:#08172b;border-radius:12px;margin:12px auto}
+    .block a.action{display:inline-flex;align-items:center;justify-content:center;gap:8px;margin-top:16px;padding:12px 19px;background:#245b96;color:#fff;text-decoration:none;border-radius:9px;font-weight:700;transition:background .18s,transform .18s}
+    .block a.action:hover{background:#173f70;transform:translateY(-1px)}
+    .empty,.error{width:min(760px,calc(100% - 32px));margin:50px auto;background:white;border:1px solid #e0e7f0;border-radius:16px;padding:clamp(22px,4vw,34px);text-align:center;line-height:1.7}
+    .footer{margin-top:auto;background:#10243d;color:#c5d3e4;padding:26px 18px;text-align:center;font-size:13px;line-height:1.8}.footer a{color:white;text-decoration:none}.footer a:hover{text-decoration:underline}
+    /* Professional left-aligned editorial layout. Headings remain centered. */
+    .hero-inner{text-align:left;margin-left:auto;margin-right:auto}
+    .hero h1{max-width:920px;margin:0 auto 16px;text-align:center}
+    .hero p{max-width:760px;margin:0;text-align:left}
+    .main{display:block}
+    .blocks{width:min(100%,1120px);margin:0 auto;justify-items:stretch}
+    .block{display:block;text-align:left}
+    .block h2{width:100%;text-align:center;margin:0 0 14px}
+    .block p{width:100%;max-width:78ch;margin:0;text-align:left}
+    .block img{margin:12px 0}
+    .block audio{width:min(100%,860px);margin:14px 0}
+    .block video{margin:12px 0}
+    .block a.action{align-self:flex-start}
+    .block-image,.block-audio,.block-video{align-items:flex-start}
+    .empty,.error{text-align:center}
+    @media(min-width:900px){.blocks{gap:22px}.block{border-radius:18px}}
+    @media(max-width:640px){.nav{padding:12px 16px;gap:12px}.brand img{width:40px;height:40px;flex-basis:40px}.navlinks{width:100%;gap:5px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px;scrollbar-width:thin}.navlinks a{flex:0 0 auto;padding:9px 11px}.hero{min-height:220px}.hero-inner,.main{padding-left:17px;padding-right:17px}.block{border-radius:13px;padding:19px}.block img{max-height:55vh}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important}}
+  </style>
+</head>
+<body>
+  <div id="site" class="site"><div class="empty">Loading institution website…</div></div>
+  <script>
+    (async () => {
+      const root = document.getElementById("site");
+      const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+      const safeUrl = value => { try { const u = new URL(value, location.href); return ["http:","https:"].includes(u.protocol) ? u.href : ""; } catch { return ""; } };
+      try {
+        const config = window.APP_CONFIG || {};
+        if (!config.SUPABASE_URL || !config.SUPABASE_ANON_KEY) throw new Error("The public website is not configured yet.");
+        const client = window.supabase.createClient(config.SUPABASE_URL, config.SUPABASE_ANON_KEY, {auth:{persistSession:false,autoRefreshToken:false}});
+        const params = new URLSearchParams(location.search);
+        const schoolSlug = String(params.get("school") || "").trim().toLowerCase();
+        const requestedPage = String(params.get("page") || "home").trim().toLowerCase();
+        if (!schoolSlug) throw new Error("No institution was specified. Open the public website link provided by your school.");
+        const {data:school,error:schoolError} = await client.from("schools").select("id,name,slug,logo_path,contact_email,status").eq("slug",schoolSlug).eq("status","ACTIVE").maybeSingle();
+        if (schoolError) throw schoolError;
+        if (!school) throw new Error("This institution website is unavailable.");
+        const {data:pages,error:pagesError} = await client.from("institution_pages").select("id,slug,title,page_type,summary,content,background_url,seo_title,seo_description,sort_order").eq("school_id",school.id).eq("status","PUBLISHED").order("sort_order").order("title");
+        if (pagesError) throw pagesError;
+        const all = pages || [];
+        const page = all.find(p => p.slug === requestedPage) || (requestedPage === "home" ? all[0] : null);
+        if (!page) throw new Error("This page has not been published yet.");
+        const logo = school.logo_path ? client.storage.from("school-logos").getPublicUrl(school.logo_path).data?.publicUrl : "";
+        const blocks = Array.isArray(page.content) ? page.content : [];
+        const blockHtml = blocks.map(block => {
+          const type = ["heading","text","image","audio","video","link"].includes(block.type) ? block.type : "text";
+          const title = block.title ? "<h2>" + esc(block.title) + "</h2>" : "";
+          const renderRich = raw => {
+            const doc=new DOMParser().parseFromString(String(raw||""),"text/html");
+            const allowed=new Set(["P","BR","B","STRONG","I","EM","U","S","UL","OL","LI","BLOCKQUOTE","H2","H3","H4","SPAN","FONT"]);
+            const styles=new Set(["font-family","font-size","color","text-align"]);
+            const walk=node=>{
+              if(node.nodeType===Node.TEXT_NODE)return esc(node.nodeValue||"");
+              if(node.nodeType!==Node.ELEMENT_NODE)return "";
+              if(!allowed.has(node.tagName))return Array.from(node.childNodes).map(walk).join("");
+              let styleText="";
+              let rawStyle=node.getAttribute("style")||"";
+              if(node.tagName==="FONT"){
+                if(node.getAttribute("face"))rawStyle+=";font-family:"+node.getAttribute("face");
+                if(node.getAttribute("color"))rawStyle+=";color:"+node.getAttribute("color");
+                if(node.getAttribute("size"))rawStyle+=";font-size:"+({"1":"10px","2":"12px","3":"14px","4":"16px","5":"18px","6":"24px","7":"32px"}[node.getAttribute("size")]||"");
+              }
+              if(rawStyle)styleText=rawStyle.split(";").map(pair=>{
+                const i=pair.indexOf(":");if(i<1)return "";
+                const k=pair.slice(0,i).trim().toLowerCase(),v=pair.slice(i+1).trim();
+                if(!styles.has(k)||/url\s*\(|expression|[<>]/i.test(v))return "";
+                if(k==="font-size"&&!/^\d{1,2}(px|pt|rem|em)$/.test(v))return "";
+                if(k==="color"&&!/^(#[0-9a-f]{3,8}|[a-z]{3,20}|rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\))$/i.test(v))return "";
+                if(k==="font-family"&&!/^[a-z0-9 ,"'_-]+$/i.test(v))return "";
+                if(k==="text-align"&&!/^(left|center|right|justify)$/.test(v))return "";
+                return k+": "+v;
+              }).filter(Boolean).join("; ");
+              return "<"+(node.tagName==="FONT"?"span":node.tagName.toLowerCase())+(styleText?' style="'+esc(styleText)+'"':'')+">"+Array.from(node.childNodes).map(walk).join()+"</"+(node.tagName==="FONT"?"span":node.tagName.toLowerCase())+">";
+            };
+            return Array.from(doc.body.childNodes).map(walk).join("");
+          };
+          const body = block.body_html ? renderRich(block.body_html) : (block.body ? "<p>" + esc(block.body) + "</p>" : "");
+          const url = safeUrl(block.url || "");
+          const sectionClass = "block block-" + type;
+          if (type === "heading") return '<section class="' + sectionClass + '">' + title + body + '</section>';
+          if (type === "image") return '<section class="' + sectionClass + '">' + title + (url ? '<img loading="lazy" decoding="async" src="' + esc(url) + '" alt="' + esc(block.title || school.name) + '">' : body) + '</section>';
+          if (type === "audio") return '<section class="' + sectionClass + '">' + title + (url ? '<audio controls preload="metadata" src="' + esc(url) + '"></audio>' : body) + '</section>';
+          if (type === "video") return '<section class="' + sectionClass + '">' + title + (url ? '<video controls preload="metadata" playsinline src="' + esc(url) + '"></video>' : body) + '</section>';
+          if (type === "link") return '<section class="' + sectionClass + '">' + title + body + (url ? '<a class="action" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Learn more <span aria-hidden="true">→</span></a>' : '') + '</section>';
+          return '<section class="' + sectionClass + '">' + title + body + '</section>';
+        }).join("");
+        // Navigation is scoped to this school's published pages only.
+        // Render Home exactly once; do not expose an institution switcher or
+        // any other institution's pages on a public school website.
+        const homeActive = page.slug === "home" ? "active" : "";
+        const homeHref = 'public.html?school=' + encodeURIComponent(school.slug);
+        const pageNav = all.filter(p => p.slug !== "home").map(p =>
+          '<a class="' + (p.slug === page.slug ? "active" : "") +
+          '" href="public.html?school=' + encodeURIComponent(school.slug) +
+          '&page=' + encodeURIComponent(p.slug) + '">' + esc(p.title) + '</a>'
+        ).join("");
+        const nav = '<a class="' + homeActive + '" href="' + homeHref + '">Home</a>' + pageNav;
+        const heroStyle = page.background_url && safeUrl(page.background_url)
+          ? ' style="background-image:linear-gradient(110deg,#0d1d34eF,#173c62bb),url(&quot;' + esc(safeUrl(page.background_url)) + '&quot;)"' : "";
+        document.title = (page.seo_title || page.title) + " | " + school.name;
+        const description = page.seo_description || page.summary || school.name;
+        const meta = document.createElement("meta"); meta.name = "description"; meta.content = description; document.head.appendChild(meta);
+        root.innerHTML = '<nav class="nav" aria-label="Institution navigation"><div class="brand">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : '') + '<span>' + esc(school.name) + '</span></div><div class="navlinks">' + nav + '</div></nav>' +
+          '<header class="hero"' + heroStyle + '><div class="hero-inner"><h1>' + esc(page.title) + '</h1><p>' + esc(page.summary || "") + '</p></div></header>' +
+          '<main class="main"><div class="blocks">' + (blockHtml || '<div class="empty">More information will be published here soon.</div>') + '</div></main>' +
+          '<footer class="footer">' + esc(school.name) + (school.contact_email ? ' · <a href="mailto:' + esc(school.contact_email) + '">' + esc(school.contact_email) + '</a>' : '') + '<br>Powered by Mboineki LMS</footer>';
+      } catch (error) {
+        console.error("Public institution website:", error);
+        root.innerHTML = '<div class="error"><h1>Website unavailable</h1><p>' + esc(error.message || "This page could not be loaded.") + '</p></div>';
+      }
+    })();
+  </script>
+</body>
+</html>
