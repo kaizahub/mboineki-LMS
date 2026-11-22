@@ -169,10 +169,4 @@
       return result;
     };
   }
-  document.addEventListener("DOMContentLoaded",()=>{
-    if(typeof window.openTenantManagementPortal==="function")window.openTenantManagementPortal=async function(...args){
-      const base=window.__tenantPortalOriginal||window.openTenantManagementPortal;
-      const result=await base.apply(this,args);await attachPanel();return result;
-    };
-  });
 })();
