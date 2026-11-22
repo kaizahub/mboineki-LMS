@@ -1,0 +1,94 @@
+/* Recursive Course Builder — tenant-aware unlimited nesting. */
+(() => {
+ "use strict";
+ const app=()=>window.MboinekiLMS, sb=()=>app()?.sb, state=()=>app()?.state||{}, $=id=>document.getElementById(id);
+ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const master=()=>state().profile?.platform_role==="MASTER_SUPER_ADMIN";
+ const staff=()=>master()||state().profile?.platform_role==="SCHOOL_ADMIN"||["ADMIN","TUTOR"].includes(String(state().profile?.role||"").toUpperCase());
+ const school=()=>master()?(state().activeSchoolId||""):(state().profile?.school_id||"");
+ const TYPES=["MODULE","TOPIC","SUBTOPIC","LESSON","NOTES","VIDEO","FILE","LINK","ASSIGNMENT","QUIZ","ASSESSMENT"];
+ const label=t=>({MODULE:"Module",TOPIC:"Topic",SUBTOPIC:"Subtopic",LESSON:"Lesson",NOTES:"Notes",VIDEO:"Video",FILE:"File / PDF",LINK:"External link",ASSIGNMENT:"Assignment",QUIZ:"Quiz",ASSESSMENT:"Assessment"}[t]||t);
+ const safeUrl=u=>{try{const x=new URL(String(u||""));return ["https:","http:"].includes(x.protocol)?x.href:"";}catch{return "";}};
+ function style(){if($("rcbStyles"))return;const s=document.createElement("style");s.id="rcbStyles";s.textContent=`
+ .rcb{display:grid;gap:12px;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--surface)}
+ .rcb-head{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+ .rcb-tree{display:grid;gap:8px}.rcb-node{border:1px solid var(--line);border-radius:10px;background:var(--surface3);overflow:hidden}
+ .rcb-node summary{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px;cursor:pointer}
+ .rcb-children{margin-left:clamp(8px,2vw,24px);padding:8px 8px 8px 12px;border-left:2px solid var(--primary);display:grid;gap:8px}
+ .rcb-body{padding:0 12px 12px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+ .rcb-muted{font-size:12px;color:var(--muted)}.rcb-meta{font-size:11px;padding:3px 8px;border-radius:16px;background:#8b5cf622;color:#d8c8ff}
+ .rcb-actions{display:flex;gap:6px;flex-wrap:wrap}.rcb-actions button{font-size:11px;padding:5px 8px}
+ .rcb-modal{position:fixed;inset:0;z-index:200;background:#000b;display:grid;place-items:center;padding:16px}
+ .rcb-box{width:min(760px,100%);max-height:92vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:18px;box-shadow:0 20px 70px #0008}
+ .rcb-form{display:grid;gap:9px}.rcb-form label{margin:0}.rcb-form input,.rcb-form select,.rcb-form textarea{margin-top:5px}
+ .rcb-form textarea{min-height:120px}.rcb-row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+ @media(max-width:600px){.rcb-row{grid-template-columns:1fr}}
+ `;document.head.appendChild(s);}
+ function nodeBody(n){const c=n.content||{};let out=esc(c.body||"");const u=safeUrl(c.url);if(u)out+='<p><a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">Open linked material ↗</a></p>';return out;}
+ function tree(nodes,editing=false){
+  const visible=nodes.filter(n=>staff()||n.is_published).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||String(a.title).localeCompare(String(b.title)));
+  if(!visible.length)return '<div class="rcb-muted">No course structure has been added yet.</div>';
+  return '<div class="rcb-tree">'+visible.map(n=>{
+   const children=nodes.filter(x=>x.parent_id===n.id);
+   return '<details class="rcb-node" '+(n.parent_id===null?'open':'')+'><summary><strong>'+esc(n.title)+'</strong><span class="rcb-meta">'+esc(label(n.node_type))+(staff()&&!n.is_published?' · Draft':'')+'</span></summary>'+
+    (n.description?'<div class="rcb-body rcb-muted">'+esc(n.description)+'</div>':'')+
+    (nodeBody(n)?'<div class="rcb-body">'+nodeBody(n)+'</div>':'')+
+    (staff()?'<div class="rcb-body rcb-actions"><button class="btn" data-rcb-edit="'+esc(n.id)+'">Edit</button><button class="btn" data-rcb-add="'+esc(n.id)+'">Add child</button><button class="btn warn" data-rcb-publish="'+esc(n.id)+'">'+(n.is_published?'Unpublish':'Publish')+'</button><button class="btn danger" data-rcb-delete="'+esc(n.id)+'">Delete</button></div>':'')+
+    (children.length?'<div class="rcb-children">'+tree(children,editing)+'</div>':'')+'</details>';
+  }).join("")+'</div>';
+ }
+ async function load(panel,schoolId,subjectId,level,cls,subject){
+  const client=sb();panel.innerHTML='<div class="rcb-muted">Loading course structure…</div>';
+  if(!client||!schoolId||!subjectId){panel.innerHTML='<div class="rcb-muted">Select an active institution and course to load its structure.</div>';return;}
+  const {data,error}=await client.from("course_content_nodes").select("*").eq("school_id",schoolId).eq("subject_id",subjectId).order("sort_order").limit(1000);
+  if(error){panel.innerHTML='<div class="rcb-muted">Recursive Course Builder needs its database migration applied. Details: '+esc(error.message)+'</div>';return;}
+  const nodes=data||[];
+  panel.innerHTML='<div class="rcb"><div class="rcb-head"><div><strong>Course Structure Studio</strong><div class="rcb-muted">Create modules, topics, lessons, notes, links and assessments at any depth.</div></div>'+(staff()?'<button class="btn primary" data-rcb-add="">+ Add first item</button>':'')+'</div>'+tree(nodes.filter(n=>!n.parent_id))+'<div class="rcb-muted">Published items are visible to enrolled learners. Draft items remain staff-only. All changes are saved in the database.</div></div>';
+  panel.dataset.rschool=schoolId;panel.dataset.rsubject=subjectId;panel.dataset.rlevel=level;panel.dataset.rclass=cls;panel.dataset.rname=subject;
+ }
+ function openEditor(panel,nodes,node=null,parentId=""){
+  if(!staff())return;
+  const modal=document.createElement("div");modal.className="rcb-modal";modal.id="rcbEditorModal";
+  const exclude=new Set();if(node){exclude.add(node.id);let frontier=[node.id];while(frontier.length){const next=nodes.filter(x=>frontier.includes(x.parent_id)).map(x=>x.id);next.forEach(id=>exclude.add(id));frontier=next;}}const parentChoices=nodes.filter(x=>!exclude.has(x.id));
+  const opts='<option value="">— Top-level item —</option>'+parentChoices.map(x=>'<option value="'+esc(x.id)+'">'+esc(label(x.node_type)+": "+x.title)+'</option>').join("");
+  const c=node?.content||{};
+  modal.innerHTML='<div class="rcb-box"><h3>'+(node?"Edit course item":"Add course item")+'</h3><form class="rcb-form" id="rcbEditorForm">'+
+   '<label>Item type<select name="node_type">'+TYPES.map(t=>'<option value="'+t+'" '+((node?.node_type||"MODULE")===t?"selected":"")+'>'+label(t)+'</option>').join("")+'</select></label>'+
+   '<label>Title<input name="title" maxlength="240" required value="'+esc(node?.title||"")+'" placeholder="e.g. Module 1 — Foundations"></label>'+
+   '<label>Parent item<select name="parent_id">'+opts+'</select></label>'+
+   '<div class="rcb-row"><label>Display order<input name="sort_order" type="number" value="'+esc(node?.sort_order??0)+'"></label><label>Publish status<select name="is_published"><option value="false" '+(!node?.is_published?'selected':'')+'>Draft — staff only</option><option value="true" '+(node?.is_published?'selected':'')+'>Published — enrolled learners</option></select></label></div>'+
+   '<label>Short description<input name="description" maxlength="2000" value="'+esc(node?.description||"")+'"></label>'+
+   '<label>Notes / learning content<textarea name="body" maxlength="100000" placeholder="Paste or type the notes, instructions or text for this item">'+esc(c.body||"")+'</textarea></label>'+
+   '<label>Resource URL (optional)<input name="url" type="url" value="'+esc(c.url||"")+'" placeholder="https://…"></label>'+
+   '<div class="rcb-muted">Use the resource URL for videos, PDFs, files, external materials or learning tools. Upload integration is handled through the LMS resource library.</div>'+
+   '<div class="rcb-actions"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-rcb-close>Cancel</button></div></form></div>';
+  modal.dataset.editId=node?.id||"";const select=modal.querySelector('[name="parent_id"]');if(parentId)select.value=parentId;else if(node?.parent_id)select.value=node.parent_id;
+  document.body.appendChild(modal);
+ }
+ function closeEditor(){document.getElementById("rcbEditorModal")?.remove();}
+ async function refresh(panel){await load(panel,panel.dataset.rschool,panel.dataset.rsubject,panel.dataset.rlevel,panel.dataset.rclass,panel.dataset.rname);}
+ function showError(err){window.toast?.(err?.message||"Course structure update failed.","err");}
+ document.addEventListener("click",async e=>{
+  if(e.target.closest?.("[data-rcb-close]")){closeEditor();return;}
+  const panel=e.target.closest?.("#rcb-course-panel");if(!panel)return;
+  try{
+   const add=e.target.closest("[data-rcb-add]");if(add){const nodes=(await sb().from("course_content_nodes").select("*").eq("school_id",panel.dataset.rschool).eq("subject_id",panel.dataset.rsubject)).data||[];openEditor(panel,nodes,null,add.dataset.rcbAdd);return;}
+   if(e.target.closest("[data-rcb-close]")){closeEditor();return;}
+   const edit=e.target.closest("[data-rcb-edit]");if(edit){const {data,error}=await sb().from("course_content_nodes").select("*").eq("id",edit.dataset.rcbEdit).single();if(error)throw error;const nodes=(await sb().from("course_content_nodes").select("*").eq("school_id",panel.dataset.rschool).eq("subject_id",panel.dataset.rsubject)).data||[];openEditor(panel,nodes,data);return;}
+   const del=e.target.closest("[data-rcb-delete]");if(del){if(!confirm("Delete this item and all nested children? This cannot be undone."))return;const {error}=await sb().from("course_content_nodes").delete().eq("id",del.dataset.rcbDelete);if(error)throw error;await refresh(panel);return;}
+   const pub=e.target.closest("[data-rcb-publish]");if(pub){const {data,error}=await sb().from("course_content_nodes").select("is_published").eq("id",pub.dataset.rcbPublish).single();if(error)throw error;const {error:updateError}=await sb().from("course_content_nodes").update({is_published:!data.is_published,updated_by:state().profile.id}).eq("id",pub.dataset.rcbPublish);if(updateError)throw updateError;await refresh(panel);}
+  }catch(err){showError(err);}
+ });
+ document.addEventListener("submit",async e=>{
+  if(e.target?.id!=="rcbEditorForm")return;e.preventDefault();const form=e.target,panel=$("rcb-course-panel");if(!panel)return;
+  const modal=$("#rcbEditorModal");const editingId=modal?.dataset.editId||"";const f=new FormData(form);
+  const node={school_id:panel.dataset.rschool,subject_id:panel.dataset.rsubject,parent_id:f.get("parent_id")||null,node_type:f.get("node_type"),title:String(f.get("title")||"").trim(),description:String(f.get("description")||""),content:{body:String(f.get("body")||""),url:String(f.get("url")||"").trim()},sort_order:Number(f.get("sort_order")||0),is_published:f.get("is_published")==="true",updated_by:state().profile.id};
+  if(!node.title)return;
+  try{
+   if(editingId){const {error}=await sb().from("course_content_nodes").update(node).eq("id",editingId);if(error)throw error;}
+   else {node.created_by=state().profile.id;const {error}=await sb().from("course_content_nodes").insert(node);if(error)throw error;}
+   closeEditor();await refresh(panel);window.toast?.("Course content saved.","success");
+  }catch(err){showError(err);}
+ });
+ window.renderRecursiveCourseBuilder=async(panel,schoolId,subjectId,level,cls,subject)=>{style();panel.id="rcb-course-panel";await load(panel,schoolId,subjectId,level,cls,subject);};
+})();
