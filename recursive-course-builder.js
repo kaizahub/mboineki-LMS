@@ -21,20 +21,22 @@
  .rcb-modal{position:fixed;inset:0;z-index:200;background:#000b;display:grid;place-items:center;padding:16px}
  .rcb-box{width:min(760px,100%);max-height:92vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:18px;box-shadow:0 20px 70px #0008}
  .rcb-form{display:grid;gap:9px}.rcb-form label{margin:0}.rcb-form input,.rcb-form select,.rcb-form textarea{margin-top:5px}
- .rcb-form textarea{min-height:120px}.rcb-row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+ .rcb-form textarea{min-height:120px}.rcb-row{display:grid;grid-template-columns:1fr 1fr;gap:9px}\n .rcb-progress{display:grid;gap:7px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface3)}.rcb-progress-head{display:flex;justify-content:space-between;gap:10px;align-items:center}.rcb-progress-track{height:9px;background:var(--line);border-radius:99px;overflow:hidden}.rcb-progress-fill{height:100%;background:var(--primary);border-radius:99px;transition:width .25s ease}
  @media(max-width:600px){.rcb-row{grid-template-columns:1fr}}
  `;document.head.appendChild(s);}
  function nodeBody(n){const c=n.content||{};let out=esc(c.body||"");const u=safeUrl(c.url);if(u)out+='<p><a href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">Open linked material ↗</a></p>';return out;}
- function tree(nodes,editing=false){
+ function tree(nodes,progressIds=new Set(),leafIds=new Set()){
   const visible=nodes.filter(n=>staff()||n.is_published).sort((a,b)=>Number(a.sort_order||0)-Number(b.sort_order||0)||String(a.title).localeCompare(String(b.title)));
   if(!visible.length)return '<div class="rcb-muted">No course structure has been added yet.</div>';
   return '<div class="rcb-tree">'+visible.map(n=>{
-   const children=nodes.filter(x=>x.parent_id===n.id);
+   const children=nodes.filter(x=>x.parent_id===n.id&&(staff()||x.is_published));
+   const learnerCompletion=!staff()&&leafIds.has(n.id);
+   const completionButton=learnerCompletion?'<div class="rcb-body rcb-actions"><button class="btn '+(progressIds.has(n.id)?'success':'primary')+'" data-rcb-progress="'+esc(n.id)+'">'+(progressIds.has(n.id)?'✓ Completed · Mark incomplete':'Mark as completed')+'</button></div>':'';
    return '<details class="rcb-node" '+(n.parent_id===null?'open':'')+'><summary><strong>'+esc(n.title)+'</strong><span class="rcb-meta">'+esc(label(n.node_type))+(staff()&&!n.is_published?' · Draft':'')+'</span></summary>'+
     (n.description?'<div class="rcb-body rcb-muted">'+esc(n.description)+'</div>':'')+
     (nodeBody(n)?'<div class="rcb-body">'+nodeBody(n)+'</div>':'')+
     (staff()?'<div class="rcb-body rcb-actions"><button class="btn" data-rcb-edit="'+esc(n.id)+'">Edit</button><button class="btn" data-rcb-add="'+esc(n.id)+'">Add child</button><button class="btn warn" data-rcb-publish="'+esc(n.id)+'">'+(n.is_published?'Unpublish':'Publish')+'</button><button class="btn danger" data-rcb-delete="'+esc(n.id)+'">Delete</button></div>':'')+
-    (children.length?'<div class="rcb-children">'+tree(children,editing)+'</div>':'')+'</details>';
+    completionButton+(children.length?'<div class="rcb-children">'+tree(children,progressIds,leafIds)+'</div>':'')+'</details>';
   }).join("")+'</div>';
  }
  async function load(panel,schoolId,subjectId,level,cls,subject){
@@ -42,8 +44,19 @@
   if(!client||!schoolId||!subjectId){panel.innerHTML='<div class="rcb-muted">Select an active institution and course to load its structure.</div>';return;}
   const {data,error}=await client.from("course_content_nodes").select("*").eq("school_id",schoolId).eq("subject_id",subjectId).order("sort_order").limit(1000);
   if(error){panel.innerHTML='<div class="rcb-muted">Recursive Course Builder needs its database migration applied. Details: '+esc(error.message)+'</div>';return;}
-  const nodes=data||[];
-  panel.innerHTML='<div class="rcb"><div class="rcb-head"><div><strong>Course Structure Studio</strong><div class="rcb-muted">Create modules, topics, lessons, notes, links and assessments at any depth.</div></div>'+(staff()?'<button class="btn primary" data-rcb-add="">+ Add first item</button>':'')+'</div>'+tree(nodes.filter(n=>!n.parent_id))+'<div class="rcb-muted">Published items are visible to enrolled learners. Draft items remain staff-only. All changes are saved in the database.</div></div>';
+  const nodes=data||[];let progressIds=new Set(),leafIds=new Set(),progressHTML="";
+  if(!staff()){
+   const published=nodes.filter(n=>n.is_published),parentIds=new Set(published.map(n=>n.parent_id).filter(Boolean));
+   leafIds=new Set(published.filter(n=>!parentIds.has(n.id)).map(n=>n.id));
+   const learnerId=state().profile?.id;
+   if(!learnerId){panel.innerHTML='<div class="rcb-muted">Learner account could not be identified. Sign in again to track progress.</div>';return;}
+   const {data:progress,error:progressError}=await client.from("course_content_progress").select("node_id").eq("school_id",schoolId).eq("subject_id",subjectId).eq("learner_id",learnerId);
+   if(progressError){panel.innerHTML='<div class="rcb-muted">Course progress could not load. Apply migration 202611220004_course_content_progress.sql first. Details: '+esc(progressError.message)+'</div>';return;}
+   progressIds=new Set((progress||[]).map(row=>row.node_id));
+   const total=leafIds.size,completed=[...leafIds].filter(id=>progressIds.has(id)).length,percent=total?Math.round(completed/total*100):0;
+   progressHTML='<section class="rcb-progress"><div class="rcb-progress-head"><strong>My course progress</strong><span>'+percent+'% complete</span></div><div class="rcb-progress-track"><div class="rcb-progress-fill" style="width:'+percent+'%"></div></div><div class="rcb-muted">'+completed+' of '+total+' learning item(s) completed · '+Math.max(0,total-completed)+' remaining</div></section>';
+  }
+  panel.innerHTML='<div class="rcb">'+progressHTML+'<div class="rcb-head"><div><strong>Course Structure Studio</strong><div class="rcb-muted">Create modules, topics, lessons, notes, links and assessments at any depth.</div></div>'+(staff()?'<button class="btn primary" data-rcb-add="">+ Add first item</button>':'')+'</div>'+tree(nodes.filter(n=>!n.parent_id),progressIds,leafIds)+'<div class="rcb-muted">Published items are visible to enrolled learners. Draft items remain staff-only. All changes are saved in the database.</div></div>';
   panel.dataset.rschool=schoolId;panel.dataset.rsubject=subjectId;panel.dataset.rlevel=level;panel.dataset.rclass=cls;panel.dataset.rname=subject;
  }
  function openEditor(panel,nodes,node=null,parentId=""){
@@ -75,6 +88,14 @@
    const add=e.target.closest("[data-rcb-add]");if(add){const nodes=(await sb().from("course_content_nodes").select("*").eq("school_id",panel.dataset.rschool).eq("subject_id",panel.dataset.rsubject)).data||[];openEditor(panel,nodes,null,add.dataset.rcbAdd);return;}
    if(e.target.closest("[data-rcb-close]")){closeEditor();return;}
    const edit=e.target.closest("[data-rcb-edit]");if(edit){const {data,error}=await sb().from("course_content_nodes").select("*").eq("id",edit.dataset.rcbEdit).single();if(error)throw error;const nodes=(await sb().from("course_content_nodes").select("*").eq("school_id",panel.dataset.rschool).eq("subject_id",panel.dataset.rsubject)).data||[];openEditor(panel,nodes,data);return;}
+   const progressButton=e.target.closest("[data-rcb-progress]");if(progressButton){
+    progressButton.disabled=true;const nodeId=progressButton.dataset.rcbProgress,learnerId=state().profile?.id;
+    if(!learnerId)throw new Error("Learner account is not available.");
+    const isCompleted=progressButton.textContent.includes("Completed");
+    if(isCompleted){const {error}=await sb().from("course_content_progress").delete().eq("node_id",nodeId).eq("learner_id",learnerId).eq("school_id",panel.dataset.rschool).eq("subject_id",panel.dataset.rsubject);if(error)throw error;}
+    else {const {error}=await sb().from("course_content_progress").insert({school_id:panel.dataset.rschool,subject_id:panel.dataset.rsubject,node_id:nodeId,learner_id:learnerId});if(error)throw error;}
+    await refresh(panel);return;
+   }
    const del=e.target.closest("[data-rcb-delete]");if(del){if(!confirm("Delete this item and all nested children? This cannot be undone."))return;const {error}=await sb().from("course_content_nodes").delete().eq("id",del.dataset.rcbDelete);if(error)throw error;await refresh(panel);return;}
    const pub=e.target.closest("[data-rcb-publish]");if(pub){const {data,error}=await sb().from("course_content_nodes").select("is_published").eq("id",pub.dataset.rcbPublish).single();if(error)throw error;const {error:updateError}=await sb().from("course_content_nodes").update({is_published:!data.is_published,updated_by:state().profile.id}).eq("id",pub.dataset.rcbPublish);if(updateError)throw updateError;await refresh(panel);}
   }catch(err){showError(err);}
