@@ -34,7 +34,7 @@
     (n.description?'<div class="rcb-body rcb-muted">'+esc(n.description)+'</div>':'')+
     (nodeBody(n)?'<div class="rcb-body">'+nodeBody(n)+'</div>':'')+
     (staff()?'<div class="rcb-body rcb-actions"><button class="btn" data-rcb-edit="'+esc(n.id)+'">Edit</button><button class="btn" data-rcb-add="'+esc(n.id)+'">Add child</button><button class="btn warn" data-rcb-publish="'+esc(n.id)+'">'+(n.is_published?'Unpublish':'Publish')+'</button><button class="btn danger" data-rcb-delete="'+esc(n.id)+'">Delete</button></div>':'')+
-    (children.length?tree(children,editing):'')+'</details>';
+    (children.length?'<div class="rcb-children">'+tree(children,editing)+'</div>':'')+'</details>';
   }).join("")+'</div>';
  }
  async function load(panel,schoolId,subjectId,level,cls,subject){
@@ -80,7 +80,7 @@
   }catch(err){showError(err);}
  });
  document.addEventListener("submit",async e=>{
-  if(e.target?.id!=="rcbEditorForm")return;e.preventDefault();const form=e.target,panel=$("#rcb-course-panel");if(!panel)return;
+  if(e.target?.id!=="rcbEditorForm")return;e.preventDefault();const form=e.target,panel=$("rcb-course-panel");if(!panel)return;
   const modal=$("#rcbEditorModal");const editingId=modal?.dataset.editId||"";const f=new FormData(form);
   const node={school_id:panel.dataset.rschool,subject_id:panel.dataset.rsubject,parent_id:f.get("parent_id")||null,node_type:f.get("node_type"),title:String(f.get("title")||"").trim(),description:String(f.get("description")||""),content:{body:String(f.get("body")||""),url:String(f.get("url")||"").trim()},sort_order:Number(f.get("sort_order")||0),is_published:f.get("is_published")==="true",updated_by:state().profile.id};
   if(!node.title)return;
