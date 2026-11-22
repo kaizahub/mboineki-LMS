@@ -259,7 +259,7 @@
       globalActions("subjects",subjectId,level,cls,subject) +
       '<div class="cc-stats"><span class="cc-stat">' + topics.length + ' topic(s)</span><span class="cc-stat">' + subtopics.length + ' subtopic(s)</span><span class="cc-stat">' + lessons.length + ' lesson(s)</span><span class="cc-stat">' + files.length + ' file resource(s)</span><span class="cc-stat">' + links.length + ' online link(s)</span></div></section>' +
       staffHint +
-      '<section id="rcb-course-panel" class="cc-item" data-search="course structure modules topics lessons"></section>' +
+      '<section id="rcb-course-panel"></section>' +
       '<section class="cc-tools"><input id="ccCourseSearch" type="search" placeholder="Search this course’s lessons and resources…" aria-label="Search course content"><button type="button" class="btn" data-course-action="clear-search">Clear search</button></section>' +
       (resourceWarning ? '<p class="cc-muted">' + esc(resourceWarning) + '</p>' : "") +
       (syllabusWarning ? '<p class="cc-muted">' + esc(syllabusWarning) + '</p>' : "") +
