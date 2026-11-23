@@ -370,6 +370,8 @@
         const canDelete = master() ? !isMasterAccount : schoolAdmin() && isLearner && can("manage_learners");
         const canGrant = (master() || can("grant_content_access")) && isLearner;
         const status = String(profile.status || "ACTIVE").toUpperCase();
+        const accountTypeLabel = String(profile.role || "").toUpperCase() === "TUTOR" ? "teacher" : "learner";
+        const activationLabel = status === "PENDING" ? "Approve " + accountTypeLabel : status === "SUSPENDED" ? "Reactivate account" : "Enable account";
         return `<div class="item" style="align-items:flex-start;${profile.id===targetUserId?"border:2px solid #8b5cf6;background:#20183a":""}">
           <div style="min-width:0;flex:1">
             <strong>${escHtml(profile.name || "User")}</strong><br>
@@ -379,7 +381,7 @@
           </div>
           <div class="row wrap">
             ${(master() || (schoolAdmin() && can("manage_account_passwords"))) && profile.platform_role !== "MASTER_SUPER_ADMIN" ? `<button class="btn warn" type="button" data-user-id="${escHtml(profile.id)}" onclick="tenantSetTemporaryPassword(this.dataset.userId)">Set temporary password</button>` : ""}
-            ${canToggle && status !== "ACTIVE" ? `<button class="btn success" type="button" onclick="tenantSetUserStatus('${escHtml(profile.id)}','ACTIVE')">Approve / Enable</button>` : ""}
+            ${canToggle && status !== "ACTIVE" ? `<button class="btn success" type="button" onclick="tenantSetUserStatus('${escHtml(profile.id)}','ACTIVE')">${escHtml(activationLabel)}</button>` : ""}
             ${canToggle && status === "ACTIVE" ? `<button class="btn warn" type="button" onclick="tenantSetUserStatus('${escHtml(profile.id)}','SUSPENDED')">Suspend</button>
               <button class="btn danger" type="button" onclick="tenantSetUserStatus('${escHtml(profile.id)}','DISABLED')">Disable</button>` : ""}
             ${canDelete ? `<button class="btn danger" type="button" onclick="tenantDeleteUser('${escHtml(profile.id)}','${escHtml(profile.name || profile.email || "this learner")}')">Delete</button>` : ""}
@@ -625,9 +627,13 @@
   };
 
   window.tenantSetUserStatus = async (userId, status) => {
+    const normalizedStatus = String(status || "").toUpperCase();
+    const actionLabel = normalizedStatus === "ACTIVE" ? "approve or re-enable" : normalizedStatus === "SUSPENDED" ? "suspend" : "disable";
+    if (!window.confirm("Are you sure you want to " + actionLabel + " this account?")) return;
     try {
-      await invokeTenant("set_user_status", { user_id: userId, status });
-      toast("Account status changed to " + status + ".");
+      await invokeTenant("set_user_status", { user_id: userId, status: normalizedStatus });
+      const successMessage = normalizedStatus === "ACTIVE" ? "Account approved or re-enabled successfully." : normalizedStatus === "SUSPENDED" ? "Account suspended successfully." : "Account disabled successfully.";
+      toast(successMessage);
       await openTenantManagementPortal("users");
     } catch (error) { toast(error.message || "Could not change account status.", "err"); }
   };
