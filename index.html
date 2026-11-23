@@ -6350,6 +6350,42 @@ async function deleteLessonPrompt(id){
    USER MANAGEMENT
 ========================================================= */
 
+async function openInstitutionRequestsModal(){
+  if(state.profile?.platform_role !== "MASTER_SUPER_ADMIN"){
+    toast("Only the Master Super Admin can review new institution requests.","err");
+    return;
+  }
+  const {data,error}=await sb.from("institution_registration_requests").select("*").order("created_at",{ascending:false});
+  if(error){toast("Could not load institution requests: "+error.message,"err");return;}
+  const rows=Array.isArray(data)?data:[];
+  openModalContent(`
+    <h2>🏫 Institution Registration Requests</h2>
+    <p class="muted">Review requests for institutions not yet registered. Approving creates an active institution and assigns the applicant to it. Their account remains pending separate account approval.</p>
+    <div class="list" style="max-height:65vh;overflow:auto">
+      ${rows.filter(r=>String(r.status).toUpperCase()==="PENDING").map(r=>`
+        <div class="item" style="display:block">
+          <strong>${esc(r.institution_name||"Unnamed institution")}</strong>
+          <p class="small muted">Applicant ID: ${esc(r.applicant_id||"")}<br>Type: ${esc(r.institution_nature||"Not specified")} · Requested role: ${esc(r.requested_role||"")}<br>Submitted: ${esc(r.created_at||"")}</p>
+          <p class="small">Subjects/courses: ${esc(JSON.stringify(r.selected_subjects||[]))}</p>
+          <div class="row wrap">
+            <button class="btn success" onclick="reviewInstitutionRequest(${JSON.stringify(r.id)},'APPROVE')">Approve institution</button>
+            <button class="btn danger" onclick="reviewInstitutionRequest(${JSON.stringify(r.id)},'REJECT')">Reject request</button>
+          </div>
+        </div>`).join("") || '<div class="empty">No pending institution requests.</div>'}
+    </div>
+    <button class="btn" onclick="openUserManagementModal()">Back to account management</button>
+  `);
+}
+async function reviewInstitutionRequest(requestId,decision){
+  if(state.profile?.platform_role !== "MASTER_SUPER_ADMIN"){
+    toast("Only the Master Super Admin can review institution requests.","err");return;
+  }
+  const note=prompt("Optional review note (leave blank if none):")||null;
+  const {data,error}=await sb.rpc("master_review_institution_request",{request_id:requestId,decision,note});
+  if(error){toast("Institution review failed: "+error.message,"err");return;}
+  toast("Institution request "+String(data?.status||decision).toLowerCase()+".","ok");
+  await openInstitutionRequestsModal();
+}
 async function openUserManagementModal(){
 
   if(!canManageUsers()){
@@ -6389,6 +6425,9 @@ async function openUserManagementModal(){
         user roles, account status and
         lesson access.
       </p>
+      ${state.profile?.platform_role === "MASTER_SUPER_ADMIN" ? `
+        <button type="button" class="btn warn" style="margin:8px 0" onclick="openInstitutionRequestsModal()">🏫 Review Institution Requests</button>
+      ` : ""}
 
       <div
         class="list"
