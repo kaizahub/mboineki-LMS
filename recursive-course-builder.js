@@ -14,6 +14,24 @@
   .rcb,.rcb *{box-sizing:border-box;min-width:0}
   .rcb{display:grid;grid-template-columns:minmax(0,1fr);width:100%;max-width:100%;gap:12px;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--surface);overflow:hidden}
   .rcb-head{display:flex;min-width:0;max-width:100%;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+  .rcb-head>div:first-child{flex:1 1 260px;min-width:0;max-width:100%}
+  .rcb-head .rcb-actions{flex:0 1 auto;min-width:0;max-width:100%;align-items:center}
+  .rcb-actions .btn{flex:0 1 auto;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .rcb-report-toolbar{display:flex;min-width:0;max-width:100%;align-items:center;gap:8px;flex-wrap:wrap}
+  .rcb-report-toolbar>*{min-width:0;max-width:100%}
+  .rcb-report-toolbar input{flex:1 1 220px;width:100%}
+  .rcb-meta{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .rcb-modal{position:fixed;inset:0;z-index:10050;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.62);overflow-y:auto}
+  .rcb-box{width:min(680px,100%);max-width:100%;max-height:calc(100vh - 32px);min-width:0;overflow-y:auto;overscroll-behavior:contain;padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text)}
+  .rcb-box h3{margin:0 0 14px}
+  .rcb-form{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:100%;min-width:0}
+  .rcb-form>label{display:block;width:100%;min-width:0;max-width:100%;line-height:1.45}
+  .rcb-form input,.rcb-form select,.rcb-form textarea{width:100%;min-width:0;max-width:100%;margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);color:var(--text);font:inherit}
+  .rcb-form textarea{min-height:150px;resize:vertical}
+  .rcb-form .rcb-row>label{display:block;min-width:0;max-width:100%}
+  .rcb-form .rcb-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .rcb-form .rcb-actions .btn{min-width:100px}
+
   .rcb-tree{display:grid;grid-template-columns:minmax(0,1fr);width:100%;max-width:100%;min-width:0;gap:8px}
   .rcb-tree-root{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));align-items:start}
   .rcb-node{width:100%;max-width:100%;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--surface3);overflow:hidden}
