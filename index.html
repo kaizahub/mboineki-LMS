@@ -2236,7 +2236,8 @@ async function completeSignIn(
   if(accountStatus === "PENDING"){
     await sb.auth.signOut();
     showSignedOutGate();
-    toast("Your email is confirmed, but your learner account is still awaiting approval from your school administrator. You can sign in after your school approves the account.", "err");
+    const pendingRole = String(profile.role || "").toUpperCase() === "TUTOR" ? "teacher" : "learner";
+    toast("Your email is confirmed, but your " + pendingRole + " account is awaiting approval from the Master Super Admin or your school administrator. You can sign in once your account is approved.", "err");
     return false;
   }
 
@@ -2364,7 +2365,7 @@ async function login(event){
 
     await completeSignIn(data.user);
   }catch(error){
-    console.error("Learner login failed:",error);
+    console.error("Sign-in failed:",error);
     toast("The login service could not be reached. Check your internet connection and try again.", "err");
   }
 
