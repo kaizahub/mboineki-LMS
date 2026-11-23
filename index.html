@@ -902,14 +902,14 @@ Resend email confirmation
 <!-- SIGNUP -->
 
 <div id="signupView" class="hidden">
-<h2>Create learner account</h2>
-<p class="muted small">Follow each step in order. Your choices determine the institution and catalogue for your registration.</p>
+<h2>Create account</h2>
+<p class="muted small">Register as a learner or teacher. School and subjects are optional; enter your school manually.</p>
 <form id="signupForm" onsubmit="signup(event)">
 <div id="signupWizardSteps" style="display:flex;gap:7px;flex-wrap:wrap;margin:12px 0"><span class="signup-step-pill" data-step="1">1 · Institution type</span><span class="signup-step-pill" data-step="2">2 · Institution</span><span class="signup-step-pill" data-step="3">3 · Subjects / courses</span><span class="signup-step-pill" data-step="4">4 · Account details</span></div>
 <div id="signupStep1" class="signup-wizard-step"><h3>Step 1 · Choose institution type</h3><p class="muted small">Select your education level to show relevant institutions and subjects.</p><div id="signupNatureCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px"></div><input id="signupNature" type="hidden" required></div>
-<div id="signupStep2" class="signup-wizard-step hidden"><h3>Step 2 · Select institution</h3><label for="signupSchool">Institution</label><select id="signupSchool" required><option value="">Choose institution type first</option></select><p id="signupSchoolHint" class="muted small"></p></div>
-<div id="signupStep3" class="signup-wizard-step hidden"><h3>Step 3 · Choose subjects or courses</h3><p class="muted small">Click each subject/course to select or deselect it.</p><div id="signupAcademicCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px"></div><p id="signupAcademicSummary" class="muted small">0 selected</p><input id="signupAcademicSelection" type="hidden"></div>
-<div id="signupStep4" class="signup-wizard-step hidden"><h3>Step 4 · Your account details</h3><label>Full name</label><input id="signupName" required autocomplete="name"><label>Email</label><input id="signupEmail" type="email" required autocomplete="email"><label>Password</label><input id="signupPassword" type="password" minlength="8" required autocomplete="new-password"><p class="small muted">Self-registration is for learners only. Your school administrator must approve your account before access to learning materials. Teacher and administrator accounts are created by authorised management.</p><button class="btn success" id="signupSubmit" type="submit" style="width:100%;margin-top:15px">Create learner account</button></div>
+<div id="signupStep2" class="signup-wizard-step hidden"><h3>Step 2 · Enter institution</h3><label for="signupSchool">School / Institution name (optional)</label><input id="signupSchool" type="text" maxlength="180" placeholder="Type your full school or institution name"></div>
+<div id="signupStep3" class="signup-wizard-step hidden"><h3>Step 3 · Choose subjects or courses (optional)</h3><p class="muted small">Subjects and courses are automatically matched to the institution type. Select any now, or skip this step and an administrator can add them later.</p><div id="signupAcademicCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px"></div><p id="signupAcademicSummary" class="muted small">0 selected</p><input id="signupAcademicSelection" type="hidden"></div>
+<div id="signupStep4" class="signup-wizard-step hidden"><h3>Step 4 · Your account details</h3><label>Full name</label><input id="signupName" required autocomplete="name"><label>Email</label><input id="signupEmail" type="email" required autocomplete="email"><label>Account type</label><select id="signupRole" required><option value="STUDENT">Learner</option><option value="TUTOR">Teacher</option></select><label>Password</label><input id="signupPassword" type="password" minlength="8" required autocomplete="new-password"><p class="small muted">Learners and teachers may self-register. Accounts remain pending until approved by an authorised administrator. School and subjects are optional.</p><button class="btn success" id="signupSubmit" type="submit" style="width:100%;margin-top:15px">Create learner account</button></div>
 <div id="signupWizardNav" style="display:flex;gap:8px;margin-top:14px"><button class="btn" id="signupPrev" type="button" disabled>Back</button><button class="btn primary" id="signupNext" type="button">Continue</button></div>
 </form>
 <p class="muted">Already registered? <span class="link" onclick="showAuth('login')">Sign in</span></p>
@@ -2066,14 +2066,14 @@ function signupWizardRender(){
 }
 function signupWizardGo(step){
   if(step===2&&!signupWizardNature)return toast("Choose an institution type first.","err");
-  if(step===3&&!$("signupSchool").value)return toast("Select your institution first.","err");
-  if(step===4&&(!signupWizardCatalog.length||!signupWizardSelectedUnits.size))return toast("Select at least one subject or course first.","err");
+  
+  
   signupWizardStep=step;signupWizardRender();
 }
 function signupWizardNatureCards(){
   const options=[["PRIMARY","Primary School","📚"],["SECONDARY","Secondary School","🎓"],["COLLEGE","College / University","🏛️"],["VOCATIONAL","Vocational / Technical","🛠️"]];
   const container=$("signupNatureCards");container.innerHTML=options.map(([value,label,icon])=>'<button type="button" class="signup-select-card" data-nature="'+value+'" aria-pressed="'+(signupWizardNature===value)+'"><strong>'+icon+' '+label+'</strong><small>Tap to choose this education category</small></button>').join("");
-  container.onclick=e=>{const card=e.target.closest("[data-nature]");if(!card)return;signupWizardNature=card.dataset.nature;$("signupNature").value=signupWizardNature;container.querySelectorAll("[data-nature]").forEach(c=>c.setAttribute("aria-pressed",String(c.dataset.nature===signupWizardNature)));populateSignupSchools();signupWizardCatalog=[];signupWizardSelectedUnits.clear();$("signupAcademicCards").innerHTML="";$("signupAcademicSummary").textContent="0 selected";signupWizardGo(2);};
+  container.onclick=e=>{const card=e.target.closest("[data-nature]");if(!card)return;signupWizardNature=card.dataset.nature;$("signupNature").value=signupWizardNature;container.querySelectorAll("[data-nature]").forEach(c=>c.setAttribute("aria-pressed",String(c.dataset.nature===signupWizardNature)));signupWizardCatalog=[];signupWizardSelectedUnits.clear();$("signupAcademicCards").innerHTML="";$("signupAcademicSummary").textContent="0 selected";loadSignupAcademicCatalog();signupWizardGo(2);};
 }
 async function populateSignupSchools(){
   const select=$("signupSchool");
@@ -2100,17 +2100,10 @@ async function loadSignupAcademicCatalog(){
     $("signupAcademicSummary").textContent="0 selected";
   }catch(err){console.error("Self-registration catalogue:",err);cards.innerHTML='<p class="danger-text">Catalogue unavailable. Please try again later.</p>';signupWizardCatalog=[];}
 }
-async function loadSignupSchools(){
-  const select=$("signupSchool");if(!select)return;
-  select.innerHTML='<option value="">Loading active institutions...</option>';
-  try{
-    const {data,error}=await sb.from("schools").select("id,name,status,school_nature").eq("status","ACTIVE").order("name");
-    if(error)throw error;
-    signupWizardSchools=data||[];
-    signupWizardNatureCards();
-    select.innerHTML='<option value="">Choose institution type first</option>';
-    signupWizardRender();
-  }catch(error){console.warn("Could not load registration institutions:",error);select.innerHTML='<option value="">Institution list unavailable. Please try again.</option>';}
+function loadSignupSchools(){
+  // Registration does not require an institution record or dropdown.
+  signupWizardNatureCards();
+  signupWizardRender();
 }
 
 async function loadPublicConfiguration(){
@@ -2383,11 +2376,12 @@ async function signup(event){
   const name = $("signupName").value.trim();
   const email = $("signupEmail").value.trim().toLowerCase();
   const password = $("signupPassword").value;
-  const schoolId = $("signupSchool")?.value || "";
+  const schoolName = $("signupSchool")?.value.trim() || "";
+  const requestedRole = $("signupRole")?.value || "STUDENT";
   const selectedAcademicUnits=[...signupWizardSelectedUnits];
 
-  if(name.length < 2 || !schoolId || !signupWizardNature || !selectedAcademicUnits.length){
-    toast("Complete all registration steps and select at least one subject/course.", "err");
+  if(name.length < 2 || !signupWizardNature || !["STUDENT","TUTOR"].includes(requestedRole)){
+    toast("Enter your full name, choose an institution type, and choose Learner or Teacher.", "err");
     return;
   }
 
@@ -2402,31 +2396,19 @@ async function signup(event){
       submitButton.textContent = "Creating account...";
     }
 
-    const {data:school,error:schoolError} = await sb.from("schools")
-      .select("id,name,status,school_nature").eq("id",schoolId).eq("status","ACTIVE").maybeSingle();
-
-    if(schoolError){
-      console.error("Learner registration school lookup failed:",schoolError);
-      toast("We could not verify the selected school. Please refresh the page and try again.", "err");
-      return;
-    }
-
-    if(!school || (signupWizardNature==="COLLEGE"? !["COLLEGE","UNIVERSITY"].includes(String(school.school_nature||"").toUpperCase()):String(school.school_nature||"").toUpperCase()!==signupWizardNature)){
-      toast("That institution does not match the selected institution type. Start the registration again.", "err");
-      return;
-    }
-
     const {data,error} = await sb.auth.signUp({
       email,
       password,
       options:{
         data:{
           name,
-          role:"STUDENT",
-          school_id:schoolId,
+          role:requestedRole,
+          school_id:null,
+          institution_name:schoolName,
           registration_source:"self",
           institution_nature:signupWizardNature,
-          selected_subjects:selectedAcademicUnits
+          selected_subjects:selectedAcademicUnits,
+          requested_role:requestedRole
         },
         emailRedirectTo:window.location.origin + window.location.pathname
       }
@@ -2468,7 +2450,7 @@ async function signup(event){
     if(data.session){
       await completeSignIn(data.user);
     }else{
-      toast("Your learner registration was received for " + school.name + ". Supabase accepted the confirmation request, but this does not prove delivery. Check your inbox and spam folder; if nothing arrives, ask the LMS administrator to inspect Supabase SMTP settings and email logs. After confirming your email, your school administrator must approve your account before you can access the LMS.");
+      toast("Your registration request was accepted, but this does not confirm email delivery. Check your inbox and spam folder. An authorised administrator must approve your account before access.");
     }
 
   }catch(error){
@@ -2485,7 +2467,7 @@ async function signup(event){
 
 $("signupNext").onclick=()=>signupWizardGo(signupWizardStep+1);
 $("signupPrev").onclick=()=>signupWizardGo(signupWizardStep-1);
-$("signupSchool").addEventListener("change",()=>{signupWizardSelectedUnits.clear();$("signupAcademicCards").innerHTML="";$("signupAcademicSummary").textContent="0 selected";if($("signupSchool").value)loadSignupAcademicCatalog();});
+
 async function resetPassword(event){
 
   event.preventDefault();
