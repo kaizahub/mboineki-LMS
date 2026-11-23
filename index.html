@@ -927,13 +927,22 @@ Resend email confirmation
 
 <div id="signupView" class="hidden">
 <h2>Create account</h2>
-<p class="muted small">Register as a learner or teacher. School and subjects are optional; enter your school manually.</p>
+<p class="muted small">Create a learner or teacher account. Your institution details help route your registration for review; account access is granted after approval.</p>
 <form id="signupForm" onsubmit="signup(event)">
 <div id="signupWizardSteps" style="display:flex;gap:7px;flex-wrap:wrap;margin:12px 0"><span class="signup-step-pill" data-step="1">1 · Institution type</span><span class="signup-step-pill" data-step="2">2 · Institution</span><span class="signup-step-pill" data-step="3">3 · Subjects / courses</span><span class="signup-step-pill" data-step="4">4 · Account details</span></div>
 <div id="signupStep1" class="signup-wizard-step"><h3>Step 1 · Choose institution type</h3><p class="muted small">Select your education level to show relevant institutions and subjects.</p><div id="signupNatureCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px"></div><input id="signupNature" type="hidden" required></div>
 <div id="signupStep2" class="signup-wizard-step hidden"><h3>Step 2 · Enter institution</h3><label for="signupSchool">School / Institution name (required)</label><input id="signupSchool" type="text" maxlength="180" placeholder="Enter your full school or institution name" required></div>
 <div id="signupStep3" class="signup-wizard-step hidden"><h3>Step 3 · Choose subjects or courses (optional)</h3><p class="muted small">Subjects and courses are automatically matched to the institution type. Select any now, or skip this step and an administrator can add them later.</p><div id="signupAcademicCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px"></div><p id="signupAcademicSummary" class="muted small">0 selected</p><input id="signupAcademicSelection" type="hidden"></div>
-<div id="signupStep4" class="signup-wizard-step hidden"><h3>Step 4 · Your account details</h3><label>Full name</label><input id="signupName" required autocomplete="name"><label>Email</label><input id="signupEmail" type="email" required autocomplete="email"><label>Phone number (required)</label><input id="signupPhone" type="tel" required minlength="7" maxlength="30" autocomplete="tel" placeholder="+256 7XX XXX XXX"><label>Account type</label><select id="signupRole" required><option value="STUDENT">Learner</option><option value="TUTOR">Teacher</option></select><label>Password</label><input id="signupPassword" type="password" minlength="8" required autocomplete="new-password"><p class="small muted">Learners and teachers may self-register. Phone number is required. Accounts remain pending until approved by an authorised administrator. School is required; subjects are optional.</p><button class="btn success" id="signupSubmit" type="submit" style="width:100%;margin-top:15px">Create learner account</button></div>
+<div id="signupStep4" class="signup-wizard-step hidden">
+<h3>Step 4 · Account details</h3>
+<label for="signupName">Full name</label><input id="signupName" required autocomplete="name">
+<label for="signupEmail">Email address</label><input id="signupEmail" type="email" required autocomplete="email">
+<label for="signupPhone">Phone number <span class="muted">(required)</span></label><input id="signupPhone" type="tel" required minlength="7" maxlength="30" autocomplete="tel" placeholder="+256 7XX XXX XXX"><small class="muted">Include your country code where possible, e.g. +256.</small>
+<label for="signupRole">Register as</label><select id="signupRole" required onchange="updateSignupSubmitLabel()"><option value="STUDENT">Learner</option><option value="TUTOR">Teacher</option></select>
+<label for="signupPassword">Password</label><input id="signupPassword" type="password" minlength="8" required autocomplete="new-password">
+<div class="signup-wizard-step" style="margin-top:12px"><strong>Approval and access</strong><p class="small muted" id="signupApprovalMessage">Your registration will be submitted for review. The Master Super Admin or your school administrator can approve your account. You can sign in once your account is approved and email requirements are met.</p><p class="small muted">Phone number is required. Institution is required; subjects or courses are optional.</p></div>
+<button class="btn success" id="signupSubmit" type="submit" style="width:100%;margin-top:15px">Submit learner registration</button>
+</div>
 <div id="signupWizardNav" style="display:flex;gap:8px;margin-top:14px"><button class="btn" id="signupPrev" type="button" disabled>Back</button><button class="btn primary" id="signupNext" type="button">Continue</button></div>
 </form>
 <p class="muted">Already registered? <span class="link" onclick="showAuth('login')">Sign in</span></p>
@@ -2082,11 +2091,22 @@ let signupWizardSchools=[];
 let signupWizardSelectedUnits=new Set();
 let signupWizardNature="";
 let signupWizardCatalog=[];
+function updateSignupSubmitLabel(){
+  const role=$("signupRole")?.value||"STUDENT";
+  const isTeacher=role==="TUTOR";
+  const button=$("signupSubmit");
+  const message=$("signupApprovalMessage");
+  if(button)button.textContent=isTeacher?"Submit teacher registration":"Submit learner registration";
+  if(message)message.textContent=isTeacher
+    ?"Your teacher registration will be submitted for review. The Master Super Admin or your school administrator can approve your account. You can sign in once approved and email requirements are met."
+    :"Your learner registration will be submitted for review. The Master Super Admin or your school administrator can approve your account. You can sign in once approved and email requirements are met.";
+}
 function signupWizardRender(){
   [1,2,3,4].forEach(n=>{const el=$("signupStep"+n);if(el)el.classList.toggle("hidden",n!==signupWizardStep);});
   $("signupPrev").disabled=signupWizardStep===1;
   $("signupNext").classList.toggle("hidden",signupWizardStep===4);
   document.querySelectorAll(".signup-step-pill").forEach(p=>p.classList.toggle("active",Number(p.dataset.step)===signupWizardStep));
+  updateSignupSubmitLabel();
 }
 function signupWizardGo(step){
   if(step===2&&!signupWizardNature)return toast("Choose an institution type first.","err");
@@ -2476,7 +2496,7 @@ async function signup(event){
     if(data.session){
       await completeSignIn(data.user);
     }else{
-      toast("Your registration request was accepted, but this does not confirm email delivery. Check your inbox and spam folder. An authorised administrator must approve your account before access.");
+      toast("Registration submitted. Check your inbox and spam folder for email confirmation. Your account remains pending until approved by the Master Super Admin or your school administrator.");
     }
 
   }catch(error){
