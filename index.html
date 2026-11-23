@@ -6443,6 +6443,26 @@ async function saveMasterAccountEdit(event){
   }catch(err){console.error("Master account edit failed",err);toast("Unable to save account details.","err");}
   finally{if(button){button.disabled=false;button.textContent="Save account details";}}
 }
+async function masterAdminSetAccountStatus(userId,currentStatus){
+  if(state.profile?.platform_role!=="MASTER_SUPER_ADMIN"){toast("Master Super Admin access required.","err");return;}
+  const next=String(currentStatus||"").toUpperCase()==="DISABLED"?"ACTIVE":"DISABLED";
+  if(!confirm("Are you sure you want to "+(next==="DISABLED"?"disable/suspend":"enable")+" this account?"))return;
+  try{
+    const {data,error}=await sb.functions.invoke("master-account-admin",{body:{action:"set_status",user_id:userId,status:next}});
+    if(error||!data?.success){toast("Status update failed: "+(data?.error||error?.message||"Unknown error"),"err");return;}
+    toast("Account is now "+next+".","ok");await openUserManagementModal();
+  }catch(err){console.error(err);toast("Unable to update account status.","err");}
+}
+async function masterAdminDeleteAccount(userId,displayName){
+  if(state.profile?.platform_role!=="MASTER_SUPER_ADMIN"){toast("Master Super Admin access required.","err");return;}
+  const confirmation=prompt("Permanent deletion cannot be undone. Type DELETE to confirm account removal for: "+displayName);
+  if(confirmation!=="DELETE")return;
+  try{
+    const {data,error}=await sb.functions.invoke("master-account-admin",{body:{action:"delete_account",user_id:userId}});
+    if(error||!data?.success){toast("Deletion failed: "+(data?.error||error?.message||"Unknown error"),"err");return;}
+    toast("Account permanently deleted.","ok");await openUserManagementModal();
+  }catch(err){console.error(err);toast("Unable to delete account.","err");}
+}
 async function openUserManagementModal(){
 
   if(!canManageUsers()){
@@ -6672,6 +6692,8 @@ async function openUserManagementModal(){
 
                         ${state.profile?.platform_role === "MASTER_SUPER_ADMIN" ? `
                           <button type="button" class="btn warn" onclick="openMasterAccountEditor(${JSON.stringify(p.id)})">Edit School / Email / Phone</button>
+                          <button type="button" class="btn ${status === "DISABLED" ? "success" : "danger"}" onclick="masterAdminSetAccountStatus(${JSON.stringify(p.id)},${JSON.stringify(status)})">${status === "DISABLED" ? "Enable Account" : "Suspend / Disable"}</button>
+                          <button type="button" class="btn danger" onclick="masterAdminDeleteAccount(${JSON.stringify(p.id)},${JSON.stringify(p.name||email)})">Permanently Delete</button>
                         ` : ""}
 
                         ${
