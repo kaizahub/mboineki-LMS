@@ -6400,9 +6400,9 @@ async function openMasterAccountEditor(userId){
   const profile=profileResult.data,schools=schoolsResult.data||[];
   if(profileResult.error||!profile){toast("Could not load selected account: "+(profileResult.error?.message||"Account not found"),"err");return;}
   if(schoolsResult.error){toast("Could not load schools: "+schoolsResult.error.message,"err");return;}
-  const activeSchools=schools.filter(s=>String(s.status||"").toUpperCase()==="ACTIVE");
+  const activeSchools=schools.filter(s=>String(s.status||"").toUpperCase()==="ACTIVE"||s.id===profile.school_id);
   const currentSchool=activeSchools.find(s=>s.id===profile.school_id);
-  const options='<option value="">No existing school assignment</option>'+activeSchools.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===profile.school_id?' selected':'')+'>'+esc(s.name)+'</option>').join("");
+  const options='<option value="">No existing school assignment</option>'+activeSchools.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===profile.school_id?' selected':'')+'>'+esc(s.name+(String(s.status||"").toUpperCase()==="ACTIVE"?"":" (inactive — current assignment)"))+'</option>').join("");
   openModalContent(`
     <h2>✏️ Edit Account Details</h2>
     <p class="muted">Master Super Admin only. This edits the account email, phone number and institution assignment without changing roles, permissions or account status.</p>
