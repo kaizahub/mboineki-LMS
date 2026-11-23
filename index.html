@@ -907,9 +907,9 @@ Resend email confirmation
 <form id="signupForm" onsubmit="signup(event)">
 <div id="signupWizardSteps" style="display:flex;gap:7px;flex-wrap:wrap;margin:12px 0"><span class="signup-step-pill" data-step="1">1 · Institution type</span><span class="signup-step-pill" data-step="2">2 · Institution</span><span class="signup-step-pill" data-step="3">3 · Subjects / courses</span><span class="signup-step-pill" data-step="4">4 · Account details</span></div>
 <div id="signupStep1" class="signup-wizard-step"><h3>Step 1 · Choose institution type</h3><p class="muted small">Select your education level to show relevant institutions and subjects.</p><div id="signupNatureCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px"></div><input id="signupNature" type="hidden" required></div>
-<div id="signupStep2" class="signup-wizard-step hidden"><h3>Step 2 · Enter institution</h3><label for="signupSchool">School / Institution name (optional)</label><input id="signupSchool" type="text" maxlength="180" placeholder="Type your full school or institution name"></div>
+<div id="signupStep2" class="signup-wizard-step hidden"><h3>Step 2 · Enter institution</h3><label for="signupSchool">School / Institution name (required)</label><input id="signupSchool" type="text" maxlength="180" placeholder="Enter your full school or institution name" required></div>
 <div id="signupStep3" class="signup-wizard-step hidden"><h3>Step 3 · Choose subjects or courses (optional)</h3><p class="muted small">Subjects and courses are automatically matched to the institution type. Select any now, or skip this step and an administrator can add them later.</p><div id="signupAcademicCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px"></div><p id="signupAcademicSummary" class="muted small">0 selected</p><input id="signupAcademicSelection" type="hidden"></div>
-<div id="signupStep4" class="signup-wizard-step hidden"><h3>Step 4 · Your account details</h3><label>Full name</label><input id="signupName" required autocomplete="name"><label>Email</label><input id="signupEmail" type="email" required autocomplete="email"><label>Account type</label><select id="signupRole" required><option value="STUDENT">Learner</option><option value="TUTOR">Teacher</option></select><label>Password</label><input id="signupPassword" type="password" minlength="8" required autocomplete="new-password"><p class="small muted">Learners and teachers may self-register. Accounts remain pending until approved by an authorised administrator. School and subjects are optional.</p><button class="btn success" id="signupSubmit" type="submit" style="width:100%;margin-top:15px">Create learner account</button></div>
+<div id="signupStep4" class="signup-wizard-step hidden"><h3>Step 4 · Your account details</h3><label>Full name</label><input id="signupName" required autocomplete="name"><label>Email</label><input id="signupEmail" type="email" required autocomplete="email"><label>Account type</label><select id="signupRole" required><option value="STUDENT">Learner</option><option value="TUTOR">Teacher</option></select><label>Password</label><input id="signupPassword" type="password" minlength="8" required autocomplete="new-password"><p class="small muted">Learners and teachers may self-register. Accounts remain pending until approved by an authorised administrator. School is required; subjects are optional.</p><button class="btn success" id="signupSubmit" type="submit" style="width:100%;margin-top:15px">Create learner account</button></div>
 <div id="signupWizardNav" style="display:flex;gap:8px;margin-top:14px"><button class="btn" id="signupPrev" type="button" disabled>Back</button><button class="btn primary" id="signupNext" type="button">Continue</button></div>
 </form>
 <p class="muted">Already registered? <span class="link" onclick="showAuth('login')">Sign in</span></p>
@@ -2380,8 +2380,8 @@ async function signup(event){
   const requestedRole = $("signupRole")?.value || "STUDENT";
   const selectedAcademicUnits=[...signupWizardSelectedUnits];
 
-  if(name.length < 2 || !signupWizardNature || !["STUDENT","TUTOR"].includes(requestedRole)){
-    toast("Enter your full name, choose an institution type, and choose Learner or Teacher.", "err");
+  if(name.length < 2 || !schoolName || schoolName.length < 2 || !signupWizardNature || !["STUDENT","TUTOR"].includes(requestedRole)){
+    toast("Enter your full name and school/institution, choose an institution type, and choose Learner or Teacher.", "err");
     return;
   }
 
@@ -2418,7 +2418,7 @@ async function signup(event){
       console.error("Learner account registration failed:",error);
       const message = String(error.message || "").toLowerCase();
       if(message.includes("database error saving new user") || message.includes("database error")){
-        toast("Supabase could not finish creating the learner account. The registration was not completed. Please contact the LMS administrator so the account-creation database trigger can be checked.", "err");
+        toast("Account creation failed in the Supabase database trigger: " + (error.message || "unknown database error") + ". Registration was not completed. Please contact the LMS administrator and share this error.", "err");
       }else if(error.status === 429){
         toast("Too many registration or email attempts. Wait a few minutes and try again.", "err");
       }else{
