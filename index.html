@@ -2414,7 +2414,7 @@ async function signup(event){
   const originalButtonText = submitButton?.textContent || "";
 
   if(state.config.allowSignups === false){
-    toast("New learner registrations are currently disabled by the Master Super Admin.", "err");
+    toast("New " + (String($("signupRole")?.value || "STUDENT").toUpperCase() === "TUTOR" ? "teacher" : "learner") + " registrations are currently disabled by the Master Super Admin.", "err");
     return;
   }
 
@@ -2462,7 +2462,7 @@ async function signup(event){
     });
 
     if(error){
-      console.error("Learner account registration failed:",error);
+      console.error("Account registration failed:",error);
       const message = String(error.message || "").toLowerCase();
       if(message.includes("database error saving new user") || message.includes("database error")){
         toast("Account creation failed in the Supabase database trigger: " + (error.message || "unknown database error") + ". Registration was not completed. Please contact the LMS administrator and share this error.", "err");
@@ -2475,7 +2475,7 @@ async function signup(event){
     }
 
     if(!data?.user){
-      toast("Supabase did not confirm that a learner account was created. Please try again or contact the LMS administrator.", "err");
+      toast("Supabase did not confirm that your account was created. Please try again or contact the LMS administrator.", "err");
       return;
     }
 
