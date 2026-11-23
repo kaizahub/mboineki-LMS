@@ -118,9 +118,10 @@ Deno.serve(async (req: Request) => {
     const { data: school, error: schoolError } = await admin.from("schools")
       .select("id,name,status").eq("id", schoolId).maybeSingle();
     if (schoolError || !school || school.status !== "ACTIVE") return json({ error: "Choose an active institution." }, 400);
-    const { error: updateError } = await admin.from("profiles")
-      .update({ school_id: school.id }).eq("id", targetId).is("school_id", null).eq("status", "PENDING");
+    const { data: assigned, error: updateError } = await admin.from("profiles")
+      .update({ school_id: school.id }).eq("id", targetId).is("school_id", null).eq("status", "PENDING").select("id").maybeSingle();
     if (updateError) return json({ error: updateError.message }, 400);
+    if (!assigned) return json({ error: "This registration has changed. Refresh the account list and try again." }, 409);
     await audit(school.id, "registration.school_assigned", targetId, { email: target.email, school_name: school.name });
     return json({ success: true, message: "Institution assigned. The registration is ready for approval.", school_id: school.id });
   }
