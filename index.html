@@ -6759,7 +6759,16 @@ async function updateUserRole(
 
     return;
 
+  }  if(state.profile?.platform_role==="MASTER_SUPER_ADMIN"){
+    const safeRole=["STUDENT","STUDENT_FREE","TUTOR","ADMIN"].includes(String(newRole).toUpperCase())?String(newRole).toUpperCase():"STUDENT";
+    try{
+      const {data,error}=await sb.functions.invoke("master-account-admin",{body:{action:"set_role",user_id:userId,role:safeRole}});
+      if(error||!data?.success){toast("Role update failed: "+(data?.error||error?.message||"Unknown error"),"err");return;}
+      toast("Account role updated to "+safeRole+".");await openUserManagementModal();return;
+    }catch(err){console.error(err);toast("Unable to update account role.","err");return;}
   }
+
+
 
 
   if(
