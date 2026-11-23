@@ -420,7 +420,8 @@ Deno.serve(async (req: Request) => {
         return json({ error: "You may delete only learner accounts in your own school when learner-management permission has been granted." }, 403);
       }
     }
-    await audit(target.school_id, "account.deleted", targetId, { email: target.email, role: target.role });
+    // Do not retain the deleted auth/profile ID in the audit target FK. Keep identity in details instead.
+    await audit(target.school_id, "account.deleted", null, { deleted_user_id: targetId, email: target.email, role: target.role });
     const { error: deleteError } = await admin.auth.admin.deleteUser(targetId);
     if (deleteError) return json({ error: "The account could not be deleted: " + deleteError.message }, 400);
     return json({ success: true, deleted_user_id: targetId });
