@@ -103,6 +103,28 @@ Deno.serve(async (req: Request) => {
     return json({ accounts: data || [] });
   }
 
+  if (action === "assign_pending_user_school") {
+    if (!isMaster) return json({ error: "Only the Master Super Admin may assign institutions to pending registrations." }, 403);
+    const targetId = String(body.user_id || "").trim();
+    const schoolId = String(body.school_id || "").trim();
+    if (!targetId || !schoolId) return json({ error: "Select a pending account and an active institution." }, 400);
+    const { data: target, error: targetError } = await admin.from("profiles")
+      .select("id,name,email,role,platform_role,school_id,status")
+      .eq("id", targetId).maybeSingle();
+    if (targetError || !target) return json({ error: "The selected account was not found." }, 404);
+    if (target.platform_role === "MASTER_SUPER_ADMIN") return json({ error: "The Master Super Admin account cannot be reassigned." }, 403);
+    if (String(target.status || "").toUpperCase() !== "PENDING") return json({ error: "Institution assignment is only available for accounts awaiting approval." }, 400);
+    if (target.school_id) return json({ error: "This account is already assigned to an institution." }, 409);
+    const { data: school, error: schoolError } = await admin.from("schools")
+      .select("id,name,status").eq("id", schoolId).maybeSingle();
+    if (schoolError || !school || school.status !== "ACTIVE") return json({ error: "Choose an active institution." }, 400);
+    const { error: updateError } = await admin.from("profiles")
+      .update({ school_id: school.id }).eq("id", targetId).is("school_id", null).eq("status", "PENDING");
+    if (updateError) return json({ error: updateError.message }, 400);
+    await audit(school.id, "registration.school_assigned", targetId, { email: target.email, school_name: school.name });
+    return json({ success: true, message: "Institution assigned. The registration is ready for approval.", school_id: school.id });
+  }
+
   if (action === "set_platform_account_role") {
     if (!isMaster) return json({ error: "Only the Master Super Admin may change platform account roles." }, 403);
     const targetId = String(body.user_id || "").trim();
