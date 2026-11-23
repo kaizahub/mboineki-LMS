@@ -6638,33 +6638,9 @@ async function openUserManagementModal(){
                           </option>
 
                         </select>
-
-
-                        <button
-                          type="button"
-                          class="btn ${
-                            status === "DISABLED"
-                              ? "success"
-                              : "danger"
-                          }"
-                          ${
-                            isMaster
-                              ? "disabled"
-                              : ""
-                          }
-                          onclick="
-                            toggleUserStatus(
-                              ${JSON.stringify(p.id)},
-                              ${JSON.stringify(status)}
-                            )
-                          "
-                        >
-                          ${
-                            status === "DISABLED"
-                              ? "Enable Account"
-                              : "Disable Account"
-                          }
-                        </button>
+                        ${state.profile?.platform_role !== "MASTER_SUPER_ADMIN" ? `
+                          <button type="button" class="btn ${status === "DISABLED" ? "success" : "danger"}" onclick="toggleUserStatus(${JSON.stringify(p.id)},${JSON.stringify(status)})">${status === "DISABLED" ? "Enable Account" : "Disable Account"}</button>
+                        ` : ""}
 
 
                         <button
