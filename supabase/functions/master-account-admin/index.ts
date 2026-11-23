@@ -79,16 +79,17 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action !== "update_account") return json({ error: "Unsupported action." }, 400);
+  const name = String(body.name || "").trim().slice(0, 160);
   const email = String(body.email || "").trim().toLowerCase();
   const phone = String(body.phone || "").trim();
   const institutionName = String(body.institution_name || "").trim().slice(0, 180);
   const schoolId = body.school_id === null || body.school_id === "" ? null : String(body.school_id).trim();
 
-  if (!targetId || !/^\S+@\S+\.\S+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
-  if (phone.length < 7 || phone.length > 30 || !/^[+0-9() .-]+$/.test(phone) || phone.replace(/\D/g, "").length < 7) {
-    return json({ error: "Enter a valid phone number containing at least 7 digits." }, 400);
+  if (!targetId || name.length < 2) return json({ error: "Enter the account full name." }, 400);
+  if (!/^\S+@\S+\.\S+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
+  if (phone && (phone.length > 30 || !/^[+0-9() .-]+$/.test(phone) || phone.replace(/\D/g, "").length < 7)) {
+    return json({ error: "Enter a valid phone number or leave it blank." }, 400);
   }
-  if (!institutionName && !schoolId) return json({ error: "Enter an institution or assign an existing school." }, 400);
 
   const { data: target, error: targetError } = await admin.from("profiles")
     .select("id,email,name,platform_role,school_id,institution_name,phone")
@@ -116,9 +117,9 @@ Deno.serve(async (req: Request) => {
   }
 
   const { data: updated, error: profileUpdateError } = await admin.from("profiles")
-    .update({ email, phone, institution_name: resolvedInstitution, school_id: schoolId })
+    .update({ name, email, phone: phone || null, institution_name: resolvedInstitution || null, school_id: schoolId })
     .eq("id", targetId)
-    .select("id,email,phone,institution_name,school_id")
+    .select("id,name,email,phone,institution_name,school_id")
     .maybeSingle();
 
   if (profileUpdateError || !updated) {
@@ -134,7 +135,7 @@ Deno.serve(async (req: Request) => {
       school_id: schoolId, actor_id: actorId, action: "master.account.contact_updated",
       target_id: targetId,
       details: {
-        previous_email: oldEmail, email, previous_phone: target.phone || null, phone,
+        previous_name: target.name || null, name, previous_email: oldEmail, email, previous_phone: target.phone || null, phone,
         previous_institution: target.institution_name || null, institution_name: resolvedInstitution,
         previous_school_id: target.school_id || null, school_id: schoolId
       }
