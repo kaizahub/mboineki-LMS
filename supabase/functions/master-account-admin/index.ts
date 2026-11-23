@@ -42,9 +42,43 @@ Deno.serve(async (req: Request) => {
 
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json({ error: "Request body must be valid JSON." }, 400); }
-  if (String(body.action || "") !== "update_account") return json({ error: "Unsupported action." }, 400);
-
+  const action = String(body.action || "").trim();
   const targetId = String(body.user_id || "").trim();
+  if (!targetId) return json({ error: "A target account ID is required." }, 400);
+
+  const { data: targetBasics, error: basicsError } = await admin.from("profiles")
+    .select("id,email,name,platform_role,status,role")
+    .eq("id", targetId).maybeSingle();
+  if (basicsError || !targetBasics) return json({ error: "The selected account was not found." }, 404);
+  const targetIsMaster = targetBasics.platform_role === "MASTER_SUPER_ADMIN";
+  if (targetIsMaster && targetId !== actorId) return json({ error: "Other Master Super Admin accounts are protected." }, 403);
+  if (targetId === actorId && ["delete_account","set_status","set_role"].includes(action)) {
+    return json({ error: "For safety, the Master Super Admin cannot delete, disable, or change their own role." }, 403);
+  }
+
+  if (action === "set_status") {
+    const status = String(body.status || "").toUpperCase();
+    if (!["ACTIVE","DISABLED"].includes(status)) return json({ error: "Choose ACTIVE or DISABLED." }, 400);
+    const { error } = await admin.from("profiles").update({ status }).eq("id",targetId);
+    if (error) return json({ error: "Account status update failed: " + error.message }, 400);
+    return json({ success:true, status });
+  }
+
+  if (action === "set_role") {
+    const role = String(body.role || "").toUpperCase();
+    if (!["ADMIN","TUTOR","STUDENT","STUDENT_FREE"].includes(role)) return json({ error: "Invalid account role." }, 400);
+    const { error } = await admin.from("profiles").update({ role }).eq("id",targetId);
+    if (error) return json({ error: "Account role update failed: " + error.message }, 400);
+    return json({ success:true, role });
+  }
+
+  if (action === "delete_account") {
+    const { error } = await admin.auth.admin.deleteUser(targetId);
+    if (error) return json({ error: "Auth account deletion failed: " + error.message }, 400);
+    return json({ success:true, deleted:true });
+  }
+
+  if (action !== "update_account") return json({ error: "Unsupported action." }, 400);
   const email = String(body.email || "").trim().toLowerCase();
   const phone = String(body.phone || "").trim();
   const institutionName = String(body.institution_name || "").trim().slice(0, 180);
