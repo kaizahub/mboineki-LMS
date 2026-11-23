@@ -909,7 +909,7 @@ Resend email confirmation
 <div id="signupStep1" class="signup-wizard-step"><h3>Step 1 · Choose institution type</h3><p class="muted small">Select your education level to show relevant institutions and subjects.</p><div id="signupNatureCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px"></div><input id="signupNature" type="hidden" required></div>
 <div id="signupStep2" class="signup-wizard-step hidden"><h3>Step 2 · Enter institution</h3><label for="signupSchool">School / Institution name (required)</label><input id="signupSchool" type="text" maxlength="180" placeholder="Enter your full school or institution name" required></div>
 <div id="signupStep3" class="signup-wizard-step hidden"><h3>Step 3 · Choose subjects or courses (optional)</h3><p class="muted small">Subjects and courses are automatically matched to the institution type. Select any now, or skip this step and an administrator can add them later.</p><div id="signupAcademicCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px"></div><p id="signupAcademicSummary" class="muted small">0 selected</p><input id="signupAcademicSelection" type="hidden"></div>
-<div id="signupStep4" class="signup-wizard-step hidden"><h3>Step 4 · Your account details</h3><label>Full name</label><input id="signupName" required autocomplete="name"><label>Email</label><input id="signupEmail" type="email" required autocomplete="email"><label>Account type</label><select id="signupRole" required><option value="STUDENT">Learner</option><option value="TUTOR">Teacher</option></select><label>Password</label><input id="signupPassword" type="password" minlength="8" required autocomplete="new-password"><p class="small muted">Learners and teachers may self-register. Accounts remain pending until approved by an authorised administrator. School is required; subjects are optional.</p><button class="btn success" id="signupSubmit" type="submit" style="width:100%;margin-top:15px">Create learner account</button></div>
+<div id="signupStep4" class="signup-wizard-step hidden"><h3>Step 4 · Your account details</h3><label>Full name</label><input id="signupName" required autocomplete="name"><label>Email</label><input id="signupEmail" type="email" required autocomplete="email"><label>Phone number (required)</label><input id="signupPhone" type="tel" required minlength="7" maxlength="30" autocomplete="tel" placeholder="+256 7XX XXX XXX"><label>Account type</label><select id="signupRole" required><option value="STUDENT">Learner</option><option value="TUTOR">Teacher</option></select><label>Password</label><input id="signupPassword" type="password" minlength="8" required autocomplete="new-password"><p class="small muted">Learners and teachers may self-register. Phone number is required. Accounts remain pending until approved by an authorised administrator. School is required; subjects are optional.</p><button class="btn success" id="signupSubmit" type="submit" style="width:100%;margin-top:15px">Create learner account</button></div>
 <div id="signupWizardNav" style="display:flex;gap:8px;margin-top:14px"><button class="btn" id="signupPrev" type="button" disabled>Back</button><button class="btn primary" id="signupNext" type="button">Continue</button></div>
 </form>
 <p class="muted">Already registered? <span class="link" onclick="showAuth('login')">Sign in</span></p>
@@ -2375,13 +2375,14 @@ async function signup(event){
 
   const name = $("signupName").value.trim();
   const email = $("signupEmail").value.trim().toLowerCase();
+  const phone = $("signupPhone").value.trim();
   const password = $("signupPassword").value;
   const schoolName = $("signupSchool")?.value.trim() || "";
   const requestedRole = $("signupRole")?.value || "STUDENT";
   const selectedAcademicUnits=[...signupWizardSelectedUnits];
 
-  if(name.length < 2 || !schoolName || schoolName.length < 2 || !signupWizardNature || !["STUDENT","TUTOR"].includes(requestedRole)){
-    toast("Enter your full name and school/institution, choose an institution type, and choose Learner or Teacher.", "err");
+  if(name.length < 2 || !schoolName || schoolName.length < 2 || phone.length < 7 || phone.length > 30 || !/^[+0-9() .-]+$/.test(phone) || phone.replace(/\D/g,"").length < 7 || !signupWizardNature || !["STUDENT","TUTOR"].includes(requestedRole)){
+    toast("Enter your full name, institution and valid phone number, choose an institution type, and choose Learner or Teacher.", "err");
     return;
   }
 
@@ -2403,6 +2404,7 @@ async function signup(event){
         data:{
           name,
           role:requestedRole,
+          phone,
           school_id:null,
           institution_name:schoolName,
           registration_source:"self",
@@ -6386,6 +6388,61 @@ async function reviewInstitutionRequest(requestId,decision){
   toast("Institution request "+String(data?.status||decision).toLowerCase()+".","ok");
   await openInstitutionRequestsModal();
 }
+async function openMasterAccountEditor(userId){
+  if(state.profile?.platform_role !== "MASTER_SUPER_ADMIN"){
+    toast("Only the Master Super Admin can edit account contact details.","err");
+    return;
+  }
+  const [profileResult,schoolsResult]=await Promise.all([
+    sb.from("profiles").select("id,name,email,phone,institution_name,school_id,platform_role").eq("id",userId).maybeSingle(),
+    sb.from("schools").select("id,name,status").order("name")
+  ]);
+  const profile=profileResult.data,schools=schoolsResult.data||[];
+  if(profileResult.error||!profile){toast("Could not load selected account: "+(profileResult.error?.message||"Account not found"),"err");return;}
+  if(schoolsResult.error){toast("Could not load schools: "+schoolsResult.error.message,"err");return;}
+  const activeSchools=schools.filter(s=>String(s.status||"").toUpperCase()==="ACTIVE"||s.id===profile.school_id);
+  const currentSchool=activeSchools.find(s=>s.id===profile.school_id);
+  const options='<option value="">No existing school assignment</option>'+activeSchools.map(s=>'<option value="'+esc(s.id)+'"'+(s.id===profile.school_id?' selected':'')+'>'+esc(s.name+(String(s.status||"").toUpperCase()==="ACTIVE"?"":" (inactive — current assignment)"))+'</option>').join("");
+  openModalContent(`
+    <h2>✏️ Edit Account Details</h2>
+    <p class="muted">Master Super Admin only. This edits the account email, phone number and institution assignment without changing roles, permissions or account status.</p>
+    <form id="masterAccountEditForm" onsubmit="saveMasterAccountEdit(event)">
+      <input type="hidden" id="masterEditUserId" value="${esc(profile.id)}">
+      <label>Account holder</label><input value="${esc(profile.name||"")}" disabled>
+      <label>Email address</label><input id="masterEditEmail" type="email" required value="${esc(profile.email||"")}">
+      <label>Phone number (required)</label><input id="masterEditPhone" type="tel" required minlength="7" maxlength="30" value="${esc(profile.phone||"")}" placeholder="+256 7XX XXX XXX">
+      <label>Existing school assignment (optional)</label><select id="masterEditSchool" onchange="masterEditSchoolChanged()">${options}</select>
+      <label>Institution name</label><input id="masterEditInstitution" maxlength="180" required value="${esc(currentSchool?.name||profile.institution_name||"")}" placeholder="School or institution name">
+      <p class="small muted">Selecting an active school fills its official name. Leave the assignment empty to use a custom institution name.</p>
+      <div class="row wrap" style="margin-top:14px"><button class="btn success" type="submit">Save account details</button><button class="btn" type="button" onclick="openUserManagementModal()">Cancel</button></div>
+    </form>
+  `);
+}
+function masterEditSchoolChanged(){
+  const select=$("masterEditSchool"),field=$("masterEditInstitution");
+  if(!select||!field||!select.value)return;
+  field.value=select.options[select.selectedIndex]?.textContent||field.value;
+}
+async function saveMasterAccountEdit(event){
+  event.preventDefault();
+  if(state.profile?.platform_role!=="MASTER_SUPER_ADMIN"){toast("Master Super Admin access required.","err");return;}
+  const userId=$("masterEditUserId").value;
+  const email=$("masterEditEmail").value.trim().toLowerCase();
+  const phone=$("masterEditPhone").value.trim();
+  const schoolId=$("masterEditSchool").value||null;
+  const institutionName=$("masterEditInstitution").value.trim();
+  if(phone.length<7||phone.length>30||!/^[+0-9() .-]+$/.test(phone)||phone.replace(/\D/g,"").length<7){toast("Enter a valid phone number with at least 7 digits.","err");return;}
+  if(!email||!institutionName){toast("Email and institution are required.","err");return;}
+  const button=$("masterAccountEditForm")?.querySelector('button[type="submit"]');
+  if(button){button.disabled=true;button.textContent="Saving…";}
+  try{
+    const {data,error}=await sb.functions.invoke("master-account-admin",{body:{action:"update_account",user_id:userId,email,phone,institution_name:institutionName,school_id:schoolId}});
+    if(error||!data?.success){toast("Account update failed: "+(data?.error||error?.message||"Unknown error"),"err");return;}
+    toast("Account email, phone and institution updated.","ok");
+    await openUserManagementModal();
+  }catch(err){console.error("Master account edit failed",err);toast("Unable to save account details.","err");}
+  finally{if(button){button.disabled=false;button.textContent="Save account details";}}
+}
 async function openUserManagementModal(){
 
   if(!canManageUsers()){
@@ -6613,6 +6670,9 @@ async function openUserManagementModal(){
                           Grant Lesson
                         </button>
 
+                        ${state.profile?.platform_role === "MASTER_SUPER_ADMIN" ? `
+                          <button type="button" class="btn warn" onclick="openMasterAccountEditor(${JSON.stringify(p.id)})">Edit School / Email / Phone</button>
+                        ` : ""}
 
                         ${
                           ![
