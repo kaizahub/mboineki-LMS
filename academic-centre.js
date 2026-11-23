@@ -58,7 +58,8 @@
       #modalBox #academicCentreModalArea .ac-muted,#modalBox #academicCentreModalArea label{color:#444!important}
       #modalBox #academicCentreModalArea button{background:#eee!important;color:#222!important;border:1px solid #ccc!important}
       #modalBox #academicCentreModalArea button:hover{background:#e5e5e5!important}
-      .ac-wrap,.ac-wrap *{box-sizing:border-box;min-width:0}\n      .ac-wrap{display:grid;grid-template-columns:minmax(0,1fr);width:100%;max-width:100%;gap:14px;color:var(--text,#202020)}
+      .ac-wrap,.ac-wrap *{box-sizing:border-box;min-width:0}
+      .ac-wrap{display:grid;grid-template-columns:minmax(0,1fr);width:100%;max-width:100%;gap:14px;color:var(--text,#202020)}
       .ac-hero{padding:20px;border-radius:15px;background:var(--surface2,#f1f1f1);border:1px solid var(--line,#dddddd);color:var(--text,#202020)}
       .ac-hero h2{margin:0 0 6px;color:var(--text,#202020)}.ac-hero p{margin:0;color:var(--text,#404040);line-height:1.5}
       .ac-tabs{display:flex;gap:7px;flex-wrap:wrap}.ac-tabs button{border:1px solid var(--line,#263750);border-radius:8px;padding:8px 11px;background:var(--surface2,#17243a);color:var(--text,#fff)}
