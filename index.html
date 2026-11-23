@@ -3594,45 +3594,34 @@ async function saveLessonStructure(lessonId,structure){
 }
 
 
-function promptContentNodeDetails(
-  type,
-  existing={}
-){
-  const title =
-    prompt(
-      type === "topic"
-        ? "Topic title:"
-        : type === "subtopic"
-          ? "Subtopic title:"
-          : "Content title:",
-      existing.title || ""
-    );
-
-  if(!title?.trim()){
-    return null;
-  }
-
-  const content =
-    prompt(
-      type === "content"
-        ? "Content / learning material:"
-        : "Description / introductory material (optional):",
-      existing.content || ""
-    );
-
-  const videoUrl =
-    type === "content"
-      ? prompt(
-          "YouTube URL (optional):",
-          existing.videoUrl || ""
-        )
-      : existing.videoUrl || "";
-
-  return {
-    title:title.trim(),
-    content:String(content ?? ""),
-    videoUrl:String(videoUrl ?? "").trim()
-  };
+let pendingContentDetailsResolver=null;
+function promptContentNodeDetails(type,existing={}){
+  return new Promise(resolve=>{
+    pendingContentDetailsResolver=resolve;
+    const titleLabel=type==="topic"?"Topic title":type==="subtopic"?"Subtopic title":"Content title";
+    const contentLabel=type==="content"?"Content / learning material":"Description / introductory material";
+    openModalContent(`
+      <h2>${type==="topic"?"📚 Add Topic":type==="subtopic"?"📑 Add Subtopic":"📄 Add Content"}</h2>
+      <form id="contentNodeDetailsForm" onsubmit="saveContentNodeDetails(event)">
+        <label>${titleLabel}</label><input id="contentNodeTitle" required maxlength="180" value="${esc(existing.title||"")}" placeholder="Enter a clear title">
+        <label>${contentLabel}</label><textarea id="contentNodeText" rows="8" style="width:100%;min-height:180px;resize:vertical" placeholder="Write the description or learning material here.">${esc(existing.content||"")}</textarea>
+        ${type==="content"?`<label>YouTube video URL (optional)</label><input id="contentNodeVideo" type="url" value="${esc(existing.videoUrl||"")}" placeholder="https://www.youtube.com/watch?v=...">`: ""}
+        <div class="row wrap" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn" onclick="cancelContentNodeDetails()">Cancel</button><button type="submit" class="btn primary">Save ${type==="topic"?"Topic":type==="subtopic"?"Subtopic":"Content"}</button></div>
+      </form>
+    `);
+  });
+}
+function saveContentNodeDetails(event){
+  event.preventDefault();
+  const title=$("contentNodeTitle")?.value.trim()||"";
+  if(!title){toast("A title is required.","err");return;}
+  const details={title,content:$("contentNodeText")?.value||"",videoUrl:$("contentNodeVideo")?.value.trim()||""};
+  if(pendingContentDetailsResolver){pendingContentDetailsResolver(details);pendingContentDetailsResolver=null;}
+  closeModal();
+}
+function cancelContentNodeDetails(){
+  if(pendingContentDetailsResolver){pendingContentDetailsResolver(null);pendingContentDetailsResolver=null;}
+  closeModal();
 }
 
 async function addTopic(lessonId){
@@ -3653,7 +3642,7 @@ async function addTopic(lessonId){
     return;
   }
 
-  const details =
+  const details = await
     promptContentNodeDetails(
       "topic"
     );
@@ -3738,7 +3727,7 @@ async function addSubtopic(
     return;
   }
 
-  const details =
+  const details = await
     promptContentNodeDetails(
       "subtopic"
     );
@@ -3799,7 +3788,7 @@ async function addContentNode(
       lesson
     );
 
-  const details =
+  const details = await
     promptContentNodeDetails(
       "content"
     );
@@ -3891,7 +3880,7 @@ async function editContentNode(
     return;
   }
 
-  const details =
+  const details = await
     promptContentNodeDetails(
       node.type,
       node
