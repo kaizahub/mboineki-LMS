@@ -380,6 +380,7 @@
             <span class="status ${status === "ACTIVE" ? "" : "disabled"}">${escHtml(status)}</span>
           </div>
           <div class="row wrap">
+            ${master() && status === "PENDING" && !profile.school_id ? `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><select id="pendingSchool_${escHtml(profile.id)}" aria-label="Assign institution to pending account"><option value="">Assign institution…</option>${availableSchools.map(s => `<option value="${escHtml(s.id)}">${escHtml(s.name)}</option>`).join("")}</select><button class="btn purple" type="button" onclick="tenantAssignPendingSchool('${escHtml(profile.id)}')">Assign institution</button></div>` : ""}
             ${(master() || (schoolAdmin() && can("manage_account_passwords"))) && profile.platform_role !== "MASTER_SUPER_ADMIN" ? `<button class="btn warn" type="button" data-user-id="${escHtml(profile.id)}" onclick="tenantSetTemporaryPassword(this.dataset.userId)">Set temporary password</button>` : ""}
             ${canToggle && status !== "ACTIVE" ? `<button class="btn success" type="button" onclick="tenantSetUserStatus('${escHtml(profile.id)}','ACTIVE')">${escHtml(activationLabel)}</button>` : ""}
             ${canToggle && status === "ACTIVE" ? `<button class="btn warn" type="button" onclick="tenantSetUserStatus('${escHtml(profile.id)}','SUSPENDED')">Suspend</button>
@@ -624,6 +625,20 @@
       toast("School profile updated.");
       await openTenantManagementPortal("overview");
     } catch (error) { toast(error.message || "Could not update school details.", "err"); }
+  };
+
+  window.tenantAssignPendingSchool = async (userId) => {
+    if (!master()) return toast("Only the Master Super Admin can assign institutions to pending registrations.", "err");
+    const select = document.getElementById("pendingSchool_" + userId);
+    const schoolId = select?.value || "";
+    if (!schoolId) return toast("Choose an active institution first.", "err");
+    const institutionName = select.options[select.selectedIndex]?.text || "the selected institution";
+    if (!window.confirm("Assign this pending registration to " + institutionName + "?")) return;
+    try {
+      await invokeTenant("assign_pending_user_school", { user_id: userId, school_id: schoolId });
+      toast("Institution assigned. You can now approve the account.");
+      await openTenantManagementPortal("users");
+    } catch (error) { toast(error.message || "Could not assign institution.", "err"); }
   };
 
   window.tenantSetUserStatus = async (userId, status) => {
