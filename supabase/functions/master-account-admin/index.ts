@@ -68,7 +68,7 @@ Deno.serve(async (req: Request) => {
   if (schoolId) {
     const { data: school, error: schoolError } = await admin.from("schools")
       .select("id,name,status").eq("id", schoolId).maybeSingle();
-    if (schoolError || !school || String(school.status || "").toUpperCase() !== "ACTIVE") {
+    if (schoolError || !school || (String(school.status || "").toUpperCase() !== "ACTIVE" && school.id !== target.school_id)) {
       return json({ error: "Select a valid active institution." }, 400);
     }
     resolvedInstitution = school.name;
