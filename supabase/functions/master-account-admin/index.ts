@@ -24,7 +24,7 @@ Deno.serve(async (req: Request) => {
   if (!token) return json({ error: "Sign in required." }, 401);
 
   const userClient = createClient(supabaseUrl, anonKey, {
-    global: { headers: { Authorization: \`Bearer \${token}\` } },
+    global: { headers: { Authorization: "Bearer " + token } },
     auth: { persistSession: false, autoRefreshToken: false }
   });
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
