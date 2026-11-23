@@ -97,7 +97,7 @@ Deno.serve(async (req: Request) => {
   if (action === "list_platform_accounts") {
     if (!isMaster) return json({ error: "Only the Master Super Admin may list platform accounts globally." }, 403);
     const { data, error } = await admin.from("profiles")
-      .select("id,name,email,role,platform_role,school_id,status,permissions")
+      .select("id,name,email,role,platform_role,school_id,status,permissions,phone,institution_name")
       .order("name").limit(1000);
     if (error) return json({ error: "Could not load accounts: " + error.message }, 400);
     return json({ accounts: data || [] });
