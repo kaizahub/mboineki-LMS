@@ -367,7 +367,7 @@
       const title=$("hubFileTitle").value.trim()||file.name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ");
       const publish=master()||has("publish_content");
       const saved=await sb().from("content_resources").insert({
-        school_id:scope==="global"?null:id,uploaded_by:user,uploaded_by_name:state().profile.name||null,uploaded_by_email:state().profile.email||null,space_id:spaceId,title,
+        school_id:scope==="global"?null:id,uploaded_by:user,uploaded_by_master:master(),uploaded_by_name:state().profile.name||null,uploaded_by_email:state().profile.email||null,space_id:spaceId,title,
         description:$("hubFileDescription").value.trim()||null,category:$("hubFileCategory").value||"GENERAL",
         education_level_id:classMeta.data?.level_id||null,class_id:selectedClassId,subject_id:subjectId,
         file_name:file.name,storage_path:path,mime_type:file.type||"application/octet-stream",
@@ -401,7 +401,7 @@
       if(classMeta.error)throw classMeta.error;
       const publish=master()||has("publish_content");
       const {error}=await sb().from("learning_space_links").insert({
-        school_id:scope==="global"?null:id,space_id:spaceId,created_by:state().profile.id,created_by_name:state().profile.name||null,created_by_email:state().profile.email||null,title:$("hubLinkTitle").value.trim(),
+        school_id:scope==="global"?null:id,space_id:spaceId,created_by:state().profile.id,created_by_master:master(),created_by_name:state().profile.name||null,created_by_email:state().profile.email||null,title:$("hubLinkTitle").value.trim(),
         description:$("hubLinkDescription").value.trim()||null,url,link_type:$("hubLinkType").value||"REFERENCE",
         education_level_id:classMeta.data?.level_id||null,class_id:selectedClassId,subject_id:subjectId,
         status:publish?"APPROVED":"PENDING"
