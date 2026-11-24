@@ -32,6 +32,21 @@ FROM public.profiles AS profile
 WHERE profile.id = resource.created_by
   AND (resource.created_by_name IS NULL OR resource.created_by_email IS NULL);
 
+-- Mark existing Master Super Admin uploads as protected from delegated school admins.
+UPDATE public.content_resources AS resource
+SET uploaded_by_master = true
+FROM public.profiles AS profile
+WHERE profile.id = resource.uploaded_by
+  AND profile.platform_role = 'MASTER_SUPER_ADMIN'
+  AND resource.uploaded_by_master IS DISTINCT FROM true;
+
+UPDATE public.learning_space_links AS resource
+SET created_by_master = true
+FROM public.profiles AS profile
+WHERE profile.id = resource.created_by
+  AND profile.platform_role = 'MASTER_SUPER_ADMIN'
+  AND resource.created_by_master IS DISTINCT FROM true;
+
 -- Keep existing upload dates. Where a legacy resource row has no timestamp,
 -- recover the original Storage object creation time when possible.
 ALTER TABLE public.content_resources
