@@ -908,7 +908,7 @@ Forgot password?
 </p>
 
 <p class="muted">
-<span class="link" onclick="resendSignupConfirmation()">
+<span id="resendConfirmationLink" class="link" role="button" tabindex="0" aria-label="Resend email confirmation" onclick="resendSignupConfirmation()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();resendSignupConfirmation();}">
 Resend email confirmation
 </span>
 </p>
@@ -2428,37 +2428,90 @@ async function login(event){
 }
 
 
+let confirmationResendInProgress = false;
+let confirmationResendCooldownUntil = 0;
+let confirmationResendCooldownTimer = null;
+
+function renderConfirmationResendCooldown(){
+  const link = $("resendConfirmationLink");
+  if(!link) return;
+  const remaining = Math.max(0, Math.ceil((confirmationResendCooldownUntil - Date.now()) / 1000));
+  if(remaining > 0){
+    link.textContent = "Resend email confirmation (" + remaining + "s)";
+    link.setAttribute("aria-disabled","true");
+    link.style.pointerEvents = "none";
+    link.style.opacity = ".6";
+  }else{
+    link.textContent = "Resend email confirmation";
+    link.removeAttribute("aria-disabled");
+    link.style.pointerEvents = "";
+    link.style.opacity = "";
+    if(confirmationResendCooldownTimer){
+      clearInterval(confirmationResendCooldownTimer);
+      confirmationResendCooldownTimer = null;
+    }
+  }
+}
+
 async function resendSignupConfirmation(){
+  if(confirmationResendInProgress) return;
 
-  const email = $("loginEmail").value.trim().toLowerCase();
-
+  const emailInput = $("loginEmail");
+  const email = String(emailInput?.value || "").trim().toLowerCase();
   if(!email){
     toast("Enter the email address you used to register first.", "err");
-    $("loginEmail").focus();
+    emailInput?.focus();
+    return;
+  }
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+    toast("Enter a valid email address, then request the confirmation email again.", "err");
+    emailInput?.focus();
     return;
   }
 
+  const remaining = Math.ceil((confirmationResendCooldownUntil - Date.now()) / 1000);
+  if(remaining > 0){
+    toast("Please wait " + remaining + " seconds before requesting another confirmation email.", "err");
+    return;
+  }
+
+  confirmationResendInProgress = true;
+  const link = $("resendConfirmationLink");
+  if(link){
+    link.textContent = "Requesting confirmation email…";
+    link.setAttribute("aria-disabled","true");
+    link.style.pointerEvents = "none";
+  }
+
   try{
-    const {error} = await sb.auth.resend({
+    const {data,error} = await sb.auth.resend({
       type:"signup",
       email,
-      options:{
-        emailRedirectTo:authRedirectUrl()
-      }
+      options:{ emailRedirectTo:authRedirectUrl() }
     });
 
     if(error){
       console.warn("Confirmation email resend response:",error);
-      toast("We could not send a confirmation email right now. Check the address, wait briefly, and try again. If the problem continues, contact the LMS administrator.", "err");
+      // Apply a short client-side pause after every provider response. Supabase
+      // remains the authoritative rate limiter and anti-abuse control.
+      confirmationResendCooldownUntil = Date.now() + 30000;
+      toast("The confirmation request could not be completed right now. Check the email address and try again after the short wait. If it continues, contact the LMS administrator.", "err");
       return;
     }
 
-    toast("If this address has a pending learner registration, Supabase accepted the confirmation request. Delivery is not guaranteed; check your inbox and spam folder.");
+    confirmationResendCooldownUntil = Date.now() + 60000;
+    toast("Your confirmation email request has been submitted. Check your inbox and spam folder. If the account is already confirmed or no matching pending registration exists, no new message may be sent.");
   }catch(error){
     console.error("Confirmation email resend failed:",error);
-    toast("The email service could not be reached. Please try again later.", "err");
+    confirmationResendCooldownUntil = Date.now() + 30000;
+    toast("The email service could not be reached. Please try again after the short wait.", "err");
+  }finally{
+    confirmationResendInProgress = false;
+    renderConfirmationResendCooldown();
+    if(confirmationResendCooldownUntil > Date.now() && !confirmationResendCooldownTimer){
+      confirmationResendCooldownTimer = setInterval(renderConfirmationResendCooldown,1000);
+    }
   }
-
 }
 
 
