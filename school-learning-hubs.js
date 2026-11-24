@@ -251,7 +251,7 @@
     else fileQuery=fileQuery.eq("space_id",spaceId);
     const linkQuery=sb().from("learning_space_links").select("id,school_id,created_by,created_by_master,title,description,url,link_type,status,subject_id,education_level_id,class_id,created_at,is_enabled,created_by_name,created_by_email").eq("space_id",spaceId);
     let scopedLinkQuery=space.data.school_id===null?linkQuery.or("school_id.eq."+id+",school_id.is.null"):linkQuery.eq("school_id",id);
-    const canSeeDisabled=master()||has("view_uploaded_resources")||has("edit_uploaded_resources")||has("toggle_uploaded_resources")||has("delete_uploaded_resources");
+    const canSeeDisabled=master()||has("manage_school_content")||has("view_uploaded_resources")||has("edit_uploaded_resources")||has("toggle_uploaded_resources")||has("delete_uploaded_resources");
     if(!canSeeDisabled){fileQuery=fileQuery.eq("is_enabled",true);scopedLinkQuery=scopedLinkQuery.eq("is_enabled",true);}
     const [files,links,subjectResult]=await Promise.all([
       fileQuery.order("title",{ascending:true}).limit(200),
@@ -414,7 +414,7 @@
 
   window.openLearningResource=async resourceId=>{
     try{
-      const r=await sb().from("content_resources").select("storage_path,file_name,mime_type,title").eq("id",resourceId).single();if(r.error)throw r.error;
+      let resourceQuery=sb().from("content_resources").select("storage_path,file_name,mime_type,title,is_enabled").eq("id",resourceId);if(!master()&&!has("view_uploaded_resources")&&!has("manage_school_content")&&!has("edit_uploaded_resources")&&!has("toggle_uploaded_resources")&&!has("delete_uploaded_resources"))resourceQuery=resourceQuery.eq("is_enabled",true);const r=await resourceQuery.single();if(r.error)throw r.error;
       const mime=r.data.mime_type||"";
       const [signed,downloadSigned]=await Promise.all([
         sb().storage.from("school-content").createSignedUrl(r.data.storage_path,600),
