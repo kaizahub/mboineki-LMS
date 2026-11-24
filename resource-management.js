@@ -39,7 +39,7 @@
     }
   }
   function root(options={}){return (options.global&&document.getElementById("gccContent"))||document.getElementById("modalBox")||document.getElementById("modal");}
-  function canView(){return master()||(schoolAdmin()&&["view_uploaded_resources","edit_uploaded_resources","toggle_uploaded_resources","delete_uploaded_resources"].some(has));}
+  function canView(){return master()||(schoolAdmin()&&["manage_school_content","view_uploaded_resources","edit_uploaded_resources","toggle_uploaded_resources","delete_uploaded_resources"].some(has));}
   function styles(){
     if(document.getElementById("uploadedResourceManagerStyles"))return;
     const style=document.createElement("style");style.id="uploadedResourceManagerStyles";
@@ -47,9 +47,9 @@
     document.head.appendChild(style);
   }
   function resourceCard(r){
-    const editable=master()||has("edit_uploaded_resources");
-    const toggle=master()||has("toggle_uploaded_resources");
-    const deletable=master()||has("delete_uploaded_resources");
+    const editable=master()||has("edit_uploaded_resources")||has("manage_school_content");
+    const toggle=master()||has("toggle_uploaded_resources")||has("manage_school_content");
+    const deletable=master()||has("delete_uploaded_resources")||has("manage_school_content");
     const active=r.is_enabled!==false;
     const type=r.resource_type==="FILE"?"Uploaded file":"Online resource";
     const location=r.school_id?esc(r.school_name||"School"):"Global — all schools";
