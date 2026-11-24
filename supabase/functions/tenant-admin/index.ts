@@ -22,7 +22,9 @@ const permissionKeys = new Set([
   "manage_space_other_departments",
   "manage_academic_terms", "manage_weekly_content", "manage_assessments",
   "view_academic_results", "manage_results", "manage_signatures", "manage_activity_logs", "manage_checklist_assessments", "delete_checklist_assessments",
-  "edit_checklist_records", "delete_checklist_records"
+  "edit_checklist_records", "delete_checklist_records",
+  "view_uploaded_resources", "edit_uploaded_resources",
+  "toggle_uploaded_resources", "delete_uploaded_resources"
 ]);
 
 const json = (body: unknown, status = 200) =>
@@ -436,12 +438,206 @@ Deno.serve(async (req: Request) => {
       if (permissionKeys.has(key) && typeof value === "boolean") next[key] = value;
     }
     const { data: target, error: lookupError } = await admin.from("profiles")
-      .select("id,school_id,platform_role").eq("id", targetId).maybeSingle();
+      .select("id,school_id,platform_role,permissions").eq("id", targetId).maybeSingle();
     if (lookupError || !target || target.platform_role !== "SCHOOL_ADMIN") return json({ error: "The selected school administrator was not found." }, 404);
-    const { error } = await admin.from("profiles").update({ permissions: next }).eq("id", targetId);
+    const existing = (target.permissions && typeof target.permissions === "object" && !Array.isArray(target.permissions))
+      ? target.permissions as Record<string, unknown> : {};
+    const merged: Record<string, unknown> = { ...existing };
+    for (const [key, value] of Object.entries(next)) merged[key] = value;
+    const { error } = await admin.from("profiles").update({ permissions: merged }).eq("id", targetId);
     if (error) return json({ error: error.message }, 400);
     await audit(target.school_id, "school_admin.permissions_changed", targetId, { permissions: next });
-    return json({ success: true, permissions: next });
+    return json({ success: true, permissions: merged });
+  }
+
+  if (action === "list_uploaded_resources") {
+    if (!isMaster && (!isSchoolAdmin || ![
+      "view_uploaded_resources", "edit_uploaded_resources",
+      "toggle_uploaded_resources", "delete_uploaded_resources", "manage_school_content"
+    ].some(has))) {
+      return json({ error: "The Master Super Admin has not granted access to uploaded-resource management." }, 403);
+    }
+    let fileQuery = admin.from("content_resources").select("*").order("created_at", { ascending: false }).limit(1000);
+    let linkQuery = admin.from("learning_space_links").select("*").order("created_at", { ascending: false }).limit(1000);
+    if (!isMaster) {
+      fileQuery = fileQuery.eq("school_id", actor.school_id);
+      linkQuery = linkQuery.eq("school_id", actor.school_id);
+    }
+    const [fileResult, linkResult] = await Promise.all([fileQuery, linkQuery]);
+    if (fileResult.error || linkResult.error) {
+      const error = fileResult.error || linkResult.error;
+      return json({
+        error: "Could not load uploaded resources. Apply the global uploaded-resource management migration first. " + (error?.message || ""),
+        code: error?.code || null
+      }, 400);
+    }
+    const files = fileResult.data || [];
+    const links = linkResult.data || [];
+    const uploaderIds = [...new Set([
+      ...files.map((row: Record<string, any>) => row.uploaded_by).filter(Boolean),
+      ...links.map((row: Record<string, any>) => row.created_by).filter(Boolean)
+    ])];
+    const schoolIds = [...new Set([
+      ...files.map((row: Record<string, any>) => row.school_id).filter(Boolean),
+      ...links.map((row: Record<string, any>) => row.school_id).filter(Boolean)
+    ])];
+    const spaceIds = [...new Set([
+      ...files.map((row: Record<string, any>) => row.space_id).filter(Boolean),
+      ...links.map((row: Record<string, any>) => row.space_id).filter(Boolean)
+    ])];
+    const [profileResult, schoolResult, spaceResult] = await Promise.all([
+      uploaderIds.length ? admin.from("profiles").select("id,name,email").in("id", uploaderIds) : Promise.resolve({ data: [], error: null }),
+      schoolIds.length ? admin.from("schools").select("id,name").in("id", schoolIds) : Promise.resolve({ data: [], error: null }),
+      spaceIds.length ? admin.from("global_learning_spaces").select("id,name,slug").in("id", spaceIds) : Promise.resolve({ data: [], error: null })
+    ]);
+    if (profileResult.error || schoolResult.error || spaceResult.error) {
+      return json({ error: "Resource records loaded, but uploader or institution details could not be resolved." }, 400);
+    }
+    const profiles = new Map((profileResult.data || []).map((row: Record<string, any>) => [row.id, row]));
+    const schools = new Map((schoolResult.data || []).map((row: Record<string, any>) => [row.id, row]));
+    const spaces = new Map((spaceResult.data || []).map((row: Record<string, any>) => [row.id, row]));
+    const fileItems = files.map((row: Record<string, any>) => {
+      const uploader = profiles.get(row.uploaded_by);
+      return {
+        resource_type: "FILE", resource_id: row.id, title: row.title,
+        description: row.description, school_id: row.school_id,
+        school_name: row.school_id ? schools.get(row.school_id)?.name || "Unknown school" : "Global — all schools",
+        space_id: row.space_id, space_name: spaces.get(row.space_id)?.name || "Learning space",
+        uploader_id: row.uploaded_by, uploader_name: uploader?.name || row.uploaded_by_name || row.created_by_name || "Unavailable uploader",
+        uploader_email: uploader?.email || row.uploaded_by_email || row.created_by_email || "", uploaded_at: row.created_at || null,
+        uploaded_by_master: row.uploaded_by_master === true,
+        status: row.status || "APPROVED", is_enabled: row.is_enabled !== false,
+        category: row.category || "GENERAL", file_name: row.file_name || "",
+        file_size: Number(row.file_size) || 0, mime_type: row.mime_type || "",
+        subject_id: row.subject_id || null, class_id: row.class_id || null,
+        education_level_id: row.education_level_id || null
+      };
+    });
+    const linkItems = links.map((row: Record<string, any>) => {
+      const uploader = profiles.get(row.created_by);
+      return {
+        resource_type: "LINK", resource_id: row.id, title: row.title,
+        description: row.description, school_id: row.school_id,
+        school_name: row.school_id ? schools.get(row.school_id)?.name || "Unknown school" : "Global — all schools",
+        space_id: row.space_id, space_name: spaces.get(row.space_id)?.name || "Learning space",
+        uploader_id: row.created_by, uploader_name: uploader?.name || row.created_by_name || "Unavailable uploader",
+        uploader_email: uploader?.email || row.created_by_email || "", uploaded_at: row.created_at || null,
+        uploaded_by_master: row.created_by_master === true,
+        status: row.status || "APPROVED", is_enabled: row.is_enabled !== false,
+        category: row.link_type || "REFERENCE", url: row.url || "",
+        subject_id: row.subject_id || null, class_id: row.class_id || null,
+        education_level_id: row.education_level_id || null
+      };
+    });
+    return json({ resources: [...fileItems, ...linkItems].sort((a, b) =>
+      String(b.uploaded_at || "").localeCompare(String(a.uploaded_at || ""))
+    ) });
+  }
+
+  if (action === "update_uploaded_resource") {
+    const resourceType = String(body.resource_type || "").toUpperCase();
+    const resourceId = String(body.resource_id || "").trim();
+    if (!resourceId || !["FILE", "LINK"].includes(resourceType)) return json({ error: "Choose a valid resource." }, 400);
+    if (!isMaster && (!isSchoolAdmin || !(has("edit_uploaded_resources") || has("manage_school_content")))) {
+      return json({ error: "The Master Super Admin has not granted resource-editing permission." }, 403);
+    }
+    let row: Record<string, any> | null = null;
+    let lookupError: any = null;
+    if (resourceType === "FILE") {
+      const result = await admin.from("content_resources").select("id,school_id,uploaded_by_master,title").eq("id", resourceId).maybeSingle();
+      row = result.data; lookupError = result.error;
+    } else {
+      const result = await admin.from("learning_space_links").select("id,school_id,created_by_master,title").eq("id", resourceId).maybeSingle();
+      row = result.data; lookupError = result.error;
+    }
+    if (lookupError || !row) return json({ error: "The selected resource was not found." }, 404);
+    if (!isMaster && (row.school_id !== actor.school_id || row.school_id === null ||
+      (resourceType === "FILE" ? row.uploaded_by_master : row.created_by_master))) {
+      return json({ error: "School administrators may edit only non-global resources belonging to their own school." }, 403);
+    }
+    const title = String(body.title || "").trim().slice(0, 180);
+    const description = String(body.description || "").trim().slice(0, 2000) || null;
+    if (!title) return json({ error: "A resource title is required." }, 400);
+    const changes: Record<string, unknown> = { title, description, updated_at: new Date().toISOString() };
+    if (resourceType === "FILE") {
+      const category = String(body.category || "GENERAL").toUpperCase();
+      const allowed = new Set(["GENERAL","NOTES","WORKSHEET","ASSIGNMENT","EXAM","VIDEO","AUDIO","PODCAST","MAP","EXPERIMENT","SIMULATION_GUIDE","PRESENTATION"]);
+      if (!allowed.has(category)) return json({ error: "Choose a valid learning-resource category." }, 400);
+      changes.category = category;
+    } else {
+      const linkType = String(body.category || "REFERENCE").toUpperCase();
+      const allowed = new Set(["REFERENCE","SIMULATION","VIRTUAL_LAB","MAP","VIDEO","PODCAST"]);
+      const url = String(body.url || "").trim();
+      if (!allowed.has(linkType) || !/^https:\/\//i.test(url)) return json({ error: "Choose a valid link type and HTTPS address." }, 400);
+      changes.link_type = linkType;
+      changes.url = url;
+    }
+    const table = resourceType === "FILE" ? "content_resources" : "learning_space_links";
+    const { error } = await admin.from(table).update(changes).eq("id", resourceId);
+    if (error) return json({ error: "Resource update failed: " + error.message }, 400);
+    await audit(row.school_id, "resource.updated", resourceId, { resource_type: resourceType, title });
+    return json({ success: true });
+  }
+
+  if (action === "set_uploaded_resource_enabled") {
+    const resourceType = String(body.resource_type || "").toUpperCase();
+    const resourceId = String(body.resource_id || "").trim();
+    const enabled = body.enabled === true;
+    if (!resourceId || !["FILE", "LINK"].includes(resourceType)) return json({ error: "Choose a valid resource." }, 400);
+    if (!isMaster && (!isSchoolAdmin || !(has("toggle_uploaded_resources") || has("manage_school_content")))) {
+      return json({ error: "The Master Super Admin has not granted resource activation/deactivation permission." }, 403);
+    }
+    let row: Record<string, any> | null = null;
+    let lookupError: any = null;
+    if (resourceType === "FILE") {
+      const result = await admin.from("content_resources").select("id,school_id,uploaded_by_master,title").eq("id", resourceId).maybeSingle();
+      row = result.data; lookupError = result.error;
+    } else {
+      const result = await admin.from("learning_space_links").select("id,school_id,created_by_master,title").eq("id", resourceId).maybeSingle();
+      row = result.data; lookupError = result.error;
+    }
+    if (lookupError || !row) return json({ error: "The selected resource was not found." }, 404);
+    if (!isMaster && (row.school_id !== actor.school_id || row.school_id === null ||
+      (resourceType === "FILE" ? row.uploaded_by_master : row.created_by_master))) {
+      return json({ error: "School administrators may change availability only for non-global resources in their own school." }, 403);
+    }
+    const table = resourceType === "FILE" ? "content_resources" : "learning_space_links";
+    const { error } = await admin.from(table).update({ is_enabled: enabled, updated_at: new Date().toISOString() }).eq("id", resourceId);
+    if (error) return json({ error: "Resource availability could not be changed: " + error.message }, 400);
+    await audit(row.school_id, enabled ? "resource.enabled" : "resource.disabled", resourceId, { resource_type: resourceType, title: row.title });
+    return json({ success: true, is_enabled: enabled });
+  }
+
+  if (action === "delete_uploaded_resource") {
+    const resourceType = String(body.resource_type || "").toUpperCase();
+    const resourceId = String(body.resource_id || "").trim();
+    if (!resourceId || !["FILE", "LINK"].includes(resourceType)) return json({ error: "Choose a valid resource." }, 400);
+    if (!isMaster && (!isSchoolAdmin || !(has("delete_uploaded_resources") || has("manage_school_content")))) {
+      return json({ error: "The Master Super Admin has not granted permanent resource-deletion permission." }, 403);
+    }
+    let row: Record<string, any> | null = null;
+    let lookupError: any = null;
+    if (resourceType === "FILE") {
+      const result = await admin.from("content_resources").select("id,school_id,uploaded_by_master,title,storage_path").eq("id", resourceId).maybeSingle();
+      row = result.data; lookupError = result.error;
+    } else {
+      const result = await admin.from("learning_space_links").select("id,school_id,created_by_master,title").eq("id", resourceId).maybeSingle();
+      row = result.data; lookupError = result.error;
+    }
+    if (lookupError || !row) return json({ error: "The selected resource was not found." }, 404);
+    if (!isMaster && (row.school_id !== actor.school_id || row.school_id === null ||
+      (resourceType === "FILE" ? row.uploaded_by_master : row.created_by_master))) {
+      return json({ error: "School administrators may permanently delete only non-global resources belonging to their own school." }, 403);
+    }
+    if (resourceType === "FILE" && row.storage_path) {
+      const { error: storageError } = await admin.storage.from("school-content").remove([row.storage_path]);
+      if (storageError) return json({ error: "The file could not be removed from Storage; its catalogue record was preserved. " + storageError.message }, 400);
+    }
+    const table = resourceType === "FILE" ? "content_resources" : "learning_space_links";
+    const { error } = await admin.from(table).delete().eq("id", resourceId);
+    if (error) return json({ error: "The Storage object was removed, but the catalogue record could not be deleted. Contact the platform administrator. " + error.message }, 400);
+    await audit(row.school_id, "resource.permanently_deleted", resourceId, { resource_type: resourceType, title: row.title });
+    return json({ success: true, deleted_resource_id: resourceId });
   }
 
   if (action === "update_school_details") {

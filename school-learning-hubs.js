@@ -5,8 +5,8 @@
   "use strict";
   const app=()=>window.MboinekiLMS, sb=()=>app()?.sb, state=()=>app()?.state||{};
   const master=()=>state().profile?.platform_role==="MASTER_SUPER_ADMIN";
-  const schoolAdmin=()=>state().profile?.platform_role==="SCHOOL_ADMIN"&&String(state().profile?.role||"").toUpperCase()==="ADMIN"&&has("manage_school_content");
-  const canDeleteResources=()=>master()||schoolAdmin();
+  const schoolAdmin=()=>state().profile?.platform_role==="SCHOOL_ADMIN"&&String(state().profile?.role||"").toUpperCase()==="ADMIN";
+  const canDeleteResources=()=>master()||(schoolAdmin()&&(has("manage_school_content")||has("delete_uploaded_resources")));
   const schoolId=()=>master()?(state().activeSchoolId||""):(state().profile?.school_id||"");
   const has=k=>master()||(typeof window.hasPermission==="function"&&window.hasPermission(k));
   const $=id=>document.getElementById(id);
@@ -81,7 +81,7 @@
     const admins=await sb().from("profiles").select("id,name,email,permissions").eq("school_id",id).eq("platform_role","SCHOOL_ADMIN").order("name");
     const adminOptions=(admins.data||[]).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.name||a.email)+' · '+esc(a.email)+'</option>').join("");
     const permissionRows=[
-      ["view_school_spaces","View enabled school spaces"],["manage_learning_spaces","Create and manage school-specific departments"],["upload_content","Upload learning resources"],["manage_school_content","Manage all school resources"],["approve_content","Approve teacher uploads"],["publish_content","Publish own uploads"],["manage_space_digital_library","Manage Digital Library"],["manage_space_science_lab","Manage Science Laboratory"],["manage_space_geography_lab","Manage Geography Laboratory"],["manage_space_podcast_studio","Manage Podcast Studio"],["manage_space_other_departments","Manage other delegated departments"]
+      ["view_school_spaces","View enabled school spaces"],["manage_learning_spaces","Create and manage school-specific departments"],["upload_content","Upload learning resources"],["manage_school_content","Manage all school resources"],["view_uploaded_resources","View uploaded resources and uploader history"],["edit_uploaded_resources","Edit uploaded resource details"],["toggle_uploaded_resources","Enable or disable uploaded resources"],["delete_uploaded_resources","Permanently delete uploaded resources"],["approve_content","Approve teacher uploads"],["publish_content","Publish own uploads"],["manage_space_digital_library","Manage Digital Library"],["manage_space_science_lab","Manage Science Laboratory"],["manage_space_geography_lab","Manage Geography Laboratory"],["manage_space_podcast_studio","Manage Podcast Studio"],["manage_space_other_departments","Manage other delegated departments"]
     ].map(x=>'<label class="lh-check"><input type="checkbox" data-hub-admin-perm="'+x[0]+'"><span>'+esc(x[1])+'</span></label>').join("");
     const body='<section class="lh-card"><h3>School dashboard controls</h3><label class="lh-check"><input id="hubDashboardEnabled" type="checkbox" '+(school.data.dashboard_enabled!==false?"checked":"")+'><span><strong>Enable school dashboard</strong><small class="lh-muted">Allow this school to use its dashboard after sign-in.</small></span></label><div class="lh-form-grid" style="margin-top:12px"><div><label>Dashboard heading</label><input id="hubDashboardTitle" maxlength="100" value="'+esc(settings.title||school.data.name)+'"></div><div><label>Welcome message</label><input id="hubDashboardWelcome" maxlength="240" value="'+esc(settings.welcome_message||"Your school's learning, people and resources in one place.")+'"></div><label class="lh-check"><input id="hubShowStats" type="checkbox" '+(settings.show_stats!==false?"checked":"")+'><span>Show dashboard statistics</span></label><label class="lh-check"><input id="hubShowActivity" type="checkbox" '+(settings.show_activity!==false?"checked":"")+'><span>Show school activity timeline</span></label><label class="lh-check"><input id="hubShowLearning" type="checkbox" '+(settings.show_learning!==false?"checked":"")+'><span>Show curriculum and learning overview</span></label></div><button class="btn primary" style="margin-top:12px" type="button" onclick="saveMasterSchoolDashboard(\''+esc(id)+'\')" id="hubSaveDashboardSettings">Save dashboard settings</button></section>'+
       '<section class="lh-card"><h3>Authorise departments and laboratories for this school</h3><p>Only globally active features can be enabled. Disabling a feature removes access to its resources for this school but does not delete files.</p><div class="lh-grid">'+(checks||'<p class="lh-empty">No global learning spaces have been created yet.</p>')+'</div><button class="btn primary" style="margin-top:14px" type="button" onclick="saveSchoolSpaceAuthorisations(\''+esc(id)+'\')">Save school feature authorisations</button></section>'+
@@ -244,19 +244,23 @@
   async function openSpace(id,spaceId){
     if(!master()&&id!==state().profile?.school_id)return notify("Access to this school is not authorised.","err");
     const space=await sb().from("global_learning_spaces").select("*").eq("id",spaceId).single();if(space.error)return notify(space.error.message,"err");
-    let fileQuery=sb().from("content_resources").select("id,school_id,uploaded_by,uploaded_by_master,title,description,category,file_name,storage_path,mime_type,file_size,status,subject_id,education_level_id,class_id");
+    let fileQuery=sb().from("content_resources").select("id,school_id,uploaded_by,uploaded_by_master,title,description,category,file_name,storage_path,mime_type,file_size,status,subject_id,education_level_id,class_id,created_at,is_enabled,uploaded_by_name");
     if(space.data.school_id===null)fileQuery=fileQuery.or("school_id.eq."+id+",school_id.is.null");
     else fileQuery=fileQuery.eq("school_id",id);
     if(space.data.slug==="digital-library")fileQuery=fileQuery.or("space_id.eq."+spaceId+",space_id.is.null");
     else fileQuery=fileQuery.eq("space_id",spaceId);
-    const linkQuery=sb().from("learning_space_links").select("id,school_id,created_by,created_by_master,title,description,url,link_type,status,subject_id,education_level_id,class_id").eq("space_id",spaceId);
-    const scopedLinkQuery=space.data.school_id===null?linkQuery.or("school_id.eq."+id+",school_id.is.null"):linkQuery.eq("school_id",id);
+    const linkQuery=sb().from("learning_space_links").select("id,school_id,created_by,created_by_master,title,description,url,link_type,status,subject_id,education_level_id,class_id,created_at,is_enabled,created_by_name").eq("space_id",spaceId);
+    let scopedLinkQuery=space.data.school_id===null?linkQuery.or("school_id.eq."+id+",school_id.is.null"):linkQuery.eq("school_id",id);
+    const canSeeDisabled=master()||has("manage_school_content")||has("view_uploaded_resources")||has("edit_uploaded_resources")||has("toggle_uploaded_resources")||has("delete_uploaded_resources");
+    if(!canSeeDisabled){fileQuery=fileQuery.eq("is_enabled",true);scopedLinkQuery=scopedLinkQuery.eq("is_enabled",true);}
     const [files,links,subjectResult]=await Promise.all([
       fileQuery.order("title",{ascending:true}).limit(200),
       scopedLinkQuery.order("title",{ascending:true}).limit(200),
       sb().from("subjects").select("id,name,class_id").order("name",{ascending:true})
     ]);
     if(files.error)return notify(files.error.message,"err");if(links.error)return notify(links.error.message,"err");if(subjectResult.error)return notify(subjectResult.error.message,"err");
+    const uploaderLabel=(id,name)=>name|| (id?"Unavailable uploader · "+id:"Uploader not recorded");
+    const uploadedAt=value=>{const d=value?new Date(value):null;return d&&!Number.isNaN(d.getTime())?d.toLocaleString():"Upload date unavailable";};
     const classesResult=await sb().from("classes").select("id,name,level_id").order("name");if(classesResult.error)return notify(classesResult.error.message,"err");
     const levelsResult=await sb().from("education_levels").select("id,name,school_nature").order("name");if(levelsResult.error)return notify(levelsResult.error.message,"err");
     const nature=String(state().schoolNature||"UNCLASSIFIED").toUpperCase();
@@ -273,8 +277,8 @@
     const canReview=has("manage_school_content")||has("approve_content");
     const canDelete=canDeleteResources();
     const subjectNames=new Map(subjects.map(s=>[s.id,s.name]));
-    const renderFile=r=>'<div class="lh-resource"><div class="lh-row"><h4>'+esc(r.title)+'</h4><span class="lh-pill">'+esc(r.status)+'</span></div><p>'+esc(r.file_name)+' · '+sizeLabel(Number(r.file_size)||0)+' · '+esc(r.category)+'</p><p>'+esc(r.description)+'</p><div class="lh-actions"><button class="btn" onclick="openLearningResource(\''+esc(r.id)+'\')">Open / Play</button>'+(canReview&&r.status==="PENDING"?'<button class="btn success" onclick="reviewLearningResource(\''+esc(r.id)+'\',\'APPROVED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Approve</button><button class="btn warn" onclick="reviewLearningResource(\''+esc(r.id)+'\',\'REJECTED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Reject</button>':"")+(canDelete&&(master()||(r.school_id!==null&&!r.uploaded_by_master))?'<button class="btn danger" onclick="deleteLearningResource(\''+esc(r.id)+'\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Delete</button>':(canDelete&&r.uploaded_by_master&&!master()?'<span class="lh-muted">Master-owned · protected</span>':""))+'</div></div>';
-    const renderLink=r=>'<div class="lh-resource"><div class="lh-row"><h4>'+esc(r.title)+'</h4><span class="lh-pill">'+esc(r.status)+' · '+esc(r.link_type)+'</span></div><p>'+esc(r.description)+'</p><div class="lh-actions"><a class="btn" href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">Open resource ↗</a>'+(canReview&&r.status==="PENDING"?'<button class="btn success" onclick="reviewLearningLink(\''+esc(r.id)+'\',\'APPROVED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Approve</button><button class="btn warn" onclick="reviewLearningLink(\''+esc(r.id)+'\',\'REJECTED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Reject</button>':"")+(canDelete&&(master()||(r.school_id!==null&&!r.created_by_master))?'<button class="btn danger" onclick="deleteLearningLink(\''+esc(r.id)+'\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Delete</button>':(canDelete&&r.created_by_master&&!master()?'<span class="lh-muted">Master-owned · protected</span>':""))+'</div></div>';
+    const renderFile=r=>'<div class="lh-resource"><div class="lh-row"><h4>'+esc(r.title)+'</h4><span class="lh-pill">'+esc(r.status)+(r.is_enabled===false?" · Disabled":" · Enabled")+'</span></div><p>'+esc(r.file_name)+' · '+sizeLabel(Number(r.file_size)||0)+' · '+esc(r.category)+'</p><p>'+esc(r.description)+'</p><p class="lh-meta">Uploaded by: '+esc(uploaderLabel(r.uploaded_by,r.uploaded_by_name))+' · Uploaded: '+esc(uploadedAt(r.created_at))+'</p><div class="lh-actions"><button class="btn" onclick="openLearningResource(\''+esc(r.id)+'\')">Open / Play</button>'+(canReview&&r.status==="PENDING"?'<button class="btn success" onclick="reviewLearningResource(\''+esc(r.id)+'\',\'APPROVED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Approve</button><button class="btn warn" onclick="reviewLearningResource(\''+esc(r.id)+'\',\'REJECTED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Reject</button>':"")+(canDelete&&(master()||(r.school_id!==null&&!r.uploaded_by_master))?'<button class="btn danger" onclick="deleteLearningResource(\''+esc(r.id)+'\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Delete</button>':(canDelete&&r.uploaded_by_master&&!master()?'<span class="lh-muted">Master-owned · protected</span>':""))+'</div></div>';
+    const renderLink=r=>'<div class="lh-resource"><div class="lh-row"><h4>'+esc(r.title)+'</h4><span class="lh-pill">'+esc(r.status)+' · '+esc(r.link_type)+(r.is_enabled===false?" · Disabled":" · Enabled")+'</span></div><p>'+esc(r.description)+'</p><p class="lh-meta">Added by: '+esc(uploaderLabel(r.created_by,r.created_by_name))+' · Added: '+esc(uploadedAt(r.created_at))+'</p><div class="lh-actions"><a class="btn" href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer">Open resource ↗</a>'+(canReview&&r.status==="PENDING"?'<button class="btn success" onclick="reviewLearningLink(\''+esc(r.id)+'\',\'APPROVED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Approve</button><button class="btn warn" onclick="reviewLearningLink(\''+esc(r.id)+'\',\'REJECTED\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Reject</button>':"")+(canDelete&&(master()||(r.school_id!==null&&!r.created_by_master))?'<button class="btn danger" onclick="deleteLearningLink(\''+esc(r.id)+'\',\''+esc(id)+'\',\''+esc(spaceId)+'\')">Delete</button>':(canDelete&&r.created_by_master&&!master()?'<span class="lh-muted">Master-owned · protected</span>':""))+'</div></div>';
     // Resource navigation is a deterministic hierarchy:
     // institution scope → level → class/programme → subject/course
     // → resource collection → alphabetised learning items.
@@ -363,7 +367,7 @@
       const title=$("hubFileTitle").value.trim()||file.name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ");
       const publish=master()||has("publish_content");
       const saved=await sb().from("content_resources").insert({
-        school_id:scope==="global"?null:id,uploaded_by:user,space_id:spaceId,title,
+        school_id:scope==="global"?null:id,uploaded_by:user,uploaded_by_master:master(),uploaded_by_name:state().profile.name||null,space_id:spaceId,title,
         description:$("hubFileDescription").value.trim()||null,category:$("hubFileCategory").value||"GENERAL",
         education_level_id:classMeta.data?.level_id||null,class_id:selectedClassId,subject_id:subjectId,
         file_name:file.name,storage_path:path,mime_type:file.type||"application/octet-stream",
@@ -397,10 +401,10 @@
       if(classMeta.error)throw classMeta.error;
       const publish=master()||has("publish_content");
       const {error}=await sb().from("learning_space_links").insert({
-        school_id:scope==="global"?null:id,space_id:spaceId,title:$("hubLinkTitle").value.trim(),
+        school_id:scope==="global"?null:id,space_id:spaceId,created_by:state().profile.id,created_by_master:master(),created_by_name:state().profile.name||null,title:$("hubLinkTitle").value.trim(),
         description:$("hubLinkDescription").value.trim()||null,url,link_type:$("hubLinkType").value||"REFERENCE",
         education_level_id:classMeta.data?.level_id||null,class_id:selectedClassId,subject_id:subjectId,
-        status:publish?"APPROVED":"PENDING",created_by:state().profile.id
+        status:publish?"APPROVED":"PENDING"
       });
       if(error)throw error;
       notify(scope==="global"?"Online resource added globally.":publish?"Online resource added.":"Online resource submitted for approval.");
@@ -410,7 +414,7 @@
 
   window.openLearningResource=async resourceId=>{
     try{
-      const r=await sb().from("content_resources").select("storage_path,file_name,mime_type,title").eq("id",resourceId).single();if(r.error)throw r.error;
+      let resourceQuery=sb().from("content_resources").select("storage_path,file_name,mime_type,title,is_enabled").eq("id",resourceId);if(!master()&&!has("view_uploaded_resources")&&!has("manage_school_content")&&!has("edit_uploaded_resources")&&!has("toggle_uploaded_resources")&&!has("delete_uploaded_resources"))resourceQuery=resourceQuery.eq("is_enabled",true);const r=await resourceQuery.single();if(r.error)throw r.error;
       const mime=r.data.mime_type||"";
       const [signed,downloadSigned]=await Promise.all([
         sb().storage.from("school-content").createSignedUrl(r.data.storage_path,600),
