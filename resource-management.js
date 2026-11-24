@@ -28,7 +28,9 @@
     const n=Number(value)||0;
     return n<1048576?Math.max(1,Math.round(n/1024))+" KB":(n/1048576).toFixed(2)+" MB";
   };
-  function show(html){
+  function show(html,options={}){
+    const gcc=options.global&&document.getElementById("gccContent");
+    if(gcc){gcc.innerHTML=html;return;}
     if(typeof window.openModalContent==="function")window.openModalContent(html);
     else{
       const box=document.getElementById("modalBox"),modal=document.getElementById("modal");
@@ -36,7 +38,7 @@
       box.innerHTML=html;modal.classList.add("open");
     }
   }
-  function root(){return document.getElementById("modalBox")||document.getElementById("modal");}
+  function root(options={}){return (options.global&&document.getElementById("gccContent"))||document.getElementById("modalBox")||document.getElementById("modal");}
   function canView(){return master()||(schoolAdmin()&&["view_uploaded_resources","edit_uploaded_resources","toggle_uploaded_resources","delete_uploaded_resources"].some(has));}
   function styles(){
     if(document.getElementById("uploadedResourceManagerStyles"))return;
@@ -61,8 +63,8 @@
     if(!canView())return notify("The Master Super Admin has not granted uploaded-resource management access.","err");
     styles();
     const global=master()&&options.global!==false;
-    show('<div class="urm-wrap"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap"><div><h2 style="margin:0">Uploaded Resource Management</h2><p class="muted small">Files and online resources · uploader identity · upload date and time · school ownership · availability and audit controls</p></div><button class="btn" id="urmRefresh" type="button">Refresh</button></div><div class="notice">Disabled resources are retained, not deleted. Existing resources are included after the resource-management migration is applied. Permanent deletion removes the Storage file and catalogue entry.</div><div class="urm-toolbar"><input id="urmSearch" type="search" placeholder="Search title, filename, uploader, school or subject"><select id="urmType"><option value="">All resource types</option><option value="FILE">Uploaded files</option><option value="LINK">Online links</option></select><select id="urmState"><option value="">All availability</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></select></div><div id="urmCount" class="small muted"></div><div id="urmRows"><p class="muted">Loading resources…</p></div></div>');
-    const panel=root();
+    show('<div class="urm-wrap"><div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap"><div><h2 style="margin:0">Uploaded Resource Management</h2><p class="muted small">Files and online resources · uploader identity · upload date and time · school ownership · availability and audit controls</p></div><button class="btn" id="urmRefresh" type="button">Refresh</button></div><div class="notice">Disabled resources are retained, not deleted. Existing resources are included after the resource-management migration is applied. Permanent deletion removes the Storage file and catalogue entry.</div><div class="urm-toolbar"><input id="urmSearch" type="search" placeholder="Search title, filename, uploader, school or subject"><select id="urmType"><option value="">All resource types</option><option value="FILE">Uploaded files</option><option value="LINK">Online links</option></select><select id="urmState"><option value="">All availability</option><option value="enabled">Enabled</option><option value="disabled">Disabled</option></select></div><div id="urmCount" class="small muted"></div><div id="urmRows"><p class="muted">Loading resources…</p></div></div>',options);
+    const panel=root(options);
     if(!panel)return;
     try{
       const result=await invoke("list_uploaded_resources");
@@ -85,8 +87,8 @@
       panel.querySelector("#urmRefresh").onclick=()=>openUploadedResourceManager(options);
       render();
     }catch(error){
-      const target=root();if(target)target.innerHTML='<div class="urm-wrap"><h3>Uploaded resources could not be loaded</h3><p class="danger-text">'+esc(error.message)+'</p><p class="small muted">Confirm that the global uploaded-resource management SQL migration has been applied and the tenant-admin Edge Function has been redeployed.</p><button class="btn" type="button" id="urmRetry">Retry</button></div>';
-      root()?.querySelector("#urmRetry")?.addEventListener("click",()=>openUploadedResourceManager(options));
+      const target=root(options);if(target)target.innerHTML='<div class="urm-wrap"><h3>Uploaded resources could not be loaded</h3><p class="danger-text">'+esc(error.message)+'</p><p class="small muted">Confirm that the global uploaded-resource management SQL migration has been applied and the tenant-admin Edge Function has been redeployed.</p><button class="btn" type="button" id="urmRetry">Retry</button></div>';
+      root(options)?.querySelector("#urmRetry")?.addEventListener("click",()=>openUploadedResourceManager(options));
     }
   }
   function editResource(resource,options){
@@ -95,8 +97,8 @@
     const categories=isFile
       ?[["GENERAL","Learning Materials"],["NOTES","Study Notes"],["WORKSHEET","Worksheets & Practice"],["ASSIGNMENT","Assignments"],["EXAM","Examinations & Past Papers"],["VIDEO","Video Lessons"],["AUDIO","Audio Learning"],["PODCAST","Podcasts"],["MAP","Maps & Geographic Resources"],["EXPERIMENT","Practical Experiments"],["SIMULATION_GUIDE","Simulations & Virtual Labs"],["PRESENTATION","Presentations"]]
       :[["REFERENCE","Reference resource"],["SIMULATION","Virtual simulation"],["VIRTUAL_LAB","Virtual laboratory"],["MAP","Interactive map"],["VIDEO","Video lesson"],["PODCAST","Podcast"]];
-    show('<div class="urm-wrap"><h3>Edit uploaded resource</h3><p class="muted small">Changes apply to this existing resource. Its original uploader and upload timestamp remain unchanged.</p><form id="urmEditForm" class="urm-editor"><label class="full">Resource title<input id="urmEditTitle" maxlength="180" required value="'+esc(resource.title)+'"></label><label>Description<textarea id="urmEditDescription" rows="4" maxlength="2000">'+esc(resource.description||"")+'</textarea></label><label>Resource category / type<select id="urmEditCategory">'+categories.map(([value,label])=>'<option value="'+value+'" '+(resource.category===value?"selected":"")+'>'+label+'</option>').join("")+'</select></label>'+(isFile?"":'<label class="full">HTTPS resource URL<input id="urmEditUrl" type="url" required value="'+esc(resource.url||"")+'"></label>')+'<div class="full urm-actions"><button class="btn primary" type="submit">Save resource changes</button><button class="btn" type="button" id="urmEditCancel">Cancel</button></div></form></div>');
-    const panel=root(),form=panel?.querySelector("#urmEditForm");
+    show('<div class="urm-wrap"><h3>Edit uploaded resource</h3><p class="muted small">Changes apply to this existing resource. Its original uploader and upload timestamp remain unchanged.</p><form id="urmEditForm" class="urm-editor"><label class="full">Resource title<input id="urmEditTitle" maxlength="180" required value="'+esc(resource.title)+'"></label><label>Description<textarea id="urmEditDescription" rows="4" maxlength="2000">'+esc(resource.description||"")+'</textarea></label><label>Resource category / type<select id="urmEditCategory">'+categories.map(([value,label])=>'<option value="'+value+'" '+(resource.category===value?"selected":"")+'>'+label+'</option>').join("")+'</select></label>'+(isFile?"":'<label class="full">HTTPS resource URL<input id="urmEditUrl" type="url" required value="'+esc(resource.url||"")+'"></label>')+'<div class="full urm-actions"><button class="btn primary" type="submit">Save resource changes</button><button class="btn" type="button" id="urmEditCancel">Cancel</button></div></form></div>',options);
+    const panel=root(options),form=panel?.querySelector("#urmEditForm");
     panel?.querySelector("#urmEditCancel")?.addEventListener("click",()=>openUploadedResourceManager(options));
     form?.addEventListener("submit",async event=>{
       event.preventDefault();
