@@ -82,6 +82,7 @@
     ]]
   ];
   const TYPES=[["enabled_primary","Primary"],["enabled_secondary","Secondary"],["enabled_college","College"],["enabled_university","University"]];
+  let gccSchools=[];
   const PERMISSION_GROUPS=[
     ["Learners & accounts",[["admit_learners","Admit learners"],["manage_learners","Manage learners"],["manage_account_passwords","Set/reset learner or staff passwords"],["manage_teachers","Manage teachers and tutors"],["grant_content_access","Grant learner content access"]]],
     ["Curriculum & lessons",[["viewCurriculum","View curriculum"],["viewLessons","View lessons"],["viewPaidLessons","View paid lessons"],["createLessons","Create lessons"],["editLessons","Edit lessons"],["deleteLessons","Delete lessons"],["manage_content","Manage school lessons"],["upload_content","Upload learning resources"],["edit_own_content","Edit own uploaded resources"],["delete_own_content","Delete own uploaded resources"],["publish_content","Publish own content"],["approve_content","Approve/reject teacher content"],["manage_school_content","Manage all school content"]]],
@@ -146,6 +147,7 @@
     content.innerHTML='<p>Loading accounts using secure Master Super Admin service…</p>';
     try{
       const {accounts}=await invoke("list_platform_accounts");
+      const schoolResult=await client().from("schools").select("id,name,status").order("name");gccSchools=schoolResult.error?[]:(schoolResult.data||[]);
       content.innerHTML='<p class="muted">Manage account roles and individual permissions. Role changes are server-validated and audited. The Master Super Admin account is protected.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><input id="gccSearch" placeholder="Search name, email, role, institution or status" style="flex:1;min-width:220px"><button class="btn" id="gccRefresh">Refresh list</button></div><div id="gccAccountList" style="max-height:68vh;overflow:auto"></div>';
       const render=q=>{
         const list=content.querySelector("#gccAccountList"),search=String(q||"").trim().toLowerCase();
