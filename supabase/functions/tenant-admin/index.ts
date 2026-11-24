@@ -453,7 +453,7 @@ Deno.serve(async (req: Request) => {
   if (action === "list_uploaded_resources") {
     if (!isMaster && (!isSchoolAdmin || ![
       "view_uploaded_resources", "edit_uploaded_resources",
-      "toggle_uploaded_resources", "delete_uploaded_resources"
+      "toggle_uploaded_resources", "delete_uploaded_resources", "manage_school_content"
     ].some(has))) {
       return json({ error: "The Master Super Admin has not granted access to uploaded-resource management." }, 403);
     }
@@ -538,7 +538,7 @@ Deno.serve(async (req: Request) => {
     const resourceType = String(body.resource_type || "").toUpperCase();
     const resourceId = String(body.resource_id || "").trim();
     if (!resourceId || !["FILE", "LINK"].includes(resourceType)) return json({ error: "Choose a valid resource." }, 400);
-    if (!isMaster && (!isSchoolAdmin || !has("edit_uploaded_resources"))) {
+    if (!isMaster && (!isSchoolAdmin || !(has("edit_uploaded_resources") || has("manage_school_content")))) {
       return json({ error: "The Master Super Admin has not granted resource-editing permission." }, 403);
     }
     let row: Record<string, any> | null = null;
@@ -584,7 +584,7 @@ Deno.serve(async (req: Request) => {
     const resourceId = String(body.resource_id || "").trim();
     const enabled = body.enabled === true;
     if (!resourceId || !["FILE", "LINK"].includes(resourceType)) return json({ error: "Choose a valid resource." }, 400);
-    if (!isMaster && (!isSchoolAdmin || !has("toggle_uploaded_resources"))) {
+    if (!isMaster && (!isSchoolAdmin || !(has("toggle_uploaded_resources") || has("manage_school_content")))) {
       return json({ error: "The Master Super Admin has not granted resource activation/deactivation permission." }, 403);
     }
     let row: Record<string, any> | null = null;
@@ -612,7 +612,7 @@ Deno.serve(async (req: Request) => {
     const resourceType = String(body.resource_type || "").toUpperCase();
     const resourceId = String(body.resource_id || "").trim();
     if (!resourceId || !["FILE", "LINK"].includes(resourceType)) return json({ error: "Choose a valid resource." }, 400);
-    if (!isMaster && (!isSchoolAdmin || !has("delete_uploaded_resources"))) {
+    if (!isMaster && (!isSchoolAdmin || !(has("delete_uploaded_resources") || has("manage_school_content")))) {
       return json({ error: "The Master Super Admin has not granted permanent resource-deletion permission." }, 403);
     }
     let row: Record<string, any> | null = null;
