@@ -11,26 +11,22 @@ ALTER TABLE public.learning_space_links
 -- Snapshot uploader identity so resource cards can reliably show attribution
 -- even when profile visibility is restricted or an uploader later leaves.
 ALTER TABLE public.content_resources
-  ADD COLUMN IF NOT EXISTS uploaded_by_name text,
-  ADD COLUMN IF NOT EXISTS uploaded_by_email text;
+  ADD COLUMN IF NOT EXISTS uploaded_by_name text;
 
 ALTER TABLE public.learning_space_links
-  ADD COLUMN IF NOT EXISTS created_by_name text,
-  ADD COLUMN IF NOT EXISTS created_by_email text;
+  ADD COLUMN IF NOT EXISTS created_by_name text;
 
 UPDATE public.content_resources AS resource
-SET uploaded_by_name = profile.name,
-    uploaded_by_email = profile.email
+SET uploaded_by_name = profile.name
 FROM public.profiles AS profile
 WHERE profile.id = resource.uploaded_by
-  AND (resource.uploaded_by_name IS NULL OR resource.uploaded_by_email IS NULL);
+  AND resource.uploaded_by_name IS NULL;
 
 UPDATE public.learning_space_links AS resource
-SET created_by_name = profile.name,
-    created_by_email = profile.email
+SET created_by_name = profile.name
 FROM public.profiles AS profile
 WHERE profile.id = resource.created_by
-  AND (resource.created_by_name IS NULL OR resource.created_by_email IS NULL);
+  AND resource.created_by_name IS NULL;
 
 -- Mark existing Master Super Admin uploads as protected from delegated school admins.
 UPDATE public.content_resources AS resource
@@ -63,6 +59,29 @@ WHERE object.bucket_id = 'school-content'
 ALTER TABLE public.learning_space_links
   ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 
+
+UPDATE public.content_resources
+SET created_at = COALESCE(created_at, now()),
+    updated_at = COALESCE(updated_at, created_at, now())
+WHERE created_at IS NULL OR updated_at IS NULL;
+
+UPDATE public.learning_space_links
+SET created_at = COALESCE(created_at, updated_at, now()),
+    updated_at = COALESCE(updated_at, created_at, now())
+WHERE created_at IS NULL OR updated_at IS NULL;
+
+ALTER TABLE public.content_resources
+  ALTER COLUMN created_at SET DEFAULT now(),
+  ALTER COLUMN created_at SET NOT NULL,
+  ALTER COLUMN updated_at SET DEFAULT now(),
+  ALTER COLUMN updated_at SET NOT NULL;
+
+ALTER TABLE public.learning_space_links
+  ALTER COLUMN created_at SET DEFAULT now(),
+  ALTER COLUMN created_at SET NOT NULL,
+  ALTER COLUMN updated_at SET DEFAULT now(),
+  ALTER COLUMN updated_at SET NOT NULL;
+
 CREATE INDEX IF NOT EXISTS content_resources_global_management_idx
   ON public.content_resources (school_id, created_at DESC);
 
@@ -76,9 +95,5 @@ COMMENT ON COLUMN public.learning_space_links.is_enabled IS
 
 COMMENT ON COLUMN public.content_resources.uploaded_by_name IS
   'Uploader name captured at upload time for reliable resource attribution.';
-COMMENT ON COLUMN public.content_resources.uploaded_by_email IS
-  'Uploader email captured at upload time for reliable resource attribution.';
 COMMENT ON COLUMN public.learning_space_links.created_by_name IS
   'Resource creator name captured at creation time for reliable attribution.';
-COMMENT ON COLUMN public.learning_space_links.created_by_email IS
-  'Resource creator email captured at creation time for reliable attribution.';
