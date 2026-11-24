@@ -438,12 +438,16 @@ Deno.serve(async (req: Request) => {
       if (permissionKeys.has(key) && typeof value === "boolean") next[key] = value;
     }
     const { data: target, error: lookupError } = await admin.from("profiles")
-      .select("id,school_id,platform_role").eq("id", targetId).maybeSingle();
+      .select("id,school_id,platform_role,permissions").eq("id", targetId).maybeSingle();
     if (lookupError || !target || target.platform_role !== "SCHOOL_ADMIN") return json({ error: "The selected school administrator was not found." }, 404);
-    const { error } = await admin.from("profiles").update({ permissions: next }).eq("id", targetId);
+    const existing = (target.permissions && typeof target.permissions === "object" && !Array.isArray(target.permissions))
+      ? target.permissions as Record<string, unknown> : {};
+    const merged: Record<string, unknown> = { ...existing };
+    for (const [key, value] of Object.entries(next)) merged[key] = value;
+    const { error } = await admin.from("profiles").update({ permissions: merged }).eq("id", targetId);
     if (error) return json({ error: error.message }, 400);
     await audit(target.school_id, "school_admin.permissions_changed", targetId, { permissions: next });
-    return json({ success: true, permissions: next });
+    return json({ success: true, permissions: merged });
   }
 
   if (action === "list_uploaded_resources") {
@@ -499,8 +503,8 @@ Deno.serve(async (req: Request) => {
         description: row.description, school_id: row.school_id,
         school_name: row.school_id ? schools.get(row.school_id)?.name || "Unknown school" : "Global — all schools",
         space_id: row.space_id, space_name: spaces.get(row.space_id)?.name || "Learning space",
-        uploader_id: row.uploaded_by, uploader_name: uploader?.name || "Unavailable uploader",
-        uploader_email: uploader?.email || "", uploaded_at: row.created_at || null,
+        uploader_id: row.uploaded_by, uploader_name: uploader?.name || row.uploaded_by_name || row.created_by_name || "Unavailable uploader",
+        uploader_email: uploader?.email || row.uploaded_by_email || row.created_by_email || "", uploaded_at: row.created_at || null,
         uploaded_by_master: row.uploaded_by_master === true,
         status: row.status || "APPROVED", is_enabled: row.is_enabled !== false,
         category: row.category || "GENERAL", file_name: row.file_name || "",
