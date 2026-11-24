@@ -8,6 +8,30 @@ ALTER TABLE public.learning_space_links
   ADD COLUMN IF NOT EXISTS is_enabled boolean NOT NULL DEFAULT true,
   ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
+-- Snapshot uploader identity so resource cards can reliably show attribution
+-- even when profile visibility is restricted or an uploader later leaves.
+ALTER TABLE public.content_resources
+  ADD COLUMN IF NOT EXISTS uploaded_by_name text,
+  ADD COLUMN IF NOT EXISTS uploaded_by_email text;
+
+ALTER TABLE public.learning_space_links
+  ADD COLUMN IF NOT EXISTS created_by_name text,
+  ADD COLUMN IF NOT EXISTS created_by_email text;
+
+UPDATE public.content_resources AS resource
+SET uploaded_by_name = profile.name,
+    uploaded_by_email = profile.email
+FROM public.profiles AS profile
+WHERE profile.id = resource.uploaded_by
+  AND (resource.uploaded_by_name IS NULL OR resource.uploaded_by_email IS NULL);
+
+UPDATE public.learning_space_links AS resource
+SET created_by_name = profile.name,
+    created_by_email = profile.email
+FROM public.profiles AS profile
+WHERE profile.id = resource.created_by
+  AND (resource.created_by_name IS NULL OR resource.created_by_email IS NULL);
+
 -- Keep existing upload dates. Where a legacy resource row has no timestamp,
 -- recover the original Storage object creation time when possible.
 ALTER TABLE public.content_resources
@@ -34,3 +58,12 @@ COMMENT ON COLUMN public.content_resources.is_enabled IS
   'Administrative visibility switch. Disabled resources are retained and can be re-enabled.';
 COMMENT ON COLUMN public.learning_space_links.is_enabled IS
   'Administrative visibility switch. Disabled links are retained and can be re-enabled.';
+
+COMMENT ON COLUMN public.content_resources.uploaded_by_name IS
+  'Uploader name captured at upload time for reliable resource attribution.';
+COMMENT ON COLUMN public.content_resources.uploaded_by_email IS
+  'Uploader email captured at upload time for reliable resource attribution.';
+COMMENT ON COLUMN public.learning_space_links.created_by_name IS
+  'Resource creator name captured at creation time for reliable attribution.';
+COMMENT ON COLUMN public.learning_space_links.created_by_email IS
+  'Resource creator email captured at creation time for reliable attribution.';
