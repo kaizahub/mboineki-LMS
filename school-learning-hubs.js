@@ -404,7 +404,7 @@
         school_id:scope==="global"?null:id,space_id:spaceId,created_by:state().profile.id,created_by_name:state().profile.name||null,created_by_email:state().profile.email||null,title:$("hubLinkTitle").value.trim(),
         description:$("hubLinkDescription").value.trim()||null,url,link_type:$("hubLinkType").value||"REFERENCE",
         education_level_id:classMeta.data?.level_id||null,class_id:selectedClassId,subject_id:subjectId,
-        status:publish?"APPROVED":"PENDING",created_by:state().profile.id
+        status:publish?"APPROVED":"PENDING"
       });
       if(error)throw error;
       notify(scope==="global"?"Online resource added globally.":publish?"Online resource added.":"Online resource submitted for approval.");
