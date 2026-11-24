@@ -53,7 +53,7 @@
     const active=r.is_enabled!==false;
     const type=r.resource_type==="FILE"?"Uploaded file":"Online resource";
     const location=r.school_id?esc(r.school_name||"School"):"Global — all schools";
-    const uploader=(r.uploader_name||"Unavailable uploader")+(r.uploader_email?" · "+r.uploader_email:"");
+    const uploader=(r.uploader_name||(r.uploader_id?"Unavailable uploader · "+r.uploader_id:"Uploader not recorded"))+(r.uploader_email?" · "+r.uploader_email:"");
     const detail=r.resource_type==="FILE"
       ?[r.file_name,size(r.file_size),r.mime_type].filter(Boolean).join(" · ")
       :esc(r.url||"Online link");
