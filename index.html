@@ -1277,8 +1277,59 @@ const sb =
   window.supabase.createClient(
     CONFIG.SUPABASE_URL,
     CONFIG.SUPABASE_ANON_KEY,
-    { global: { fetch: supabaseReadFetch } }
+    {
+      global: { fetch: supabaseReadFetch },
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        flowType: "pkce"
+      }
+    }
   );
+
+// Keep signup confirmation, resend and password reset on one canonical callback URL.
+function authRedirectUrl(){
+  return new URL(window.location.pathname, window.location.origin).toString();
+}
+
+// Supabase JS handles the PKCE/token exchange. Once getSession() has completed,
+// remove one-time credentials from the visible URL and explain callback failures.
+function consumeAuthCallbackResult(){
+  const url = new URL(window.location.href);
+  const query = url.searchParams;
+  const hash = new URLSearchParams(url.hash.startsWith("#") ? url.hash.slice(1) : url.hash);
+  const read = key => query.get(key) || hash.get(key) || "";
+  const errorCode = read("error_code") || read("error") || "";
+  const errorDescription = read("error_description");
+  const authKeys = [
+    "code", "token_hash", "access_token", "refresh_token",
+    "provider_token", "provider_refresh_token", "type",
+    "error", "error_code", "error_description"
+  ];
+  const hasAuthParams = authKeys.some(key => query.has(key) || hash.has(key));
+
+  if(hasAuthParams){
+    authKeys.forEach(key => { query.delete(key); hash.delete(key); });
+    const remainingHash = hash.toString();
+    const cleanUrl = url.pathname +
+      (query.toString() ? "?" + query.toString() : "") +
+      (remainingHash ? "#" + remainingHash : "");
+    window.history.replaceState({}, document.title, cleanUrl);
+  }
+
+  if(!errorCode && !errorDescription) return null;
+  const code = String(errorCode).toLowerCase();
+  if(code.includes("expired") || code.includes("otp_expired")){
+    return "This confirmation link has expired or was already used. Return to sign in and request a new confirmation email.";
+  }
+  if(code.includes("access_denied")){
+    return "Email confirmation was not completed. The link may have expired or been invalidated. Request a new confirmation email.";
+  }
+  return errorDescription
+    ? "Email confirmation could not be completed: " + errorDescription
+    : "Email confirmation could not be completed. Request a new confirmation email.";
+}
 
 
 /* =========================================================
@@ -1999,10 +2050,12 @@ async function init(){
   await loadSignupSchools();
 
   let session = null;
+  let authCallbackMessage = null;
 
   try{
 
     const {data,error} = await sb.auth.getSession();
+    authCallbackMessage = consumeAuthCallbackResult();
     if(error) throw error;
 
     session = data?.session || null;
@@ -2034,6 +2087,9 @@ async function init(){
 
   }
 
+  if(authCallbackMessage){
+    toast(authCallbackMessage, "err");
+  }
 
   sb.auth.onAuthStateChange(
     async(
@@ -2387,7 +2443,7 @@ async function resendSignupConfirmation(){
       type:"signup",
       email,
       options:{
-        emailRedirectTo:window.location.origin + window.location.pathname
+        emailRedirectTo:authRedirectUrl()
       }
     });
 
@@ -2457,7 +2513,7 @@ async function signup(event){
           selected_subjects:selectedAcademicUnits,
           requested_role:requestedRole
         },
-        emailRedirectTo:window.location.origin + window.location.pathname
+        emailRedirectTo:authRedirectUrl()
       }
     });
 
@@ -2497,7 +2553,7 @@ async function signup(event){
     if(data.session){
       await completeSignIn(data.user);
     }else{
-      toast("Registration submitted. Check your inbox and spam folder for email confirmation. Your account remains pending until approved by the Master Super Admin or your school administrator.");
+      toast("Your registration was accepted by Supabase. Check your inbox and spam folder for the confirmation message. If it does not arrive, return to sign in and use Resend email confirmation. Email delivery depends on the project's SMTP configuration. Your account remains pending until approved by the Master Super Admin or your school administrator.");
     }
 
   }catch(error){
@@ -2525,9 +2581,7 @@ async function resetPassword(event){
       .trim()
       .toLowerCase();
 
-  const redirect =
-    window.location.origin +
-    window.location.pathname;
+  const redirect = authRedirectUrl();
 
 
   const {
