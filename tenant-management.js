@@ -3,6 +3,13 @@
 (() => {
   "use strict";
 
+  // The core app publishes its shared state and Supabase client before deferred extensions run.
+  const { state, sb } = window.MboinekiLMS || {};
+  if (!state || !sb) {
+    console.error("Tenant management could not access the LMS state or Supabase client.");
+    return;
+  }
+
   const PERMISSIONS = [
     ["viewDashboard", "View school dashboard"],
     ["viewCurriculum", "View curriculum"],
