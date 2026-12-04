@@ -2,17 +2,19 @@
  * eSchool Cloudflare Worker.
  *
  * Serves the existing LMS files as static assets while supplying Supabase's
- * public browser configuration at runtime. No service-role key belongs here.
+ * public browser configuration at runtime. Privileged keys are never exposed.
  */
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // Runtime browser configuration: values are supplied in Worker settings.
+    // Runtime browser configuration: values are supplied in Cloudflare settings.
     if (url.pathname === "/runtime-config.js") {
       const config = {
         SUPABASE_URL: String(env.SUPABASE_URL || "").trim(),
-        SUPABASE_ANON_KEY: String(env.SUPABASE_ANON_KEY || "").trim()
+        SUPABASE_ANON_KEY: String(
+          env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || ""
+        ).trim()
       };
 
       return new Response(`window.APP_CONFIG = ${JSON.stringify(config)};\n`, {
