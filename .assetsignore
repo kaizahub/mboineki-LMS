@@ -1,0 +1,20 @@
+# Worker source and deployment configuration must not be published as website files.
+worker.js
+wrangler.jsonc
+.assetsignore
+
+# Pages-only routing and the old Pages Function are replaced by worker.js.
+_redirects
+functions/
+
+# Repository development, documentation, and deployment files are not website assets.
+.github/
+docs/
+scripts/
+supabase/
+tests/
+*.md
+Dockerfile
+docker-entrypoint.sh
+nginx.conf
+.dockerignore
