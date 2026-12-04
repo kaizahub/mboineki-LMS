@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "eschool",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-04",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/runtime-config.js",
+      "/portal.html",
+      "/i",
+      "/i/*"
+    ],
+    "not_found_handling": "single-page-application"
+  }
+}
