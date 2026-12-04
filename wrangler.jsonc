@@ -3,12 +3,6 @@
   "name": "eschool",
   "main": "worker.js",
   "compatibility_date": "2026-12-04",
-  "vars": {
-    "SUPABASE_JWKS_URL": "https://nexmtpbwgdnmbtdqpusb.supabase.co/auth/v1/.well-known/jwks.json",
-    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_zZFkuYq5TmMhF31mtRvHmA_d_sPRvX1",
-    "SUPABASE_ANON_KEY": "sb_publishable_zZFkuYq5TmMhF31mtRvHmA_d_sPRvX1",
-    "SUPABASE_URL": "https://nexmtpbwgdnmbtdqpusb.supabase.co"
-  },
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
