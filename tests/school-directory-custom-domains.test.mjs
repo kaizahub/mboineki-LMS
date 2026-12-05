@@ -28,6 +28,16 @@ test("runtime configuration exposes only public browser settings and disables ca
   assert.match(response.headers.get("cache-control"), /no-store/);
 });
 
+
+test("runtime configuration uses the known project URL when the Worker URL variable is absent", async () => {
+  const response = await worker.fetch(new Request("https://eschool.onlinesch.workers.dev/runtime-config.js"), {
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
+    ASSETS: { fetch: async () => new Response("asset") }
+  });
+  const body = await response.text();
+  assert.match(body, /https:\\/\\/nexmtpbwgdnmbtdqpusb\\.supabase\\.co/);
+});
+
 test("school directory route serves the dedicated directory page", async () => {
   const response = await worker.fetch(new Request("https://eschool.onlinesch.workers.dev/schools"), {
     ASSETS: { fetch: async request => new Response(new URL(request.url).pathname) }
