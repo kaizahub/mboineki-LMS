@@ -27,9 +27,16 @@ for (const marker of [
 for (const marker of [
   'id="schoolWebsiteBackLink"',
   'params.get("school")',
-  'link.href = "/i/" + encodeURIComponent(slug)'
+  'link.href = "/i/" + encodeURIComponent(slug)',
+  'requestedTenantSlug',
+  'This sign-in page belongs to a different institution'
 ]) {
   assert.ok(appHtml.includes(marker), "LMS sign-in must include: " + marker);
 }
 
 console.log("School website-first experience checks passed.");
+
+assert.ok(!appHtml.includes("schoolDirectoryLink"), "Shared LMS sign-in must not expose a cross-school directory link");
+assert.ok(!publicHtml.includes('href="/schools">All schools</a>'), "A school website must not link to other tenants");
+assert.ok(publicHtml.includes('href="/?school='), "Each school website must link to its own tenant-bound sign-in");
+console.log("Single-tenant entry and navigation checks passed.");
