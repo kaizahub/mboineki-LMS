@@ -98,18 +98,16 @@ DECLARE
   resolved_slug text;
 BEGIN
   UPDATE public.school_domains d
-  SET verified_at = coalesce(d.verified_at, now())
-  FROM public.schools s
-  WHERE d.school_id = s.id
-    AND d.domain = lower(trim(p_domain))
+  SET verified_at = now()
+  WHERE d.domain = lower(trim(p_domain))
     AND d.verification_token = coalesce(p_verification_token, '')
     AND d.verified_at IS NULL
-    AND upper(coalesce(s.status, 'ACTIVE')) = 'ACTIVE'
-  RETURNING s.slug INTO resolved_slug;
-
-  IF resolved_slug IS NOT NULL THEN
-    RETURN resolved_slug;
-  END IF;
+    AND EXISTS (
+      SELECT 1
+      FROM public.schools s
+      WHERE s.id = d.school_id
+        AND upper(coalesce(s.status, 'ACTIVE')) = 'ACTIVE'
+    );
 
   SELECT s.slug INTO resolved_slug
   FROM public.school_domains d
