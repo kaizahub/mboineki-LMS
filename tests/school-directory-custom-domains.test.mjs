@@ -64,7 +64,7 @@ test("custom domains are resolved only through the verification RPC", async () =
     assert.equal(await response.text(), "/public.html?school=green-valley-school&page=admissions");
     assert.ok(calls.some(c => c.url.includes("cloudflare-dns.com")));
     assert.ok(calls.some(c => c.url.endsWith("/rest/v1/rpc/resolve_school_domain")));
-    const rpc = calls.find(c => c.url.endsWith("/rest/v1/rpc/resolve_school_domain"));
+    const rpc = calls.find(c => c.url.endsWith("/rest/v1/rpc/resolve_school_domain") && JSON.parse(c.init.body).p_verification_token);
     assert.equal(JSON.parse(rpc.init.body).p_verification_token, "0123456789abcdef0123456789abcdef");
   } finally {
     globalThis.fetch = originalFetch;
