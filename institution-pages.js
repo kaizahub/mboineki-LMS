@@ -145,8 +145,8 @@
     if (!school) return toast("The selected school is unavailable.", "err");
     const entered = window.prompt("Enter the domain you own, for example www.example.com. Do not include https:// or a page path.");
     if (!entered) return;
-    const domain = entered.trim().toLowerCase().replace(/\\.$/, "");
-    if (domain.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(domain)) {
+    const domain = entered.trim().toLowerCase().replace(/\.$/, "");
+    if (domain.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain)) {
       return toast("Enter a valid public domain name without a protocol, port or path.", "err");
     }
     const bytes = new Uint8Array(32);
