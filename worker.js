@@ -10,7 +10,7 @@ const RESERVED_CUSTOM_DOMAIN_PATHS = new Set([
 ]);
 
 function cleanHost(value) {
-  return String(value || "").trim().toLowerCase().replace(/\\.$/, "");
+  return String(value || "").trim().toLowerCase().replace(/\.$/, "");
 }
 
 async function readVerificationTxt(host) {
@@ -27,14 +27,14 @@ async function readVerificationTxt(host) {
   for (const answer of payload.Answer || []) {
     if (Number(answer.type) !== 16) continue;
     const value = String(answer.data || "").replace(/^"|"$/g, "").replace(/\\"/g, '"');
-    const match = value.match(/(?:^|;)\\s*mboineki-verification=([a-f0-9-]{32,100})(?:;|$)/i);
+    const match = value.match(/(?:^|;)\s*mboineki-verification=([a-f0-9-]{32,100})(?:;|$)/i);
     if (match) return match[1];
   }
   return "";
 }
 
 async function resolveVerifiedSchool(env, host) {
-  const base = String(env.SUPABASE_URL || "").trim().replace(/\\/$/, "");
+  const base = String(env.SUPABASE_URL || "").trim().replace(/\/$/, "");
   const key = String(env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || "").trim();
   if (!base || !key) return "";
 
@@ -82,7 +82,7 @@ export default {
           env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || ""
         ).trim()
       };
-      return new Response("window.APP_CONFIG = " + JSON.stringify(config) + ";\\n", {
+      return new Response("window.APP_CONFIG = " + JSON.stringify(config) + ";\n", {
         headers: {
           "Content-Type": "application/javascript; charset=utf-8",
           "Cache-Control": "no-store, no-cache, must-revalidate",
