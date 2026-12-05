@@ -5,6 +5,8 @@
  * resolves verified school domains, and routes public school websites.
  * No privileged Supabase key is read or exposed by this Worker.
  */
+const DEFAULT_SUPABASE_URL = "https://nexmtpbwgdnmbtdqpusb.supabase.co";
+
 const RESERVED_CUSTOM_DOMAIN_PATHS = new Set([
   "runtime-config.js", "favicon.svg", "robots.txt", "schools"
 ]);
@@ -34,7 +36,7 @@ async function readVerificationTxt(host) {
 }
 
 async function resolveVerifiedSchool(env, host) {
-  const base = String(env.SUPABASE_URL || "").trim().replace(/\/$/, "");
+  const base = String(env.SUPABASE_URL || DEFAULT_SUPABASE_URL).trim().replace(/\/$/, "");
   const key = String(env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || "").trim();
   if (!base || !key) return "";
 
@@ -77,7 +79,7 @@ export default {
 
     if (url.pathname === "/runtime-config.js") {
       const config = {
-        SUPABASE_URL: String(env.SUPABASE_URL || "").trim(),
+        SUPABASE_URL: String(env.SUPABASE_URL || DEFAULT_SUPABASE_URL).trim(),
         SUPABASE_ANON_KEY: String(
           env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || ""
         ).trim()
