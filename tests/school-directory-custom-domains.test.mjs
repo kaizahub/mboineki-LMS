@@ -48,6 +48,13 @@ test("public school directory routes are not exposed", async () => {
   }
 });
 
+test("public product route is handled by the Worker before SPA asset fallback", async () => {
+  const response = await worker.fetch(new Request("https://eschool.onlinesch.workers.dev/platform"), {
+    ASSETS: { fetch: async request => new Response(new URL(request.url).pathname) }
+  });
+  assert.equal(await response.text(), "/platform.html");
+});
+
 test("default workers.dev hostname keeps the LMS root route unchanged", async () => {
   const response = await worker.fetch(new Request("https://eschool.onlinesch.workers.dev/"), {
     ASSETS: { fetch: async request => new Response(new URL(request.url).pathname) }

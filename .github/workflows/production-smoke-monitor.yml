@@ -1,13 +1,14 @@
 name: Production Smoke Monitor
 
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
     paths:
       - "index.html"
       - "worker.js"
+      - "platform.html"
+      - "robots.txt"
+      - "sitemap.xml"
       - "wrangler.jsonc"
       - ".github/workflows/production-smoke-monitor.yml"
   schedule:
@@ -62,6 +63,49 @@ jobs:
                 throw new Error(`Runtime configuration returned HTTP ${configResponse.status}`);
               }
 
+              const productResponse = await fetch(new URL("/platform", base), {
+                signal: AbortSignal.timeout(15000),
+                headers: { "cache-control": "no-cache" }
+              });
+              if (!productResponse.ok) {
+                throw new Error(`Public product page returned HTTP ${productResponse.status}`);
+              }
+              const productHtml = await productResponse.text();
+              for (const marker of [
+                "<title>Mboineki LMS | Learning Management System by KaizaHub</title>",
+                'name="robots" content="index,follow',
+                '"@type":"SoftwareApplication"',
+                "Mboineki LMS"
+              ]) {
+                if (!productHtml.includes(marker)) {
+                  throw new Error("Public product page is missing expected SEO content: " + marker);
+                }
+              }
+
+              const sitemapResponse = await fetch(new URL("/sitemap.xml", base), {
+                signal: AbortSignal.timeout(15000),
+                headers: { "cache-control": "no-cache" }
+              });
+              if (!sitemapResponse.ok) {
+                throw new Error(`XML sitemap returned HTTP ${sitemapResponse.status}`);
+              }
+              const sitemapText = await sitemapResponse.text();
+              if (!sitemapText.includes(base + "/platform")) {
+                throw new Error("XML sitemap does not list the official product page");
+              }
+
+              const robotsResponse = await fetch(new URL("/robots.txt", base), {
+                signal: AbortSignal.timeout(15000),
+                headers: { "cache-control": "no-cache" }
+              });
+              if (!robotsResponse.ok || !(await robotsResponse.text()).includes("/sitemap.xml")) {
+                throw new Error("robots.txt does not publish the XML sitemap");
+              }
+
+              if (!html.includes('name="robots" content="noindex,nofollow,noarchive"')) {
+                throw new Error("Private LMS sign-in page must remain noindex");
+              }
+
               const configText = await configResponse.text();
               const match = configText.match(/window\.APP_CONFIG\s*=\s*(\{[\s\S]*?\})\s*;/);
               if (!match) {
@@ -102,6 +146,9 @@ jobs:
               }
 
               console.log("PASS: production homepage responds and identifies Mboineki LMS.");
+              console.log("PASS: official public product page is indexable and includes product structured data.");
+              console.log("PASS: XML sitemap and robots.txt publish the product URL.");
+              console.log("PASS: private LMS sign-in page remains noindex.");
               console.log("PASS: runtime configuration is available and contains the public Supabase settings.");
               console.log("PASS: no privileged Supabase key name was found in the public configuration.");
               process.exit(0);
