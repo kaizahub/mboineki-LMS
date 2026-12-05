@@ -43,7 +43,7 @@ jobs:
           const publicPage = await readFile('public.html', 'utf8');
           const cms = await readFile('institution-pages.js', 'utf8');
           const directory = await readFile('schools.html', 'utf8');
-          for (const token of ['school_domains', 'list_public_schools', 'resolve_school_domain', 'can_manage_institution_pages']) {
+          for (const token of ['school_domains', 'list_public_schools', 'get_public_school', 'resolve_school_domain', 'can_manage_institution_pages']) {
             if (!migration.includes(token)) throw new Error('Migration missing ' + token);
           }
           for (const token of ['if (!sb)', 'schoolDirectoryLink']) {
