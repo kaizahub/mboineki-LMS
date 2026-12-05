@@ -103,6 +103,49 @@ export default {
       return env.ASSETS.fetch(new Request(new URL("/platform.html", url), request));
     }
 
+    // A verified custom school domain receives its own discovery files.
+    // Each sitemap contains only that hostname's public homepage: no tenant
+    // directory, school slug list, or other institution URLs are exposed.
+    const host = cleanHost(url.hostname);
+    if (!host.endsWith(".workers.dev") && (url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml")) {
+      try {
+        const schoolSlug = await resolveVerifiedSchool(env, host);
+        if (!schoolSlug) {
+          return new Response("Not found", {
+            status: 404,
+            headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }
+          });
+        }
+        const origin = url.origin;
+        if (url.pathname === "/robots.txt") {
+          return new Response("User-agent: *\\nAllow: /\\n\\nSitemap: " + origin + "/sitemap.xml\\n", {
+            headers: {
+              "Content-Type": "text/plain; charset=utf-8",
+              "Cache-Control": "public, max-age=300",
+              "X-Content-Type-Options": "nosniff"
+            }
+          });
+        }
+        const xml = '<?xml version="1.0" encoding="UTF-8"?>\\n' +
+          '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
+          '<url><loc>' + origin + '/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>' +
+          '</urlset>\\n';
+        return new Response(xml, {
+          headers: {
+            "Content-Type": "application/xml; charset=utf-8",
+            "Cache-Control": "public, max-age=300",
+            "X-Content-Type-Options": "nosniff"
+          }
+        });
+      } catch (error) {
+        console.warn("Custom school discovery file generation failed:", error);
+        return new Response("Temporarily unavailable", {
+          status: 503,
+          headers: { "Cache-Control": "no-store", "Retry-After": "60" }
+        });
+      }
+    }
+
     // Do not publish a cross-tenant school directory. Each institution is reached
     // only through its own school URL or verified custom hostname.
     if (url.pathname === "/schools" || url.pathname === "/schools/" || url.pathname === "/schools.html") {
