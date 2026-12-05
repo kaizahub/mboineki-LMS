@@ -6,7 +6,7 @@
   // The core app publishes its shared state and Supabase client before deferred extensions run.
   const { state, sb } = window.MboinekiLMS || {};
   if (!state || !sb) {
-    console.error("Tenant management could not access the LMS state or Supabase client.");
+    console.warn("Tenant management is paused until the LMS core and Supabase client are ready.");
     return;
   }
 

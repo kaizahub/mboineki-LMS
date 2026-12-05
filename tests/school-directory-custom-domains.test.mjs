@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const workerSource = await readFile(new URL("../worker.js", import.meta.url), "utf8");
+const moduleUrl = "data:text/javascript;base64," + Buffer.from(workerSource).toString("base64");
+const { default: worker } = await import(moduleUrl);
+
+function mockEnv(fetchAsset) {
+  return {
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_ANON_KEY: "sb_publishable_test",
+    ASSETS: typeof fetchAsset === "function" ? { fetch: fetchAsset } : fetchAsset
+  };
+}
+
+test("runtime configuration exposes only public browser settings and disables caching", async () => {
+  const response = await worker.fetch(new Request("https://eschool.onlinesch.workers.dev/runtime-config.js"), {
+    SUPABASE_URL: "https://example.supabase.co",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
+    SUPABASE_SERVICE_ROLE_KEY: "must-never-be-exposed",
+    ASSETS: { fetch: async () => new Response("asset") }
+  });
+  const body = await response.text();
+  assert.match(body, /SUPABASE_URL/);
+  assert.match(body, /sb_publishable_test/);
+  assert.doesNotMatch(body, /must-never-be-exposed|SERVICE_ROLE/);
+  assert.match(response.headers.get("cache-control"), /no-store/);
+});
+
+
+test("runtime configuration uses the known project URL when the Worker URL variable is absent", async () => {
+  const response = await worker.fetch(new Request("https://eschool.onlinesch.workers.dev/runtime-config.js"), {
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
+    ASSETS: { fetch: async () => new Response("asset") }
+  });
+  const body = await response.text();
+assert.ok(body.includes("https://nexmtpbwgdnmbtdqpusb.supabase.co"));
+});
+
+test("school directory route serves the dedicated directory page", async () => {
+  const response = await worker.fetch(new Request("https://eschool.onlinesch.workers.dev/schools"), {
+    ASSETS: { fetch: async request => new Response(new URL(request.url).pathname) }
+  });
+  assert.equal(await response.text(), "/schools.html");
+});
+
+test("default workers.dev hostname keeps the LMS root route unchanged", async () => {
+  const response = await worker.fetch(new Request("https://eschool.onlinesch.workers.dev/"), {
+    ASSETS: { fetch: async request => new Response(new URL(request.url).pathname) }
+  });
+  assert.equal(await response.text(), "/");
+});
+
+test("custom domains are resolved only through the verification RPC", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    calls.push({ url, init });
+    if (url.includes("cloudflare-dns.com")) {
+      return Response.json({ Answer: [{ type: 16, data: '"mboineki-verification=0123456789abcdef0123456789abcdef"' }] });
+    }
+    if (url.endsWith("/rest/v1/rpc/resolve_school_domain")) {
+      const payload = JSON.parse(init.body);
+      return Response.json(payload.p_verification_token ? "green-valley-school" : null);
+    }
+    throw new Error("Unexpected fetch " + url);
+  };
+  try {
+    const assets = { fetch: async request => new Response(new URL(request.url).pathname + new URL(request.url).search) };
+    const env = mockEnv(assets);
+    const response = await worker.fetch(new Request("https://www.example.com/admissions"), env);
+    assert.equal(await response.text(), "/public.html?school=green-valley-school&page=admissions");
+    assert.ok(calls.some(c => c.url.includes("cloudflare-dns.com")));
+    assert.ok(calls.some(c => c.url.endsWith("/rest/v1/rpc/resolve_school_domain")));
+    const rpc = calls.find(c => c.url.endsWith("/rest/v1/rpc/resolve_school_domain") && JSON.parse(c.init.body).p_verification_token);
+    assert.equal(JSON.parse(rpc.init.body).p_verification_token, "0123456789abcdef0123456789abcdef");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("custom hostnames cannot resolve without a valid DNS TXT challenge", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    if (String(input).includes("cloudflare-dns.com")) return Response.json({ Answer: [] });
+    if (String(input).endsWith("/rest/v1/rpc/resolve_school_domain")) return Response.json(null);
+    throw new Error("Unexpected fetch");
+  };
+  try {
+    const response = await worker.fetch(new Request("https://unverified.example.com/"), mockEnv({
+      fetch: async request => new Response(new URL(request.url).pathname)
+    }));
+    assert.equal(await response.text(), "/");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

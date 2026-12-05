@@ -1,0 +1,58 @@
+name: School Directory and Custom Domain Validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - "worker.js"
+      - "index.html"
+      - "institution-pages.js"
+      - "public.html"
+      - "schools.html"
+      - "supabase/migrations/*school_directory_custom_domains.sql"
+      - "tests/school-directory-custom-domains.test.mjs"
+      - ".github/workflows/school-directory-custom-domains-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate JavaScript syntax
+        run: |
+          node --check worker.js
+          node --check institution-pages.js
+          node --check tenant-management.js
+      - name: Validate Worker routes and domain verification
+        run: node --test tests/school-directory-custom-domains.test.mjs
+      - name: Validate migration and website integration
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from 'node:fs/promises';
+          const migration = await readFile('supabase/migrations/202612050001_school_directory_custom_domains.sql', 'utf8');
+          const index = await readFile('index.html', 'utf8');
+          const publicPage = await readFile('public.html', 'utf8');
+          const cms = await readFile('institution-pages.js', 'utf8');
+          const directory = await readFile('schools.html', 'utf8');
+          for (const token of ['school_domains', 'list_public_schools', 'get_public_school', 'resolve_school_domain', 'can_manage_institution_pages']) {
+            if (!migration.includes(token)) throw new Error('Migration missing ' + token);
+          }
+          for (const token of ['if (!sb)', 'schoolDirectoryLink']) {
+            if (!index.includes(token)) throw new Error('Core startup guard missing ' + token);
+          }
+          for (const token of ['school_domains', 'verification_token', 'addInstitutionDomain', 'deleteInstitutionDomain']) {
+            if (!cms.includes(token)) throw new Error('Website manager missing ' + token);
+          }
+          if (!publicPage.includes('href="/schools"')) throw new Error('Public website navigation is missing the school directory');
+          if (!directory.includes('list_public_schools')) throw new Error('School directory does not use its restricted public RPC');
+          console.log('PASS: additive SQL, resilient bootstrap, school directory and domain management are wired together.');
+          NODE
