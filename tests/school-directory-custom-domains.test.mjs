@@ -38,11 +38,14 @@ test("runtime configuration uses the known project URL when the Worker URL varia
 assert.ok(body.includes("https://nexmtpbwgdnmbtdqpusb.supabase.co"));
 });
 
-test("school directory route serves the dedicated directory page", async () => {
-  const response = await worker.fetch(new Request("https://eschool.onlinesch.workers.dev/schools"), {
-    ASSETS: { fetch: async request => new Response(new URL(request.url).pathname) }
-  });
-  assert.equal(await response.text(), "/schools.html");
+test("public school directory routes are not exposed", async () => {
+  for (const path of ["/schools", "/schools/", "/schools.html"]) {
+    const response = await worker.fetch(new Request("https://eschool.onlinesch.workers.dev" + path), {
+      ASSETS: { fetch: async () => new Response("asset") }
+    });
+    assert.equal(response.status, 404);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+  }
 });
 
 test("default workers.dev hostname keeps the LMS root route unchanged", async () => {
