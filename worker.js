@@ -1,14 +1,80 @@
 /**
- * eSchool Cloudflare Worker.
+ * Mboineki LMS Cloudflare Worker.
  *
- * Serves the existing LMS files as static assets while supplying Supabase's
- * public browser configuration at runtime. Privileged keys are never exposed.
+ * Serves the existing LMS static assets, supplies public Supabase settings,
+ * resolves verified school domains, and routes public school websites.
+ * No privileged Supabase key is read or exposed by this Worker.
  */
+const RESERVED_CUSTOM_DOMAIN_PATHS = new Set([
+  "runtime-config.js", "favicon.svg", "robots.txt", "schools"
+]);
+
+function cleanHost(value) {
+  return String(value || "").trim().toLowerCase().replace(/\\.$/, "");
+}
+
+async function readVerificationTxt(host) {
+  const name = "_mboineki-verify." + host;
+  const endpoint = new URL("https://cloudflare-dns.com/dns-query");
+  endpoint.searchParams.set("name", name);
+  endpoint.searchParams.set("type", "TXT");
+  const response = await fetch(endpoint, {
+    headers: { accept: "application/dns-json" },
+    signal: AbortSignal.timeout(4500)
+  });
+  if (!response.ok) return "";
+  const payload = await response.json();
+  for (const answer of payload.Answer || []) {
+    if (Number(answer.type) !== 16) continue;
+    const value = String(answer.data || "").replace(/^"|"$/g, "").replace(/\\"/g, '"');
+    const match = value.match(/(?:^|;)\\s*mboineki-verification=([a-f0-9-]{32,100})(?:;|$)/i);
+    if (match) return match[1];
+  }
+  return "";
+}
+
+async function resolveVerifiedSchool(env, host) {
+  const base = String(env.SUPABASE_URL || "").trim().replace(/\\/$/, "");
+  const key = String(env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || "").trim();
+  if (!base || !key) return "";
+
+  const callResolver = async token => {
+    const response = await fetch(base + "/rest/v1/rpc/resolve_school_domain", {
+      method: "POST",
+      headers: {
+        apikey: key,
+        Authorization: "Bearer " + key,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ p_domain: host, p_verification_token: token || null }),
+      signal: AbortSignal.timeout(5000)
+    });
+    if (!response.ok) return "";
+    const value = await response.json();
+    return typeof value === "string" ? value : "";
+  };
+
+  // Verified mappings no longer depend on the TXT record remaining present.
+  const alreadyVerified = await callResolver("");
+  if (alreadyVerified) return alreadyVerified;
+
+  const token = await readVerificationTxt(host);
+  if (!token) return "";
+  return await callResolver(token);
+}
+
+function isCustomWebsitePath(pathname) {
+  if (pathname === "/") return true;
+  const parts = pathname.split("/").filter(Boolean);
+  if (!parts.length || RESERVED_CUSTOM_DOMAIN_PATHS.has(parts[0])) return false;
+  const last = parts[parts.length - 1] || "";
+  return !last.includes(".");
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // Runtime browser configuration: values are supplied in Cloudflare settings.
     if (url.pathname === "/runtime-config.js") {
       const config = {
         SUPABASE_URL: String(env.SUPABASE_URL || "").trim(),
@@ -16,8 +82,7 @@ export default {
           env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY || ""
         ).trim()
       };
-
-      return new Response(`window.APP_CONFIG = ${JSON.stringify(config)};\n`, {
+      return new Response("window.APP_CONFIG = " + JSON.stringify(config) + ";\\n", {
         headers: {
           "Content-Type": "application/javascript; charset=utf-8",
           "Cache-Control": "no-store, no-cache, must-revalidate",
@@ -27,20 +92,36 @@ export default {
       });
     }
 
-    // Preserve the old retired portal route.
     if (url.pathname === "/portal.html") {
       return Response.redirect(new URL("/", url).toString(), 302);
     }
 
-    // Preserve institution short URLs while serving the existing public page.
-    // The visitor's browser URL remains /i/<school-slug>[/<page-slug>], so
-    // public.html can continue reading the original pathname.
-    if (url.pathname === "/i" || url.pathname.startsWith("/i/")) {
-      const publicPage = new URL("/public.html", url);
-      return env.ASSETS.fetch(new Request(publicPage, request));
+    if (url.pathname === "/schools" || url.pathname === "/schools/") {
+      return env.ASSETS.fetch(new Request(new URL("/schools.html" + url.search, url), request));
     }
 
-    // All other requests are served by the repository's existing static files.
+    if (url.pathname === "/i" || url.pathname.startsWith("/i/")) {
+      return env.ASSETS.fetch(new Request(new URL("/public.html" + url.search, url), request));
+    }
+
+    // Cloudflare must first attach the custom hostname to this Worker. The
+    // TXT challenge then proves domain control before any school is resolved.
+    const host = cleanHost(url.hostname);
+    if (!host.endsWith(".workers.dev") && isCustomWebsitePath(url.pathname)) {
+      try {
+        const slug = await resolveVerifiedSchool(env, host);
+        if (slug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+          const publicUrl = new URL("/public.html", url);
+          publicUrl.searchParams.set("school", slug);
+          const page = url.pathname.split("/").filter(Boolean).join("/");
+          if (page) publicUrl.searchParams.set("page", page);
+          return env.ASSETS.fetch(new Request(publicUrl, request));
+        }
+      } catch (error) {
+        console.warn("Custom school domain resolution failed:", error);
+      }
+    }
+
     return env.ASSETS.fetch(request);
   }
 };
