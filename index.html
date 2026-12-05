@@ -1274,20 +1274,35 @@ async function supabaseReadFetch(input, init = {}) {
   throw new Error("Supabase read request failed after retries.");
 }
 
-const sb =
-  window.supabase.createClient(
-    CONFIG.SUPABASE_URL,
-    CONFIG.SUPABASE_ANON_KEY,
-    {
-      global: { fetch: supabaseReadFetch },
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-        flowType: "pkce"
+const sb = (() => {
+  // Keep the core application script alive when runtime configuration is
+  // temporarily unavailable. The signed-out screen will explain the issue;
+  // dependent modules can still inspect the published LMS state safely.
+  if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY || !window.supabase?.createClient) {
+    console.error("Mboineki LMS configuration is incomplete. Check /runtime-config.js and the Supabase CDN.");
+    return null;
+  }
+  try {
+    const parsedUrl = new URL(CONFIG.SUPABASE_URL);
+    if (parsedUrl.protocol !== "https:") throw new Error("Supabase URL must use HTTPS.");
+    return window.supabase.createClient(
+      parsedUrl.toString().replace(/\\/$/, ""),
+      CONFIG.SUPABASE_ANON_KEY,
+      {
+        global: { fetch: supabaseReadFetch },
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
+          flowType: "pkce"
+        }
       }
-    }
-  );
+    );
+  } catch (error) {
+    console.error("Mboineki LMS could not initialise Supabase:", error);
+    return null;
+  }
+})();
 
 // Keep signup confirmation, resend and password reset on one canonical callback URL.
 function authRedirectUrl(){
@@ -2025,6 +2040,17 @@ async function retryProfileLoad() {
 ========================================================= */
 
 async function init(){
+
+  // Fail closed and explain configuration problems without aborting the core
+  // script or leaving extension modules with an uninitialised global state.
+  if (!sb) {
+    showSignedOutGate();
+    const note = $("modeNote");
+    if (note) note.textContent = "The LMS sign-in service is not configured or is temporarily unavailable. Please contact the platform administrator.";
+    const retry = $("profileRetryButton");
+    if (retry) retry.classList.add("hidden");
+    return;
+  }
 
   // Fail closed: never show private workspace before session verification.
   showSignedOutGate();
@@ -9726,6 +9752,18 @@ window.MboinekiLMS = { sb, state };
   if (!link) return;
   link.href = "/i/" + encodeURIComponent(slug);
   link.classList.remove("hidden");
+})();
+</script>
+<script>
+(() => {
+  const card = document.querySelector("#auth .auth-card");
+  if (!card || document.getElementById("schoolDirectoryLink")) return;
+  const link = document.createElement("a");
+  link.id = "schoolDirectoryLink";
+  link.href = "/schools";
+  link.textContent = "Browse school websites";
+  link.style.cssText = "display:block;margin-top:18px;text-align:center;color:#333;text-decoration:underline;font-weight:650";
+  card.appendChild(link);
 })();
 </script>
 <script src="tenant-management.js?v=20261118-global-school-nature-1" defer></script>
