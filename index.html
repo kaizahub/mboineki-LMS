@@ -2860,7 +2860,7 @@ async function loadDataFromCloud(){
       console.warn("Optional lesson columns are not installed yet; loading the existing lesson schema.");
       let legacyLessonQuery=sb.from("lessons")
         .select("id,school_id,level,class,subject,title,access,video_url,meet_url,zoom_url,notes,paste_content,created_at,updated_at")
-        .order("created_at",{ascending:true});
+        .order("created_at",{ascending:false});
       if(state.profile?.platform_role === "MASTER_SUPER_ADMIN" && state.activeSchoolId){
         legacyLessonQuery=legacyLessonQuery.eq("school_id",state.activeSchoolId);
       }
