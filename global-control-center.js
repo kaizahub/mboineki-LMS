@@ -82,6 +82,7 @@
     ]]
   ];
   const TYPES=[["enabled_primary","Primary"],["enabled_secondary","Secondary"],["enabled_college","College"],["enabled_university","University"]];
+  let gccSchools=[];
   const PERMISSION_GROUPS=[
     ["Learners & accounts",[["admit_learners","Admit learners"],["manage_learners","Manage learners"],["manage_account_passwords","Set/reset learner or staff passwords"],["manage_teachers","Manage teachers and tutors"],["grant_content_access","Grant learner content access"]]],
     ["Uploaded resources administration",[["view_uploaded_resources","View uploaded resources and uploader history"],["edit_uploaded_resources","Edit school resource details"],["toggle_uploaded_resources","Enable or disable school resources"],["delete_uploaded_resources","Permanently delete school resources"]]],
@@ -147,6 +148,7 @@
     content.innerHTML='<p>Loading accounts using secure Master Super Admin service…</p>';
     try{
       const {accounts}=await invoke("list_platform_accounts");
+      const schoolResult=await client().from("schools").select("id,name,status").order("name");gccSchools=schoolResult.error?[]:(schoolResult.data||[]);
       content.innerHTML='<p class="muted">Manage account roles and individual permissions. Role changes are server-validated and audited. The Master Super Admin account is protected.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><input id="gccSearch" placeholder="Search name, email, role, institution or status" style="flex:1;min-width:220px"><button class="btn" id="gccRefresh">Refresh list</button></div><div id="gccAccountList" style="max-height:68vh;overflow:auto"></div>';
       const render=q=>{
         const list=content.querySelector("#gccAccountList"),search=String(q||"").trim().toLowerCase();
