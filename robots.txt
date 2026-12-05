@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
 
-# Public platform description and sign-in page may be indexed.
-# Learner records, uploaded materials and school workspaces remain behind authentication.
+# Public product information and individually requested school websites are crawlable.
+# The private LMS sign-in page sends a noindex directive. Authenticated learner,
+# staff, administration and school workspace content must remain behind authentication.
+Sitemap: https://eschool.onlinesch.workers.dev/sitemap.xml
