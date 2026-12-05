@@ -1,0 +1,95 @@
+name: Production Smoke Monitor
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "worker.js"
+      - "wrangler.jsonc"
+      - ".github/workflows/production-smoke-monitor.yml"
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-smoke-monitor
+  cancel-in-progress: false
+
+jobs:
+  smoke-test:
+    name: Check deployed eSchool Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify production page and runtime configuration
+        env:
+          PRODUCTION_URL: https://eschool.onlinesch.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.PRODUCTION_URL;
+          const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+          let lastError = "No response received";
+
+          for (let attempt = 1; attempt <= 6; attempt += 1) {
+            try {
+              const pageResponse = await fetch(base, {
+                signal: AbortSignal.timeout(15000),
+                headers: { "cache-control": "no-cache" }
+              });
+              if (!pageResponse.ok) {
+                throw new Error(`Homepage returned HTTP ${pageResponse.status}`);
+              }
+
+              const html = await pageResponse.text();
+              if (!/<title[^>]*>\\s*Mboineki LMS\\s*<\\/title>/i.test(html)) {
+                throw new Error("Homepage did not contain the expected Mboineki LMS title");
+              }
+              if (!html.includes("/runtime-config.js")) {
+                throw new Error("Homepage did not load the runtime configuration script");
+              }
+
+              const configResponse = await fetch(new URL("/runtime-config.js", base), {
+                signal: AbortSignal.timeout(15000),
+                headers: { "cache-control": "no-cache" }
+              });
+              if (!configResponse.ok) {
+                throw new Error(`Runtime configuration returned HTTP ${configResponse.status}`);
+              }
+
+              const configText = await configResponse.text();
+              const match = configText.match(/window\\.APP_CONFIG\\s*=\\s*(\\{[\\s\\S]*?\\})\\s*;/);
+              if (!match) {
+                throw new Error("Runtime configuration did not expose the expected public config object");
+              }
+
+              const config = JSON.parse(match[1]);
+              if (typeof config.SUPABASE_URL !== "string" || !config.SUPABASE_URL.startsWith("https://")) {
+                throw new Error("Supabase URL is missing or is not HTTPS");
+              }
+              if (typeof config.SUPABASE_ANON_KEY !== "string" || config.SUPABASE_ANON_KEY.length < 20) {
+                throw new Error("Supabase public browser key is missing");
+              }
+              if (/SERVICE_ROLE|service_role|SUPABASE_SECRET/i.test(configText)) {
+                throw new Error("A privileged Supabase key name appeared in public runtime configuration");
+              }
+
+              console.log("PASS: production homepage responds and identifies Mboineki LMS.");
+              console.log("PASS: runtime configuration is available and contains the public Supabase settings.");
+              console.log("PASS: no privileged Supabase key name was found in the public configuration.");
+              process.exit(0);
+            } catch (error) {
+              lastError = error instanceof Error ? error.message : "Unknown smoke-test error";
+              if (attempt < 6) {
+                console.log(`Attempt ${attempt}/6 did not pass; retrying in 15 seconds.`);
+                await sleep(15000);
+              }
+            }
+          }
+
+          console.error(`Production smoke test failed after retries: ${lastError}`);
+          process.exit(1);
+          NODE
