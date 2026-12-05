@@ -1,0 +1,31 @@
+name: School Website Experience Validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "public.html"
+      - "index.html"
+      - "tests/school-website-first-experience.test.cjs"
+      - ".github/workflows/school-website-first-experience-validation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "public.html"
+      - "index.html"
+      - "tests/school-website-first-experience.test.cjs"
+      - ".github/workflows/school-website-first-experience-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-school-website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate school website-first experience
+        run: node tests/school-website-first-experience.test.cjs
