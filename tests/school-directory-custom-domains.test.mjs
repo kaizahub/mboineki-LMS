@@ -52,7 +52,8 @@ test("custom domains are resolved only through the verification RPC", async () =
       return Response.json({ Answer: [{ type: 16, data: '"mboineki-verification=0123456789abcdef0123456789abcdef"' }] });
     }
     if (url.endsWith("/rest/v1/rpc/resolve_school_domain")) {
-      return Response.json("green-valley-school");
+      const payload = JSON.parse(init.body);
+      return Response.json(payload.p_verification_token ? "green-valley-school" : null);
     }
     throw new Error("Unexpected fetch " + url);
   };
