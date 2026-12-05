@@ -95,6 +95,10 @@
         .select("id,school_id,slug,title,page_type,status,summary,updated_at,sort_order")
         .eq("school_id", school.id).order("sort_order").order("title");
       if (error) throw error;
+      const { data: domainRows, error: domainError } = await sb().from("school_domains")
+        .select("id,domain,verification_token,verified_at,created_at")
+        .eq("school_id", school.id).order("created_at", { ascending: false });
+      if (domainError && domainError.code !== "42P01") throw domainError;
       const schoolOptions = master() ? schools.map(s =>
         '<option value="' + esc(s.id) + '" ' + (s.id === school.id ? "selected" : "") + '>' + esc(s.name) + '</option>'
       ).join("") : '<option value="' + esc(s.id) + '">' + esc(s.name) + '</option>';
@@ -119,6 +123,11 @@
             <div><strong>Public website</strong><small class="muted" style="display:block">Only published pages and approved media are visible to visitors.</small></div>
             <a class="btn" href="${esc(publicUrl(school))}" target="_blank" rel="noopener">Open website</a>
           </div>
+          <div class="row wrap" style="justify-content:space-between;margin-top:14px">
+            <div><strong>Custom school domain</strong><small class="muted" style="display:block">Connect a domain you own to this school's public website.</small></div>
+            <button class="btn" type="button" onclick="window.addInstitutionDomain('${esc(school.id)}')">+ Add domain</button>
+          </div>
+          ${domainRows.length ? '<div class="list" style="margin-top:10px">' + domainRows.map(d => '<article class="item" style="display:block"><div class="row wrap" style="justify-content:space-between"><strong>' + esc(d.domain) + '</strong><span class="status ' + (d.verified_at ? '' : 'disabled') + '">' + (d.verified_at ? 'VERIFIED' : 'PENDING DNS') + '</span></div><p class="small muted">TXT host: <code>_mboineki-verify.' + esc(d.domain) + '</code></p><p class="small muted">TXT value: <code>mboineki-verification=' + esc(d.verification_token) + '</code></p><p class="small muted">After adding the TXT record, attach this hostname to the eSchool Worker in Cloudflare. The first request after DNS propagation completes verification automatically.</p><button class="btn danger" type="button" onclick="window.deleteInstitutionDomain(\'' + esc(d.id) + '\')">Remove domain</button></article>').join('') + '</div>' : '<p class="small muted" style="margin-top:10px">No custom domains connected yet. You can continue using the free /i/ school website address.</p>'}
         </section>
         <div class="row wrap" style="justify-content:space-between"><h3>Website pages</h3><button class="btn primary" type="button" onclick="newInstitutionPage()">+ Create page</button></div>
         <div class="list" style="max-height:52vh;overflow:auto">${rows}</div>
@@ -128,6 +137,47 @@
       toast(error.message || "Could not open the website manager.", "err");
     }
   }
+
+
+  window.addInstitutionDomain = async schoolIdValue => {
+    if (!canManage()) return toast("You are not authorised to connect school domains.", "err");
+    const school = (await schoolsForManager()).find(item => item.id === schoolIdValue);
+    if (!school) return toast("The selected school is unavailable.", "err");
+    const entered = window.prompt("Enter the domain you own, for example www.example.com. Do not include https:// or a page path.");
+    if (!entered) return;
+    const domain = entered.trim().toLowerCase().replace(/\\.$/, "");
+    if (domain.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$/.test(domain)) {
+      return toast("Enter a valid public domain name without a protocol, port or path.", "err");
+    }
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    const token = Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
+    try {
+      const { error } = await sb().from("school_domains").insert({
+        school_id: school.id,
+        domain,
+        verification_token: token,
+        created_by: context().profile.id
+      });
+      if (error) throw error;
+      toast("Domain added. Publish the DNS TXT record shown in the website manager.");
+      await openManager();
+    } catch (error) {
+      toast(error.message || "Could not add this domain. It may already belong to another school.", "err");
+    }
+  };
+
+  window.deleteInstitutionDomain = async id => {
+    if (!canManage() || !window.confirm("Remove this custom domain from the school website?")) return;
+    try {
+      const { error } = await sb().from("school_domains").delete().eq("id", id);
+      if (error) throw error;
+      toast("Custom domain removed.");
+      await openManager();
+    } catch (error) {
+      toast(error.message || "Could not remove the domain.", "err");
+    }
+  };
 
   window.openInstitutionPagesManager = openManager;
   window.changeInstitutionPagesSchool = async id => {
