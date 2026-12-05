@@ -2,7 +2,7 @@ name: Mboineki LMS Product SEO and Responsive Validation
 on:
   pull_request:
     branches: [main]
-    paths: ["platform.html","sitemap.xml","robots.txt","worker.js","index.html","public.html","tests/product-seo-responsive.test.cjs",".github/workflows/product-seo-responsive-validation.yml"]
+    paths: ["platform.html","sitemap.xml","robots.txt","worker.js","wrangler.jsonc","index.html","public.html","tests/product-seo-responsive.test.cjs",".github/workflows/product-seo-responsive-validation.yml"]
   push:
     branches: [main]
     paths: ["platform.html","sitemap.xml","robots.txt","worker.js","index.html","public.html","tests/product-seo-responsive.test.cjs",".github/workflows/product-seo-responsive-validation.yml"]
