@@ -41,7 +41,7 @@ test("new content ordering uses timestamps and newest insertion as fallback", ()
 });
 
 test("both expanded and legacy database queries request descending creation order", () => {
-  const queries = [...html.matchAll(/\\.order\\("created_at",\\s*\\{\\s*ascending:\\s*(true|false)\\s*\\}\\)/g)];
+  const queries = [...html.matchAll(/\.order\("created_at",\s*\{\s*ascending:\s*(true|false)\s*\}\)/g)];
   assert.ok(queries.length >= 2, "both lesson loading paths should define an order");
   assert.ok(queries.every(match => match[1] === "false"), "lesson queries must be newest-first");
 });
