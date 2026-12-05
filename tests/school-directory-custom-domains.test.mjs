@@ -114,3 +114,51 @@ test("custom hostnames cannot resolve without a valid DNS TXT challenge", async 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("verified custom domain gets a tenant-only robots file and sitemap", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    calls.push({ url, init });
+    if (url.endsWith("/rest/v1/rpc/resolve_school_domain")) return Response.json("green-valley-school");
+    throw new Error("Unexpected fetch " + url);
+  };
+  try {
+    const env = mockEnv({ fetch: async () => { throw new Error("Static assets must not serve custom-domain discovery files"); } });
+    const robots = await worker.fetch(new Request("https://www.greenvalley.example/robots.txt"), env);
+    assert.equal(robots.status, 200);
+    const robotsText = await robots.text();
+    assert.match(robotsText, /User-agent: \*/);
+    assert.match(robotsText, /Sitemap: https:\/\/www\.greenvalley\.example\/sitemap\.xml/);
+    assert.doesNotMatch(robotsText, /eschool\.onlinesch\.workers\.dev|other-school|green-valley-school/);
+
+    const sitemap = await worker.fetch(new Request("https://www.greenvalley.example/sitemap.xml"), env);
+    assert.equal(sitemap.status, 200);
+    const xml = await sitemap.text();
+    assert.match(xml, /<loc>https:\/\/www\.greenvalley\.example\/<\/loc>/);
+    assert.doesNotMatch(xml, /eschool\.onlinesch\.workers\.dev|other-school|green-valley-school/);
+    assert.ok(calls.length >= 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("unverified custom domains cannot retrieve school discovery files", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    if (String(input).endsWith("/rest/v1/rpc/resolve_school_domain")) return Response.json(null);
+    throw new Error("Unexpected fetch");
+  };
+  try {
+    const env = mockEnv({ fetch: async () => new Response("fallback asset") });
+    for (const path of ["/robots.txt", "/sitemap.xml"]) {
+      const response = await worker.fetch(new Request("https://unverified.example" + path), env);
+      assert.equal(response.status, 404);
+      assert.match(response.headers.get("cache-control"), /no-store/);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
