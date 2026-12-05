@@ -10,8 +10,8 @@ on:
       - "index.html"
       - "institution-pages.js"
       - "public.html"
-      - "schools.html"
       - "supabase/migrations/*school_directory_custom_domains.sql"
+      - "supabase/migrations/*private_tenant_entry_and_directory_lockdown.sql"
       - "tests/school-directory-custom-domains.test.mjs"
       - ".github/workflows/school-directory-custom-domains-validation.yml"
 
@@ -39,20 +39,22 @@ jobs:
           node --input-type=module <<'NODE'
           import { readFile } from 'node:fs/promises';
           const migration = await readFile('supabase/migrations/202612050001_school_directory_custom_domains.sql', 'utf8');
+          const lockdown = await readFile('supabase/migrations/202612050002_private_tenant_entry_and_directory_lockdown.sql', 'utf8');
           const index = await readFile('index.html', 'utf8');
           const publicPage = await readFile('public.html', 'utf8');
           const cms = await readFile('institution-pages.js', 'utf8');
-          const directory = await readFile('schools.html', 'utf8');
           for (const token of ['school_domains', 'list_public_schools', 'get_public_school', 'resolve_school_domain', 'can_manage_institution_pages']) {
             if (!migration.includes(token)) throw new Error('Migration missing ' + token);
           }
-          for (const token of ['if (!sb)', 'schoolDirectoryLink']) {
-            if (!index.includes(token)) throw new Error('Core startup guard missing ' + token);
+          for (const token of ['if (!sb)', 'requestedTenantSlug', 'get_public_school']) {
+            if (!index.includes(token)) throw new Error('Core startup or tenant sign-in guard missing ' + token);
           }
+          if (!lockdown.includes('DROP FUNCTION public.list_public_schools()')) throw new Error('Public tenant directory RPC is not removed');
+          if (index.includes('schoolDirectoryLink')) throw new Error('Shared sign-in still exposes the school directory');
           for (const token of ['school_domains', 'verification_token', 'addInstitutionDomain', 'deleteInstitutionDomain']) {
             if (!cms.includes(token)) throw new Error('Website manager missing ' + token);
           }
-          if (!publicPage.includes('href="/schools"')) throw new Error('Public website navigation is missing the school directory');
-          if (!directory.includes('list_public_schools')) throw new Error('School directory does not use its restricted public RPC');
-          console.log('PASS: additive SQL, resilient bootstrap, school directory and domain management are wired together.');
+          if (publicPage.includes('href="/schools">All schools</a>')) throw new Error('A school website exposes cross-tenant navigation');
+          if (!publicPage.includes('href="/?school=')) throw new Error('School-specific LMS sign-in link is missing');
+          console.log('PASS: tenant-bound sign-in, private school navigation, RLS-oriented public profile RPC and custom domain management are wired together.');
           NODE
