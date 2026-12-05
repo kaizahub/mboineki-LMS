@@ -167,7 +167,7 @@
           '<a class="' + (p.slug === page.slug ? "active" : "") +
           '" href="/i/' + encodeURIComponent(school.slug) + '/' + encodeURIComponent(p.slug) + '">' + esc(p.title) + '</a>'
         ).join("");
-        const nav = '<a href="/schools">All schools</a><a class="' + homeActive + '" href="' + homeHref + '">Home</a>' + pageNav + '<a class="school-portal-link" href="/?school=' + encodeURIComponent(school.slug) + '">Sign in to LMS →</a>';
+        const nav = '<a class="' + homeActive + '" href="' + homeHref + '">Home</a>' + pageNav + '<a class="school-portal-link" href="/?school=' + encodeURIComponent(school.slug) + '">Sign in to LMS →</a>';
         const background = safeUrl(page.background_url || "");
         const isVideoBackground = /\.(mp4|webm|ogg)(?:[?#].*)?$/i.test(background);
         const heroStyle = background && !isVideoBackground
