@@ -45,7 +45,7 @@ jobs:
               }
 
               const html = await pageResponse.text();
-              if (!/<title[^>]*>\\s*Mboineki LMS\\s*<\\/title>/i.test(html)) {
+              if (!html.includes('<title id="pageTitle">Mboineki LMS</title>')) {
                 throw new Error("Homepage did not contain the expected Mboineki LMS title");
               }
               if (!html.includes("/runtime-config.js")) {
