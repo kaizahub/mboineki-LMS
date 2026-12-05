@@ -8,7 +8,7 @@
 const DEFAULT_SUPABASE_URL = "https://nexmtpbwgdnmbtdqpusb.supabase.co";
 
 const RESERVED_CUSTOM_DOMAIN_PATHS = new Set([
-  "runtime-config.js", "favicon.svg", "robots.txt", "schools"
+  "runtime-config.js", "favicon.svg", "robots.txt", "schools", "schools.html"
 ]);
 
 function cleanHost(value) {
@@ -98,8 +98,13 @@ export default {
       return Response.redirect(new URL("/", url).toString(), 302);
     }
 
-    if (url.pathname === "/schools" || url.pathname === "/schools/") {
-      return env.ASSETS.fetch(new Request(new URL("/schools.html" + url.search, url), request));
+    // Do not publish a cross-tenant school directory. Each institution is reached
+    // only through its own school URL or verified custom hostname.
+    if (url.pathname === "/schools" || url.pathname === "/schools/" || url.pathname === "/schools.html") {
+      return new Response("Not found", {
+        status: 404,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }
+      });
     }
 
     if (url.pathname === "/i" || url.pathname.startsWith("/i/")) {
