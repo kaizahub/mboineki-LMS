@@ -5,22 +5,31 @@ const assert = require("node:assert/strict");
 const publicHtml = fs.readFileSync("public.html", "utf8");
 const appHtml = fs.readFileSync("index.html", "utf8");
 
-const publicScript = [...publicHtml.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)].at(-1)?.[1];
+const publicScripts = publicHtml.split("<script>").slice(1).map(part => part.split("</script>")[0]);
+const publicScript = publicScripts.at(-1);
 assert.ok(publicScript, "Public school website renderer must exist");
 new vm.Script(publicScript, { filename: "public.html" });
 
-assert.match(publicHtml, /Sign in to LMS/);
-assert.match(publicHtml, /starterHome/);
-assert.match(publicHtml, /starterAbout/);
-assert.match(publicHtml, /starterContact/);
-assert.match(publicHtml, /__SCHOOL_SLUG__/);
-assert.match(publicHtml, /school-portal-link/);
-assert.match(publicHtml, /hasSavedContent/);
-assert.match(publicHtml, /institution_pages/);
-assert.match(publicHtml, /eq\("school_id",school.id\)/);
+for (const marker of [
+  "Sign in to LMS",
+  "starterHome",
+  "starterAbout",
+  "starterContact",
+  "__SCHOOL_SLUG__",
+  "school-portal-link",
+  "hasSavedContent",
+  "institution_pages",
+  'eq("school_id",school.id)'
+]) {
+  assert.ok(publicHtml.includes(marker), "Public school website must include: " + marker);
+}
 
-assert.match(appHtml, /id="schoolWebsiteBackLink"/);
-assert.match(appHtml, /params\.get\("school"\)/);
-assert.match(appHtml, /\/i\/\" \+ encodeURIComponent\(slug\)/);
+for (const marker of [
+  'id="schoolWebsiteBackLink"',
+  'params.get("school")',
+  'link.href = "/i/" + encodeURIComponent(slug)'
+]) {
+  assert.ok(appHtml.includes(marker), "LMS sign-in must include: " + marker);
+}
 
 console.log("School website-first experience checks passed.");
