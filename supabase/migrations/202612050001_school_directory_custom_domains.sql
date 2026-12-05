@@ -70,13 +70,13 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
   SELECT s.id, s.name, s.slug, s.logo_path, s.contact_email
   FROM public.schools s
   WHERE s.slug = lower(trim(p_slug))
     AND upper(coalesce(s.status, 'ACTIVE')) = 'ACTIVE'
   LIMIT 1;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.get_public_school(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_public_school(text) TO anon, authenticated;
