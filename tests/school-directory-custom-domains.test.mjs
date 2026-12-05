@@ -35,7 +35,7 @@ test("runtime configuration uses the known project URL when the Worker URL varia
     ASSETS: { fetch: async () => new Response("asset") }
   });
   const body = await response.text();
-  assert.match(body, /https:\\/\\/nexmtpbwgdnmbtdqpusb\\.supabase\\.co/);
+assert.ok(body.includes("https://nexmtpbwgdnmbtdqpusb.supabase.co"));
 });
 
 test("school directory route serves the dedicated directory page", async () => {
