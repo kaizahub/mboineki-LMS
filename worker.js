@@ -8,7 +8,7 @@
 const DEFAULT_SUPABASE_URL = "https://nexmtpbwgdnmbtdqpusb.supabase.co";
 
 const RESERVED_CUSTOM_DOMAIN_PATHS = new Set([
-  "runtime-config.js", "favicon.svg", "robots.txt", "schools", "schools.html"
+  "runtime-config.js", "favicon.svg", "robots.txt", "schools", "schools.html", "platform", "platform.html", "sitemap.xml"
 ]);
 
 function cleanHost(value) {
@@ -98,6 +98,11 @@ export default {
       return Response.redirect(new URL("/", url).toString(), 302);
     }
 
+    // Public product information is separate from the private LMS sign-in app.
+    if (url.pathname === "/platform" || url.pathname === "/platform/") {
+      return env.ASSETS.fetch(new Request(new URL("/platform.html", url), request));
+    }
+
     // Do not publish a cross-tenant school directory. Each institution is reached
     // only through its own school URL or verified custom hostname.
     if (url.pathname === "/schools" || url.pathname === "/schools/" || url.pathname === "/schools.html") {
@@ -108,7 +113,20 @@ export default {
     }
 
     if (url.pathname === "/i" || url.pathname.startsWith("/i/")) {
-      return env.ASSETS.fetch(new Request(new URL("/public.html" + url.search, url), request));
+      const parts = url.pathname.split("/").filter(Boolean);
+      const slug = String(parts[1] || "").trim().toLowerCase();
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+        return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+      }
+      const page = String(parts[2] || "home").trim().toLowerCase();
+      if (parts.length > 3 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(page)) {
+        return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
+      }
+      const publicUrl = new URL("/public.html", url);
+      publicUrl.searchParams.set("school", slug);
+      publicUrl.searchParams.set("page", page);
+      publicUrl.searchParams.set("canonical_path", "/i/" + slug + (page === "home" ? "" : "/" + page));
+      return env.ASSETS.fetch(new Request(publicUrl, request));
     }
 
     // Cloudflare must first attach the custom hostname to this Worker. The
@@ -120,6 +138,7 @@ export default {
         if (slug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
           const publicUrl = new URL("/public.html", url);
           publicUrl.searchParams.set("school", slug);
+          publicUrl.searchParams.set("canonical_path", url.pathname || "/");
           const page = url.pathname.split("/").filter(Boolean).join("/");
           if (page) publicUrl.searchParams.set("page", page);
           return env.ASSETS.fetch(new Request(publicUrl, request));
