@@ -62,6 +62,25 @@ $$;
 REVOKE ALL ON FUNCTION public.list_public_schools() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.list_public_schools() TO anon, authenticated;
 
+-- The public website needs a minimal school profile without granting
+-- anonymous SELECT access to the tenant registry.
+CREATE OR REPLACE FUNCTION public.get_public_school(p_slug text)
+RETURNS TABLE(id uuid, name text, slug text, logo_path text, contact_email text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $
+  SELECT s.id, s.name, s.slug, s.logo_path, s.contact_email
+  FROM public.schools s
+  WHERE s.slug = lower(trim(p_slug))
+    AND upper(coalesce(s.status, 'ACTIVE')) = 'ACTIVE'
+  LIMIT 1;
+$;
+
+REVOKE ALL ON FUNCTION public.get_public_school(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_public_school(text) TO anon, authenticated;
+
 -- A domain becomes verified only when the caller proves control of it by
 -- publishing the one-time TXT challenge. Once verified, it remains mapped
 -- until an authorised school administrator removes it.
