@@ -149,6 +149,7 @@ test("unverified custom domains cannot retrieve school discovery files", async (
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async input => {
     if (String(input).endsWith("/rest/v1/rpc/resolve_school_domain")) return Response.json(null);
+    if (String(input).includes("cloudflare-dns.com")) return Response.json({ Answer: [] });
     throw new Error("Unexpected fetch");
   };
   try {
