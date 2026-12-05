@@ -5,11 +5,11 @@ const path = require("node:path");
 
 const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
 
-function loadOrderingHelper(name) {
+function loadOrderingHelper(name, parameter = "list") {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = html.match(new RegExp("function " + escaped + "\\(list\\)\\s*\\{([\\s\\S]*?)\\n\\}"));
+  const match = html.match(new RegExp("function " + escaped + "\\(" + parameter + "\\)\\s*\\{([\\s\\S]*?)\\n\\}"));
   assert.ok(match, name + " helper must exist in index.html");
-  return new Function("list", match[1]);
+  return new Function(parameter, match[1]);
 }
 
 test("lesson ordering puts most recently updated lesson first", () => {
@@ -30,7 +30,7 @@ test("legacy lessons without timestamps retain reverse insertion order", () => {
 });
 
 test("new content ordering uses timestamps and newest insertion as fallback", () => {
-  const newestContentFirst = loadOrderingHelper("newestContentFirst");
+  const newestContentFirst = loadOrderingHelper("newestContentFirst", "nodes");
   const nodes = [
     { id: "old", createdAt: "2026-01-01T00:00:00Z" },
     { id: "new", createdAt: "2026-02-01T00:00:00Z" },
@@ -41,7 +41,7 @@ test("new content ordering uses timestamps and newest insertion as fallback", ()
 });
 
 test("both expanded and legacy database queries request descending creation order", () => {
-  const queries = [...html.matchAll(/\.order\("created_at",\s*\{\s*ascending:\s*(true|false)\s*\}\)/g)];
+  const queries = [...html.matchAll(/\\.order\\("created_at",\\s*\\{\\s*ascending:\\s*(true|false)\\s*\\}\\)/g)];
   assert.ok(queries.length >= 2, "both lesson loading paths should define an order");
   assert.ok(queries.every(match => match[1] === "false"), "lesson queries must be newest-first");
 });
