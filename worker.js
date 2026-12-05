@@ -174,7 +174,6 @@ export default {
 
     // Cloudflare must first attach the custom hostname to this Worker. The
     // TXT challenge then proves domain control before any school is resolved.
-    const host = cleanHost(url.hostname);
     if (!host.endsWith(".workers.dev") && isCustomWebsitePath(url.pathname)) {
       try {
         const slug = await resolveVerifiedSchool(env, host);
