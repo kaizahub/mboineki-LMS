@@ -61,7 +61,7 @@ jobs:
               }
 
               const configText = await configResponse.text();
-              const match = configText.match(/window\\.APP_CONFIG\\s*=\\s*(\\{[\\s\\S]*?\\})\\s*;/);
+              const match = configText.match(/window\.APP_CONFIG\s*=\s*(\{[\s\S]*?\})\s*;/);
               if (!match) {
                 throw new Error("Runtime configuration did not expose the expected public config object");
               }
