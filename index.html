@@ -2294,6 +2294,32 @@ async function completeSignIn(
     return false;
   }
 
+  // Bind a school-specific login URL to exactly one tenant. RLS remains the
+  // actual data-security boundary; this check prevents wrong-school sign-in.
+  const requestedTenantSlug = String(new URLSearchParams(window.location.search).get("school") || "").trim().toLowerCase();
+  if (requestedTenantSlug) {
+    const isPlatformMaster = String(profile.platform_role || "").toUpperCase() === "MASTER_SUPER_ADMIN";
+    let tenantMatches = false;
+    if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(requestedTenantSlug)) {
+      try {
+        const { data: tenantRows, error: tenantError } = await sb.rpc("get_public_school", { p_slug: requestedTenantSlug });
+        const requestedTenant = Array.isArray(tenantRows) ? tenantRows[0] : null;
+        tenantMatches = !tenantError && !!requestedTenant && (
+          isPlatformMaster || (profile.school_id && profile.school_id === requestedTenant.id)
+        );
+      } catch (tenantCheckError) {
+        console.error("School-specific sign-in verification failed:", tenantCheckError);
+      }
+    }
+    if (!tenantMatches) {
+      await sb.auth.signOut();
+      state.authUser = null;
+      state.profile = null;
+      showSignedOutGate();
+      toast("This sign-in page belongs to a different institution. Please use your own school's official sign-in link.", "err");
+      return false;
+    }
+  }
 
   // The database profile is the sole authority for platform identity.
   // Never promote an account or override its status in browser memory.
@@ -9752,18 +9778,6 @@ window.MboinekiLMS = { sb, state };
   if (!link) return;
   link.href = "/i/" + encodeURIComponent(slug);
   link.classList.remove("hidden");
-})();
-</script>
-<script>
-(() => {
-  const card = document.querySelector("#auth .auth-card");
-  if (!card || document.getElementById("schoolDirectoryLink")) return;
-  const link = document.createElement("a");
-  link.id = "schoolDirectoryLink";
-  link.href = "/schools";
-  link.textContent = "Browse school websites";
-  link.style.cssText = "display:block;margin-top:18px;text-align:center;color:#333;text-decoration:underline;font-weight:650";
-  card.appendChild(link);
 })();
 </script>
 <script src="tenant-management.js?v=20261118-global-school-nature-1" defer></script>
