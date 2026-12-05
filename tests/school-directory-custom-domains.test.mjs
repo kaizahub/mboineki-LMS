@@ -55,6 +55,13 @@ test("default workers.dev hostname keeps the LMS root route unchanged", async ()
   assert.equal(await response.text(), "/");
 });
 
+test("school short URLs resolve the requested school and page without exposing a directory", async () => {
+  const response = await worker.fetch(new Request("https://eschool.onlinesch.workers.dev/i/green-valley-school/admissions"), {
+    ASSETS: { fetch: async request => new Response(new URL(request.url).pathname + new URL(request.url).search) }
+  });
+  assert.equal(await response.text(), "/public.html?school=green-valley-school&page=admissions&canonical_path=%2Fi%2Fgreen-valley-school%2Fadmissions");
+});
+
 test("custom domains are resolved only through the verification RPC", async () => {
   const originalFetch = globalThis.fetch;
   const calls = [];
@@ -74,7 +81,7 @@ test("custom domains are resolved only through the verification RPC", async () =
     const assets = { fetch: async request => new Response(new URL(request.url).pathname + new URL(request.url).search) };
     const env = mockEnv(assets);
     const response = await worker.fetch(new Request("https://www.example.com/admissions"), env);
-    assert.equal(await response.text(), "/public.html?school=green-valley-school&page=admissions");
+    assert.equal(await response.text(), "/public.html?school=green-valley-school&canonical_path=%2Fadmissions&page=admissions");
     assert.ok(calls.some(c => c.url.includes("cloudflare-dns.com")));
     assert.ok(calls.some(c => c.url.endsWith("/rest/v1/rpc/resolve_school_domain")));
     const rpc = calls.find(c => c.url.endsWith("/rest/v1/rpc/resolve_school_domain") && JSON.parse(c.init.body).p_verification_token);
