@@ -1,0 +1,12 @@
+const fs=require("node:fs");const assert=require("node:assert/strict");const vm=require("node:vm");
+const platform=fs.readFileSync("platform.html","utf8"),index=fs.readFileSync("index.html","utf8"),publicHtml=fs.readFileSync("public.html","utf8"),worker=fs.readFileSync("worker.js","utf8"),robots=fs.readFileSync("robots.txt","utf8"),sitemap=fs.readFileSync("sitemap.xml","utf8");
+assert.match(platform,/<title>Mboineki LMS \| Learning Management System by KaizaHub<\/title>/);
+assert.match(platform,/name="description"/);assert.match(platform,/name="robots" content="index,follow/);assert.match(platform,/"@type":"SoftwareApplication"/);assert.match(platform,/"name":"Mboineki LMS"/);assert.match(platform,/KaizaHub Software Development Solutions/);assert.match(platform,/multi-tenant learning management system/i);
+for(const section of ["features","security","faq"])assert.ok(platform.includes('id="'+section+'"'));
+assert.match(platform,/@media\(max-width:760px\)/);assert.match(platform,/@media\(max-width:420px\)/);
+assert.match(index,/name="robots" content="noindex,nofollow,noarchive"/);assert.match(index,/id="responsive-layout-hardening"/);
+for(const bp of ["max-width:800px","max-width:560px","max-width:360px"])assert.ok(index.includes(bp));
+assert.match(worker,/url\.pathname === "\/platform"/);assert.match(worker,/canonical_path/);assert.match(publicHtml,/canonical_path/);
+assert.match(robots,/Sitemap: https:\/\/eschool\.onlinesch\.workers\.dev\/sitemap\.xml/);assert.match(sitemap,/<loc>https:\/\/eschool\.onlinesch\.workers\.dev\/platform<\/loc>/);
+const block=platform.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);assert.ok(block);JSON.parse(block[1]);
+console.log("Mboineki LMS product SEO and responsive layout checks passed.");
