@@ -1286,7 +1286,7 @@ const sb = (() => {
     const parsedUrl = new URL(CONFIG.SUPABASE_URL);
     if (parsedUrl.protocol !== "https:") throw new Error("Supabase URL must use HTTPS.");
     return window.supabase.createClient(
-      parsedUrl.toString().replace(/\\/$/, ""),
+      parsedUrl.toString().replace(/\/$/, ""),
       CONFIG.SUPABASE_ANON_KEY,
       {
         global: { fetch: supabaseReadFetch },
