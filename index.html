@@ -856,6 +856,7 @@ body{color:#222!important}
 <div class="auth-card">
 
 <h1 class="brand" id="brandTitle">Mboineki LMS</h1>
+<a id="schoolWebsiteBackLink" class="btn hidden" href="#" style="display:block;text-align:center;margin:0 0 16px">← Return to school website</a>
 
 <p class="muted">
 Enterprise cloud learning platform with curriculum management,
@@ -9715,6 +9716,17 @@ window.MboinekiLMS = { sb, state };
 ========================================================= */
 
   
+</script>
+<script>
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const slug = String(params.get("school") || "").trim().toLowerCase();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return;
+  const link = document.getElementById("schoolWebsiteBackLink");
+  if (!link) return;
+  link.href = "/i/" + encodeURIComponent(slug);
+  link.classList.remove("hidden");
+})();
 </script>
 <script src="tenant-management.js?v=20261118-global-school-nature-1" defer></script>
 <script src="institution-enrollment.js?v=20261122-institution-course-enrollment-1" defer></script>
