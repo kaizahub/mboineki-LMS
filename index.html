@@ -190,7 +190,7 @@ input[type="checkbox"]{
 .tree-tools-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .tree-tool-btn{border:1px solid var(--line);background:var(--surface2);color:var(--text);border-radius:7px;padding:6px 8px;font-size:10px;font-weight:650}
 .tree-tool-btn:hover{border-color:var(--primary);background:#8b5cf622}
-.tree-sort-label{margin-left:auto;font-size:10px;font-weight:750;color:#86efac;background:#10b98118;border:1px solid #10b98144;padding:5px 8px;border-radius:20px}
+.tree-sort-label{margin-left:auto;font-size:10px;font-weight:700;color:var(--text);background:var(--surface2);border:1px solid var(--line);padding:5px 8px;border-radius:20px}
 
 .tree-item{
   padding:9px 10px;
@@ -1131,9 +1131,9 @@ Select an item from the curriculum tree.
   id="sortContentButton"
   class="btn"
   onclick="toggleAlphabeticalSort()"
-  title="Arrange curriculum content alphabetically"
+  title="Show recently added or updated learning content first"
 >
-  A–Z ✓
+  Newest first ↓
 </button>
 
 <span
@@ -1449,7 +1449,7 @@ const state = {
 
   expanded:{},
 
-  sortAlphabetically:true,
+  sortAlphabetically:false,
 
   activeStream:null,
 
@@ -2851,7 +2851,7 @@ async function loadDataFromCloud(){
     // been applied, retry against the original columns already in production.
     let lessonQuery=sb.from("lessons")
       .select("id,school_id,level,class,subject,topic_id,subtopic_id,title,access,price,video_url,meet_url,zoom_url,notes,paste_content,content,created_at,updated_at")
-      .order("created_at",{ascending:true});
+      .order("created_at",{ascending:false});
     if(state.profile?.platform_role === "MASTER_SUPER_ADMIN" && state.activeSchoolId){
       lessonQuery=lessonQuery.eq("school_id",state.activeSchoolId);
     }
@@ -2886,7 +2886,7 @@ async function loadDataFromCloud(){
       const key=level+"__"+c.name;
       (state.subjects[key]??=[]).push(item.name);
     }
-    state.lessons=(les.data||[]).map(x=>({
+    state.lessons=newestLessonsFirst((les.data||[]).map(x=>({
       ...x,
       videoUrl:x.video_url||"",
       accessType:String(x.access||"FREE").toUpperCase(),
@@ -2894,7 +2894,7 @@ async function loadDataFromCloud(){
       content:x.content||x.paste_content||x.notes||"",
       meetUrl:x.meet_url||"",
       zoomUrl:x.zoom_url||""
-    }));
+    })));
     // Paid lesson visibility is backed by tenant-scoped grants. School administrators
     // and the platform master can manage/view all paid content in their authorised scope.
     if(String(state.profile?.role || "").toUpperCase() === "ADMIN"){
@@ -3500,23 +3500,35 @@ function alphaCompare(a,b){
 }
 
 function alphaSorted(list){
-  // Curriculum and learning content always use a stable, case-insensitive
-  // alphabetical order. This is independent of creation date or upload order.
+  // Keep curriculum levels, classes and subjects easy to scan alphabetically.
   return (Array.isArray(list) ? [...list] : []).sort(alphaCompare);
 }
 
+function newestLessonsFirst(list){
+  return (Array.isArray(list) ? [...list] : []).map((item,index)=>({item,index,
+    stamp:Date.parse(item?.updated_at||item?.created_at||"")||0
+  })).sort((a,b)=>b.stamp-a.stamp||b.index-a.index).map(entry=>entry.item);
+}
+
+function newestContentFirst(nodes){
+  // New content nodes are appended to their parent. Reverse legacy nodes
+  // preserves insertion history; timestamps take precedence when present.
+  return (Array.isArray(nodes) ? [...nodes] : []).map((item,index)=>({item,index,
+    stamp:Date.parse(item?.updatedAt||item?.createdAt||item?.updated_at||item?.created_at||"")||0
+  })).sort((a,b)=>b.stamp-a.stamp||b.index-a.index).map(entry=>entry.item);
+}
+
 function toggleAlphabeticalSort(){
-  // Alphabetical ordering is now a platform-wide default and cannot be
-  // accidentally disabled by an individual workspace toggle.
-  state.sortAlphabetically = true;
+  // Compatibility handler: newest-first is the consistent workspace default.
+  state.sortAlphabetically = false;
   renderTree();
   const button = $("sortContentButton");
   if(button){
     button.classList.add("sort-active");
-    button.textContent = "A–Z ✓";
+    button.textContent = "Newest first ↓";
     button.setAttribute("aria-pressed","true");
   }
-  toast("All curriculum and learning content is arranged alphabetically.");
+  toast("Learning content is arranged with the newest additions and updates first.");
 }
 
 function parseLessonStructure(rawContent){
@@ -3579,6 +3591,8 @@ function normaliseContentNodes(nodes){
         Number.isFinite(Number(node?.price))
           ? Math.max(0,Number(node.price))
           : 0,
+      createdAt:String(node?.createdAt||node?.created_at||""),
+      updatedAt:String(node?.updatedAt||node?.updated_at||node?.createdAt||node?.created_at||""),
       children:
         normaliseContentNodes(
           node?.children
@@ -3671,7 +3685,7 @@ function removeContentNode(
 }
 
 function structureDisplayNodes(nodes){
-  return alphaSorted(nodes)
+  return newestContentFirst(nodes)
     .map(
       node => {
 
@@ -3735,13 +3749,15 @@ async function saveLessonStructure(lessonId,structure){
   if(!lessonId||!structure)return false;
   if(!canEditLessons()){toast("You do not have permission to edit lesson content.","err");return false;}
   const content=serializeLessonStructure(structure);
-  let result=await sb.from("lessons").update({content}).eq("id",lessonId);
+  const updatedAt=new Date().toISOString();
+  let result=await sb.from("lessons").update({content,updated_at:updatedAt}).eq("id",lessonId);
   if(result.error && (result.error.code==="42703" || /column .*content.* does not exist/i.test(result.error.message||""))){
-    result=await sb.from("lessons").update({paste_content:content}).eq("id",lessonId);
+    result=await sb.from("lessons").update({paste_content:content,updated_at:updatedAt}).eq("id",lessonId);
   }
   if(result.error){toast("Saving lesson content failed: "+result.error.message,"err");return false;}
   const index=state.lessons.findIndex(x=>x.id===lessonId);
-  if(index>=0)state.lessons[index]={...state.lessons[index],content};
+  if(index>=0)state.lessons[index]={...state.lessons[index],content,updated_at:updatedAt};
+  state.lessons=newestLessonsFirst(state.lessons);
   return true;
 }
 
@@ -3819,8 +3835,11 @@ async function addTopic(lessonId){
       lesson
     );
 
+  const now=new Date().toISOString();
   structure.children.push({
     id:uid("topic"),
+    createdAt:now,
+    updatedAt:now,
     type:"topic",
     ...details,
     accessType:"FREE",
@@ -3899,8 +3918,11 @@ async function addSubtopic(
     return;
   }
 
+  const now=new Date().toISOString();
   parent.children.push({
     id:uid("subtopic"),
+    createdAt:now,
+    updatedAt:now,
     type:"subtopic",
     ...details,
     accessType:"FREE",
@@ -3960,8 +3982,11 @@ async function addContentNode(
     return;
   }
 
+  const now=new Date().toISOString();
   const node = {
     id:uid("content"),
+    createdAt:now,
+    updatedAt:now,
     type:"content",
     ...details,
     accessType:"FREE",
@@ -4055,7 +4080,8 @@ async function editContentNode(
 
   Object.assign(
     node,
-    details
+    details,
+    {updatedAt:new Date().toISOString()}
   );
 
   if(
@@ -4167,7 +4193,7 @@ async function openLessonStructureManager(
     );
 
   function renderManagerNodes(nodes){
-    return alphaSorted(nodes)
+    return newestContentFirst(nodes)
       .map(
         node => `
           <div class="structure-node structure-${esc(node.type)}">
@@ -4323,21 +4349,14 @@ async function openLessonStructureManager(
       </button>
 
       <button
-        class="btn ${
-          state.sortAlphabetically
-            ? "primary"
-            : ""
-        }"
+        class="btn primary"
         type="button"
         onclick="toggleAlphabeticalSort();openLessonStructureManager(
           ${JSON.stringify(lessonId)}
         )"
+        title="Newest lesson content appears first"
       >
-        ${
-          state.sortAlphabetically
-            ? "A–Z ✓"
-            : "A–Z"
-        }
+        Newest first ↓
       </button>
     </div>
 
@@ -4456,7 +4475,7 @@ function renderTree(){
       <div class="tree-tools-actions">
         <button type="button" class="tree-tool-btn" onclick="expandAllCurriculumFolders()" title="Expand every level and nested content">Expand all</button>
         <button type="button" class="tree-tool-btn" onclick="collapseAllCurriculumFolders()" title="Collapse all folders">Collapse all</button>
-        <span class="tree-sort-label">A–Z</span>
+        <span class="tree-sort-label">Newest first ↓</span>
       </div>
     </div>`;
 
@@ -4632,7 +4651,7 @@ function renderTree(){
                 return;
               }
 
-              alphaSorted(
+              newestLessonsFirst(
                 state.lessons.filter(
                   lesson =>
                     lesson.level === level &&
@@ -4726,10 +4745,7 @@ function renderTree(){
       state.sortAlphabetically
     );
 
-    sortButton.textContent =
-      state.sortAlphabetically
-        ? "A–Z ✓"
-        : "A–Z";
+    sortButton.textContent = "Newest first ↓";
   }
 }
 
@@ -4738,7 +4754,7 @@ function renderTreeContentChildren(
   nodes,
   lessonId
 ){
-  alphaSorted(nodes).forEach(
+  newestContentFirst(nodes).forEach(
     item => {
 
       const node =
@@ -5132,7 +5148,7 @@ function filterBySubject(
 
 
   const lessons =
-    alphaSorted(
+    newestLessonsFirst(
       state.lessons.filter(
         lesson =>
           lesson.level === level &&
@@ -6383,6 +6399,7 @@ async function saveLesson(
     video_url:videoUrl,
     access:accessType,
     price:accessType === "PAID" ? price : 0,
+    updated_at:new Date().toISOString(),
     content,
     notes:entered,
     school_id: existingLesson?.school_id ||
