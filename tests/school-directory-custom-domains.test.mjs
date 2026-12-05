@@ -10,7 +10,7 @@ function mockEnv(fetchAsset) {
   return {
     SUPABASE_URL: "https://example.supabase.co",
     SUPABASE_ANON_KEY: "sb_publishable_test",
-    ASSETS: { fetch: fetchAsset }
+    ASSETS: typeof fetchAsset === "function" ? { fetch: fetchAsset } : fetchAsset
   };
 }
 
