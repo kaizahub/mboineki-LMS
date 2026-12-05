@@ -98,8 +98,9 @@
         const schoolSlug = String((isShortInstitutionUrl ? pathParts[1] : params.get("school")) || "").trim().toLowerCase();
         const requestedPage = String((isShortInstitutionUrl ? pathParts[2] : params.get("page")) || "home").trim().toLowerCase();
         if (!schoolSlug) throw new Error("No institution was specified. Open the public website link provided by your school.");
-        const {data:school,error:schoolError} = await client.from("schools").select("id,name,slug,logo_path,contact_email,status").eq("slug",schoolSlug).eq("status","ACTIVE").maybeSingle();
+        const {data:schoolRows,error:schoolError} = await client.rpc("get_public_school",{p_slug:schoolSlug});
         if (schoolError) throw schoolError;
+        const school = Array.isArray(schoolRows) ? schoolRows[0] : null;
         if (!school) throw new Error("This institution website is unavailable.");
         const {data:pages,error:pagesError} = await client.from("institution_pages").select("id,slug,title,page_type,summary,content,background_url,seo_title,seo_description,sort_order").eq("school_id",school.id).eq("status","PUBLISHED").order("sort_order").order("title");
         if (pagesError) throw pagesError;
