@@ -11,8 +11,8 @@ CREATE TABLE IF NOT EXISTS public.school_domains (
   created_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT school_domains_domain_format CHECK (
     domain = lower(domain)
-    AND domain !~ '(^\\.|\\.$|/|:|\\s|\\*)'
-    AND domain ~ '^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$'
+    AND domain !~ '(^\.|\.$|/|:|\s|\*)'
+    AND domain ~ '^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
   ),
   CONSTRAINT school_domains_token_length CHECK (char_length(verification_token) BETWEEN 32 AND 128)
 );
